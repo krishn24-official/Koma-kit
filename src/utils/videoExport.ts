@@ -34,9 +34,11 @@ import {
   getTimelineDuration,
   getVideoLocalTime,
 } from './timeline';
+import { videoSize } from './videoSize';
 
 export interface VideoExportOptions {
-  width: number;
+  /** The "p" number (720, 1080): the video's short side in pixels. */
+  resolution: number;
   fps: number;
   signal: AbortSignal;
   /** Called with 0–1 as frames are encoded. */
@@ -54,9 +56,6 @@ interface FrameReader {
   current: CanvasImageSource | null;
 }
 
-/** H.264 needs even dimensions. */
-const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
-
 const throwIfAborted = (signal: AbortSignal) => {
   if (signal.aborted) throw new DOMException('Export canceled', 'AbortError');
 };
@@ -72,12 +71,18 @@ export async function exportVideo(
   const duration = getTimelineDuration(cells, cellCount, snapshot.elements);
   if (duration <= 0) throw new Error('Add a video to export an MP4');
 
-  const width = even(options.width);
-  const height = even((options.width * aspectRatio.height) / aspectRatio.width);
   const frameCount = Math.max(1, Math.ceil(duration * fps));
 
-  if (!(await canEncodeVideo('avc', { width, height, bitrate: QUALITY_HIGH }))) {
-    throw new Error("This browser can't create MP4 videos. Try the latest Chrome.");
+  // Some phones can't encode large or very wide videos: step the size down until the
+  // encoder accepts it (e.g. a 1080p banner becomes 720p) before giving up.
+  let width = 0;
+  let height = 0;
+  for (let resolution = options.resolution; ; resolution = Math.round(resolution * 0.8)) {
+    ({ width, height } = videoSize(resolution, aspectRatio));
+    if (await canEncodeVideo('avc', { width, height, bitrate: QUALITY_HIGH })) break;
+    if (resolution <= 360) {
+      throw new Error("This browser can't create MP4 videos. Try the latest Chrome.");
+    }
   }
 
   const canvas = document.createElement('canvas');

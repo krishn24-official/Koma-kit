@@ -19,8 +19,7 @@ import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import type { ExportFormat } from '@/types';
 import { formatTime } from '@/utils/timeline';
-
-const even = (n: number) => Math.round(n / 2) * 2;
+import { videoSize } from '@/utils/videoSize';
 
 function Note({ tone = 'info', children }: { tone?: 'info' | 'warn'; children: React.ReactNode }) {
   return (
@@ -75,11 +74,10 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
     ...EXPORT_SCALES.map((s) => ({ value: s.value, label: s.label, hint: pixels(s.value) })),
   ];
 
-  const videoOptions = VIDEO_WIDTHS.map((w) => ({
-    value: w.value,
-    label: w.label,
-    hint: `${even(w.value)}×${even((w.value * aspectRatio.height) / aspectRatio.width)}`,
-  }));
+  const videoOptions = VIDEO_WIDTHS.map((w) => {
+    const size = videoSize(w.value, aspectRatio);
+    return { value: w.value, label: w.label, hint: `${size.width}×${size.height}` };
+  });
 
   return (
     <div className="space-y-6">

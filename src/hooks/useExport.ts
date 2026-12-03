@@ -49,7 +49,7 @@ async function createVideoBlob(): Promise<{ blob: Blob; warning: string | null }
     const { exportVideo } = await import('@/utils/videoExport');
     let lastPercent = 0;
     return await exportVideo(getTemplateSnapshot(), {
-      width: useEditorStore.getState().exportOptions.videoWidth,
+      resolution: useEditorStore.getState().exportOptions.videoWidth,
       fps: VIDEO_FPS,
       signal: controller.signal,
       onProgress: (fraction) => {

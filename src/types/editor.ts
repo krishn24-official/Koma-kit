@@ -322,7 +322,7 @@ export interface ExportOptions {
   scale: number;
   /** JPEG quality, 0–1. */
   quality: number;
-  /** Output width in pixels for MP4 export. */
+  /** MP4 resolution, the "p" number (720, 1080): the video's short side in pixels. */
   videoWidth: number;
   fileName: string;
 }
