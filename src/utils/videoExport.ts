@@ -3,8 +3,9 @@
  * someone exports a video.
  *
  * Every frame is drawn with the same `drawTemplate` used for still images. Frames are
- * encoded to H.264 with WebCodecs. The original sound of every unmuted video is mixed
- * into one soundtrack, re-encoded (AAC when available) and muxed alongside.
+ * encoded to H.264 with WebCodecs. The original sound of every unmuted video and the
+ * voice note are mixed into one soundtrack, re-encoded (AAC when available) and muxed
+ * alongside.
  */
 import {
   ALL_FORMATS,
@@ -25,6 +26,7 @@ import {
   type WrappedCanvas,
 } from 'mediabunny';
 import type { CellMedia } from '@/types';
+import { AUDIO_SAMPLE_RATE, decodeAudioFile } from './audio';
 import { loadImage } from './media';
 import { drawTemplate, loadDrawAssets, type TemplateSnapshot } from './renderToCanvas';
 import {
@@ -68,8 +70,13 @@ export async function exportVideo(
   const { fps, signal } = options;
   const cellCount = layout.cells.length;
 
-  const duration = getTimelineDuration(cells, cellCount, snapshot.elements);
-  if (duration <= 0) throw new Error('Add a video to export an MP4');
+  const duration = getTimelineDuration(
+    cells,
+    cellCount,
+    snapshot.elements,
+    snapshot.voiceNote?.duration,
+  );
+  if (duration <= 0) throw new Error('Add a video or a voice note to export an MP4');
 
   const frameCount = Math.max(1, Math.ceil(duration * fps));
 
@@ -170,7 +177,16 @@ export async function exportVideo(
         audioClips.push({ item, track, cellItems: items });
       }
     }
-    if (audioClips.length > 0) {
+    // The voice note plays from the start, over everything else.
+    let voice: AudioBuffer | null = null;
+    if (snapshot.voiceNote) {
+      try {
+        voice = await decodeAudioFile(snapshot.voiceNote.file);
+      } catch {
+        warning = "This browser can't read the voice note, so it is left out";
+      }
+    }
+    if (audioClips.length > 0 || voice) {
       const codec = await getFirstEncodableAudioCodec(['aac', 'opus'], {
         numberOfChannels: MIX_CHANNELS,
         sampleRate: MIX_SAMPLE_RATE,
@@ -182,7 +198,7 @@ export async function exportVideo(
         if (codec !== 'aac') warning = 'Sound was saved as Opus; some apps may not play it';
         const audioSource = new AudioBufferSource({ codec, bitrate: QUALITY_MEDIUM });
         output.addAudioTrack(audioSource);
-        writeAudio = () => writeMixedAudio(audioSource, audioClips, duration, signal);
+        writeAudio = () => writeMixedAudio(audioSource, audioClips, voice, duration, signal);
       }
     }
 
@@ -248,7 +264,7 @@ interface AudioClip {
 }
 
 /** The mixed soundtrack is stereo at 48 kHz, whatever the clips use. */
-const MIX_SAMPLE_RATE = 48000;
+const MIX_SAMPLE_RATE = AUDIO_SAMPLE_RATE;
 const MIX_CHANNELS = 2;
 /** Mixed audio is handed to the encoder in 1-second pieces. */
 const MIX_CHUNK = MIX_SAMPLE_RATE;
@@ -303,13 +319,14 @@ async function readAudioRange(
 }
 
 /**
- * Mixes every clip's sound into one soundtrack for the whole video and writes it.
- * The browser's offline audio engine places each clip at its start time and converts
- * sample rates and mono/stereo as needed.
+ * Mixes every clip's sound and the voice note into one soundtrack for the whole video
+ * and writes it. The browser's offline audio engine places each clip at its start time
+ * and converts sample rates and mono/stereo as needed.
  */
 async function writeMixedAudio(
   source: AudioBufferSource,
   clips: AudioClip[],
+  voice: AudioBuffer | null,
   duration: number,
   signal: AbortSignal,
 ): Promise<void> {
@@ -334,6 +351,12 @@ async function writeMixedAudio(
     } else {
       node.start(playStart);
     }
+  }
+  if (voice) {
+    const node = mixer.createBufferSource();
+    node.buffer = voice;
+    node.connect(mixer.destination);
+    node.start(0);
   }
   throwIfAborted(signal);
 

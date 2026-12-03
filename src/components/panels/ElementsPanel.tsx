@@ -30,6 +30,7 @@ import { isCharacter, MAX_CHARACTERS, setCharacterCount } from '@/utils/characte
 import { describeElement } from '@/utils/elements';
 import { ElementEditor } from './ElementEditor';
 import { TimedImageDialog } from './TimedImageDialog';
+import { VoiceNoteSection } from './VoiceNoteSection';
 
 const TYPE_ICON: Record<ElementType, LucideIcon> = {
   text: Type,
@@ -147,6 +148,8 @@ export function ElementsPanel() {
           )}
         </div>
       </PanelSection>
+
+      <VoiceNoteSection />
 
       {elements.length > 0 && (
         <PanelSection title={`On the canvas (${elements.length})`}>

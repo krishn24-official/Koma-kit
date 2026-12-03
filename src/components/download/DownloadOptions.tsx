@@ -13,6 +13,7 @@ import {
   useCurrentLayout,
   useFilledCellCount,
   useHasAudibleVideo,
+  useHasVideo,
   useTimelineDuration,
 } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
@@ -44,7 +45,10 @@ interface DownloadOptionsProps {
 export function DownloadOptions({ onDone }: DownloadOptionsProps) {
   const options = useEditorStore((s) => s.exportOptions);
   const updateOptions = useEditorStore((s) => s.updateExportOptions);
-  const hasAudio = useHasAudibleVideo();
+  const hasClipSound = useHasAudibleVideo();
+  const hasVoice = useEditorStore((s) => s.voiceNote !== null);
+  const hasVideo = useHasVideo();
+  const hasAudio = hasClipSound || hasVoice;
   const aspectRatio = useCurrentAspectRatio();
   const canvasSize = useEditorStore((s) => s.canvasSize);
   const emptyCells = useCurrentLayout().cells.length - useFilledCellCount();
@@ -134,10 +138,16 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
         {isVideo && (
           <Note>
             {formatTime(duration)} · {VIDEO_FPS} fps · H.264
-            {hasAudio ? ' with original sound' : ' · no sound'}
+            {hasVoice && hasClipSound
+              ? ' with voice note and clip sound'
+              : hasVoice
+                ? ' with voice note'
+                : hasClipSound
+                  ? ' with original sound'
+                  : ' · no sound'}
           </Note>
         )}
-        {isVideo && !hasAudio && (
+        {isVideo && !hasAudio && hasVideo && (
           <Note tone="warn">
             All clips are muted. Select a clip and tap its speaker button to turn its sound on.
           </Note>

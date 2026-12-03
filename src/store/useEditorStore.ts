@@ -33,6 +33,7 @@ import type {
   BoxFade,
   PictureEffects,
   CanvasElement,
+  VoiceNote,
 } from '@/types';
 import { clamp } from '@/utils/math';
 import { revokeMedia } from '@/utils/media';
@@ -60,6 +61,8 @@ export interface EditorState {
   boxEffects: Record<number, PictureEffects>;
   /** Text, stickers and badges placed freely on the canvas, bottom to top. */
   elements: CanvasElement[];
+  /** Sound for the whole video (plays from the start), or null. */
+  voiceNote: VoiceNote | null;
   selection: Selection;
   /** Cell waiting for a second cell to swap with. */
   swapSource: number | null;
@@ -147,6 +150,8 @@ export interface EditorActions {
   addElements: (elements: CanvasElement[]) => void;
   setBoxFade: (index: number, fade: BoxFade | null) => void;
   setBoxEffects: (index: number, effects: PictureEffects | null) => void;
+  /** Sets or removes the voice note (frees the old one). */
+  setVoiceNote: (note: VoiceNote | null) => void;
   /** Replaces the whole design with a starter template. */
   loadTemplate: (design: TemplateDesign) => void;
 
@@ -178,6 +183,7 @@ function freeAllPictures(s: EditorState): void {
   s.elements.forEach((el) => {
     if (el.type === 'sticker' && el.src) URL.revokeObjectURL(el.src);
   });
+  if (s.voiceNote) URL.revokeObjectURL(s.voiceNote.src);
 }
 
 const createInitialState = (): EditorState => ({
@@ -189,6 +195,7 @@ const createInitialState = (): EditorState => ({
   boxFades: {},
   boxEffects: {},
   elements: [],
+  voiceNote: null,
   selection: null,
   swapSource: null,
   exportOptions: { ...DEFAULT_EXPORT_OPTIONS },
@@ -700,6 +707,12 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       else delete boxFades[index];
       return { boxFades };
     }),
+
+  setVoiceNote: (voiceNote) => {
+    const old = get().voiceNote;
+    if (old && old.src !== voiceNote?.src) URL.revokeObjectURL(old.src);
+    set({ voiceNote });
+  },
 
   loadTemplate: (design) => {
     freeAllPictures(get());

@@ -326,3 +326,17 @@ export interface ExportOptions {
   videoWidth: number;
   fileName: string;
 }
+
+/**
+ * A voice note (or any sound) for the whole video. It plays from the start, and the
+ * video lasts at least as long as it, so a single picture plus a voice note is an MP4.
+ */
+export interface VoiceNote {
+  id: string;
+  file: File;
+  /** Object URL used to hear it in the editor. */
+  src: string;
+  name: string;
+  /** Length in seconds. */
+  duration: number;
+}

@@ -8,6 +8,7 @@ import type {
   PixelRect,
   ResolvedLayout,
   Size,
+  VoiceNote,
 } from '@/types';
 import { drawBackground, drawBoxFade } from './background';
 import { drawElements } from './drawElements';
@@ -35,6 +36,8 @@ export interface TemplateSnapshot {
   boxFades: Record<number, BoxFade>;
   boxEffects: Record<number, PictureEffects>;
   elements: CanvasElement[];
+  /** Only its length matters for drawing: it can make the timeline longer. */
+  voiceNote?: VoiceNote | null;
 }
 
 /** Returns something drawable for an item (image, video frame, decoded canvas). */
@@ -174,7 +177,12 @@ export function drawTemplate(
     ctx.restore();
   });
 
-  const end = getTimelineDuration(cells, layout.cells.length, elements);
+  const end = getTimelineDuration(
+    cells,
+    layout.cells.length,
+    elements,
+    snapshot.voiceNote?.duration,
+  );
   drawElements(ctx, elements, size, unit, assets.stickers, time, end);
 }
 
