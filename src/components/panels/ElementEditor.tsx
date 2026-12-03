@@ -4,11 +4,13 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronsDown,
+  Check,
   ChevronsUp,
   Copy,
   Crop,
   FlipHorizontal2,
   ImagePlus,
+  Move,
   PenTool,
   Scissors,
   SquarePlus,
@@ -30,6 +32,7 @@ import { ELEMENT_LIMITS } from '@/constants/elements';
 import { useStickerCrop } from '@/hooks/useStickerCrop';
 import { useStickerUpload } from '@/hooks/useStickerUpload';
 import { useEditorStore } from '@/store/useEditorStore';
+import { useUiStore } from '@/store/useUiStore';
 import type { BadgeElement, CanvasElement, StickerElement, TextAlign, TextElement } from '@/types';
 import { badgeHeight, maxBadgeTextSize, resizeBadge, setBadgeTextSize } from '@/utils/elements';
 import { cn } from '@/utils/cn';
@@ -129,6 +132,8 @@ function StickerFields({
   const { removeOriginal, moveToNewBox } = useCutoutActions();
   const frame = isFrame(sticker);
   const inputRef = useRef<HTMLInputElement>(null);
+  const panning = useUiStore((s) => s.stickerPan === sticker.id);
+  const setStickerPan = useUiStore((s) => s.setStickerPan);
   return (
     <>
       <PanelSection title="Picture">
@@ -148,6 +153,14 @@ function StickerFields({
           </Button>
           {sticker.src && (
             <>
+              <Button
+                variant={panning ? 'primary' : 'secondary'}
+                icon={panning ? <Check /> : <Move />}
+                className="col-span-2"
+                onClick={() => setStickerPan(panning ? null : sticker.id)}
+              >
+                {panning ? 'Done moving picture' : 'Move picture inside'}
+              </Button>
               <Button icon={<ZoomOut />} onClick={() => update(zoomSticker(sticker, 1 / 1.15))}>
                 Zoom out
               </Button>

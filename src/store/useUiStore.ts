@@ -40,6 +40,8 @@ interface UiStore {
   cropRect: CellRect | null;
   /** Logo/picture being cropped and its crop frame (fractions of the picture). */
   stickerCrop: { id: string; rect: CellRect } | null;
+  /** Picture whose image is being moved inside its frame (drag pans, pinch zooms). */
+  stickerPan: string | null;
   /**
    * Picture/clip in a box being cropped: its crop frame (fractions of the media) and
    * the detected picture area inside black bars, once known.
@@ -68,6 +70,7 @@ interface UiStore {
   setDownloadDialogOpen: (open: boolean) => void;
   setCropRect: (rect: CellRect | null) => void;
   setStickerCrop: (crop: { id: string; rect: CellRect } | null) => void;
+  setStickerPan: (id: string | null) => void;
   setMediaCrop: (crop: MediaCrop | null) => void;
   setFrameDraw: (draw: UiStore['frameDraw']) => void;
   setDrawUndo: (undo: UiStore['drawUndo']) => void;
@@ -88,6 +91,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   downloadDialogOpen: false,
   cropRect: null,
   stickerCrop: null,
+  stickerPan: null,
   mediaCrop: null,
   frameDraw: null,
   drawUndo: null,
@@ -96,6 +100,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setDownloadDialogOpen: (downloadDialogOpen) => set({ downloadDialogOpen }),
   setCropRect: (cropRect) => set({ cropRect }),
   setStickerCrop: (stickerCrop) => set({ stickerCrop }),
+  setStickerPan: (stickerPan) => set({ stickerPan }),
   setMediaCrop: (mediaCrop) => set({ mediaCrop }),
   setFrameDraw: (frameDraw) => set({ frameDraw }),
   setDrawUndo: (drawUndo) => set({ drawUndo }),

@@ -148,6 +148,7 @@ export function useFrameDraw() {
     }
     const frame = createFrame(outline);
     store.addElement(frame);
+    ui.showToast('Frame made. Tap Choose frame to put a picture in it', 'success');
     done(frame.id);
   }, []);
 

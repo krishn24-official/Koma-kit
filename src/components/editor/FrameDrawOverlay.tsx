@@ -13,7 +13,7 @@ type Point = [number, number];
 
 /**
  * Drawing an outline on the canvas, two ways:
- *  - press and drag to trace it freehand; letting go finishes it;
+ *  - press and drag to trace it freehand; lifting the finger finishes it;
  *  - tap corners one by one; tapping the first corner again (or Done) finishes.
  */
 export function FrameDrawOverlay({ size }: { size: Size }) {
@@ -69,8 +69,9 @@ export function FrameDrawOverlay({ size }: { size: Size }) {
       const points = simplifyOutline(trace, 1.5);
       setTrace(null);
       if (points.length < 3) return;
-      // Shown for checking: Done finishes it, Undo removes it.
+      // Lifting the finger finishes a traced outline (Undo cut brings things back).
       commitTrace(points.map(([x, y]) => [x / size.width, y / size.height] as Point));
+      finish();
       return;
     }
 

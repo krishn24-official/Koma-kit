@@ -69,6 +69,11 @@ export interface EditorState {
 export interface EditorActions {
   /** Starts from a preset layout. Media stays in its box numbers. */
   setLayout: (presetId: string) => void;
+  /**
+   * Replaces the layout with a new tree and puts `contents[i]` in box i (a generated
+   * collage). Media not reused is freed; box fades and effects start fresh.
+   */
+  applyCollage: (root: LayoutNode, contents: CellMedia[][]) => void;
   /** Adds a row (row stacks) or a column (everything else), keeping boxes equal. */
   addLayer: () => void;
   addRow: () => void;
@@ -274,6 +279,27 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
         presetId,
         swapSource: null,
         selection: selectionOutOfRange ? null : s.selection,
+      };
+    }),
+
+  applyCollage: (root, contents) =>
+    set((s) => {
+      const kept = new Set(contents.flat().map((item) => item.id));
+      allItems(s.cells).forEach((item) => {
+        if (!kept.has(item.id)) revokeMedia(item);
+      });
+      const cells: Record<number, CellMedia[]> = {};
+      contents.forEach((items, i) => {
+        if (items.length > 0) cells[i] = items;
+      });
+      return {
+        layoutRoot: root,
+        presetId: null,
+        cells,
+        boxFades: {},
+        boxEffects: {},
+        swapSource: null,
+        selection: null,
       };
     }),
 

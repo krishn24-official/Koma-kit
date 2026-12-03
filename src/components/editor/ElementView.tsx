@@ -1,6 +1,6 @@
 import { useDrag, useGesture } from '@use-gesture/react';
 import { ImagePlus } from 'lucide-react';
-import { useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { useStickerUpload } from '@/hooks/useStickerUpload';
 import { useTimelineDuration } from '@/store/selectors';
@@ -13,7 +13,13 @@ import { cn } from '@/utils/cn';
 import { anchorFraction, scaleElement, stickerHeight } from '@/utils/elements';
 import { clamp } from '@/utils/math';
 import { adjustFilter, fadeMaskStyle, outlineFilter } from '@/utils/pictureEffects';
-import { clipsPicture, shapeClipPath, shapePath } from '@/utils/stickerShape';
+import {
+  clipsPicture,
+  panSticker,
+  shapeClipPath,
+  shapePath,
+  zoomSticker,
+} from '@/utils/stickerShape';
 import { getBadgeRenderStyle, getTextRenderStyle } from '@/utils/textStyle';
 import { CropFrame } from './CropFrame';
 
@@ -86,15 +92,57 @@ function ShapeBorder({
   );
 }
 
+/** Editor-only: moving dashes along a selected picture's shape, so a cut-out piece lying
+ * exactly over its original is easy to see. */
+function ShapeSelection({
+  sticker,
+  width,
+  height,
+}: {
+  sticker: StickerElement;
+  width: number;
+  height: number;
+}) {
+  const d = shapePath(sticker.shape, width, height, sticker.points);
+  return (
+    <svg
+      width={width}
+      height={height}
+      className="pointer-events-none absolute inset-0 overflow-visible"
+      aria-hidden
+    >
+      <path d={d} fill="none" stroke="rgb(0 0 0 / 0.6)" strokeWidth={4} strokeLinejoin="round" />
+      <path
+        d={d}
+        fill="none"
+        stroke="white"
+        strokeWidth={2}
+        strokeLinejoin="round"
+        strokeDasharray="7 5"
+      >
+        <animate
+          attributeName="stroke-dashoffset"
+          from="0"
+          to="-24"
+          dur="0.8s"
+          repeatCount="indefinite"
+        />
+      </path>
+    </svg>
+  );
+}
+
 function StickerContent({
   sticker,
   unit,
   plain,
+  selected = false,
 }: {
   sticker: StickerElement;
   unit: number;
   /** Without effects, shape or flip (while cropping, the crop frame shows the plain picture). */
   plain: boolean;
+  selected?: boolean;
 }) {
   const width = sticker.width * unit;
   const height = stickerHeight(sticker) * unit;
@@ -134,6 +182,9 @@ function StickerContent({
             </div>
           </div>
           {!plain && <ShapeBorder sticker={sticker} width={width} height={height} unit={unit} />}
+          {selected && !plain && clipsPicture(sticker.shape) && (
+            <ShapeSelection sticker={sticker} width={width} height={height} />
+          )}
         </div>
       </div>
     );
@@ -259,6 +310,15 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
   const id = element.id;
   const isEmptySlot = element.type === 'sticker' && !element.src;
   const isCropping = useUiStore((s) => s.stickerCrop?.id === id);
+  // Move picture mode: dragging slides the picture inside its frame.
+  const isPanning = useUiStore((s) => s.stickerPan === id) && isSelected;
+
+  // Leaving the picture (selecting something else) ends Move picture.
+  useEffect(() => {
+    if (!isSelected && useUiStore.getState().stickerPan === id) {
+      useUiStore.getState().setStickerPan(null);
+    }
+  }, [isSelected, id]);
 
   const select = () => {
     useEditorStore.getState().select({ kind: 'element', id });
@@ -278,6 +338,10 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
         }
         const current = store.elements.find((el) => el.id === id);
         if (!current) return;
+        if (useUiStore.getState().stickerPan === id && current.type === 'sticker') {
+          store.updateElement(id, panSticker(current, dx, dy, unit));
+          return;
+        }
         store.updateElement(id, {
           x: clamp(current.x + dx / canvasSize.width, 0, 1),
           y: clamp(current.y + dy / canvasSize.height, 0, 1),
@@ -290,6 +354,11 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
           start = useEditorStore.getState().elements.find((e) => e.id === id);
           if (!start) return memo;
           select();
+        }
+        // In Move picture mode, pinching zooms the picture inside its frame instead.
+        if (useUiStore.getState().stickerPan === id && start.type === 'sticker') {
+          useEditorStore.getState().updateElement(id, zoomSticker(start, scale));
+          return start;
         }
         useEditorStore.getState().updateElement(id, scaleElement(start, scale));
         return start;
@@ -348,20 +417,25 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
       className={cn(
         'absolute touch-none select-none',
         element.locked && !isCropping ? 'pointer-events-none' : 'pointer-events-auto cursor-move',
-        isSelected && !isCropping && 'outline-2 outline-offset-4 outline-brand-500 outline-dashed',
+        isSelected &&
+          !isCropping &&
+          (isPanning
+            ? 'cursor-grab outline-2 outline-offset-4 outline-sky-400 outline-solid active:cursor-grabbing'
+            : 'outline-2 outline-offset-4 outline-brand-500 outline-dashed'),
         isCropping && 'z-10',
       )}
       style={style}
     >
       {element.type === 'text' && <TextContent text={element} unit={unit} />}
       {element.type === 'sticker' && (
-        <StickerContent sticker={element} unit={unit} plain={isCropping} />
+        <StickerContent sticker={element} unit={unit} plain={isCropping} selected={isSelected} />
       )}
       {element.type === 'badge' && <BadgeContent badge={element} unit={unit} />}
       {isCropping && element.type === 'sticker' && <StickerCropper sticker={element} unit={unit} />}
 
       {isSelected &&
         !isCropping &&
+        !isPanning &&
         !element.locked &&
         RESIZE_CORNERS.map((corner) => (
           <div
