@@ -42,7 +42,12 @@ const stripPicture = <T extends { src: string }>(picture: T | null): T | null =>
 const stripElement = (el: CanvasElement): CanvasElement => {
   if (el.type === 'sticker' && el.src) return { ...el, src: el.file ? '' : null };
   if (el.type === 'post') {
-    return { ...el, avatar: stripPicture(el.avatar), media: stripPicture(el.media) };
+    return {
+      ...el,
+      avatar: stripPicture(el.avatar),
+      media: stripPicture(el.media),
+      clip: stripPicture(el.clip),
+    };
   }
   return el;
 };
@@ -96,6 +101,7 @@ export function restoreDesign(design: TemplateDesign): TemplateDesign {
           ...copy,
           avatar: copy.avatar && { ...copy.avatar, src: url(copy.avatar.file) },
           media: copy.media && { ...copy.media, src: url(copy.media.file) },
+          clip: copy.clip ? { ...copy.clip, src: url(copy.clip.file) } : null,
         };
       }
       return copy;

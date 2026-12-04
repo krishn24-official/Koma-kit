@@ -122,6 +122,7 @@ export const createPost = (patch: Partial<PostElement> = {}): PostElement => ({
   text: 'Type the post here. #anime',
   avatar: null,
   media: null,
+  clip: null,
   date: '',
   views: '',
   showStats: false,

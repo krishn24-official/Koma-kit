@@ -26,7 +26,7 @@ import {
   makeCanvas,
 } from './pictureEffects';
 import { strokeShapeBorder } from './stickerShape';
-import { getActiveItem, getTimelineDuration, getVideoLocalTime } from './timeline';
+import { getActiveItem, getTimelineDuration, getVideoLocalTime, postClipTiming } from './timeline';
 
 export interface TemplateSnapshot {
   layout: ResolvedLayout;
@@ -218,10 +218,19 @@ export async function renderStill(
 
   const sources = new Map<string, CanvasImageSource>();
   const videos: HTMLVideoElement[] = [];
+  // Post cards with a clip show its frame at `time`.
+  const clipFrames = new Map<string, HTMLVideoElement>();
 
   try {
     const [assets] = await Promise.all([
       loadDrawAssets(snapshot),
+      ...snapshot.elements.map(async (el) => {
+        const timing = el.type === 'post' && !el.hidden ? postClipTiming(el) : null;
+        if (el.type !== 'post' || !el.clip || !timing) return;
+        const video = await loadVideoFrame(el.clip.src, getVideoLocalTime(timing, time));
+        videos.push(video);
+        clipFrames.set(postImageKey(el.id, 'media'), video);
+      }),
       ...active.map(async (item) => {
         if (item.kind === 'image') {
           sources.set(item.id, await loadImage(item.src));
@@ -233,6 +242,7 @@ export async function renderStill(
       }),
     ]);
 
+    clipFrames.forEach((video, key) => assets.stickers.set(key, video));
     drawTemplate(
       ctx,
       snapshot,

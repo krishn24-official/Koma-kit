@@ -1,5 +1,5 @@
 import { IMAGE_TAIL_SECONDS } from '@/constants/editor';
-import type { CanvasElement, CellMedia } from '@/types';
+import type { CanvasElement, CellMedia, PostElement } from '@/types';
 import { clamp } from './math';
 
 const EPSILON = 1e-6;
@@ -40,6 +40,12 @@ export function getTimelineDuration(
 
   // Pictures/text shown at certain times also make a timeline.
   for (const el of elements) {
+    if (el.type === 'post' && el.clip && !el.hidden) {
+      // A clip in a post card plays like a video in a box.
+      timed = true;
+      const clip = postClipTiming(el);
+      if (clip) duration = Math.max(duration, getPlayStart(clip) + getPlayLength(clip));
+    }
     if (!el.timing || el.hidden) continue;
     timed = true;
     duration = Math.max(duration, el.timing.until ?? el.timing.from + IMAGE_TAIL_SECONDS);
@@ -60,7 +66,22 @@ export function getTimelineDuration(
   return timed ? duration : 0;
 }
 
-type Timing = Pick<CellMedia, 'start' | 'delay' | 'trimStart' | 'trimEnd' | 'loop'>;
+export type Timing = Pick<CellMedia, 'start' | 'delay' | 'trimStart' | 'trimEnd' | 'loop'>;
+
+/**
+ * When a post card's clip plays, as video timing: from when the card appears, whole
+ * (not trimmed). Null for a card without a clip.
+ */
+export function postClipTiming(post: PostElement): Timing | null {
+  if (!post.clip) return null;
+  return {
+    start: post.timing?.from ?? 0,
+    delay: 0,
+    trimStart: 0,
+    trimEnd: post.clip.duration,
+    loop: post.clip.loop,
+  };
+}
 
 /** When a video actually starts playing (it shows its first frame from `start`). */
 export const getPlayStart = (item: Timing): number => item.start + item.delay;

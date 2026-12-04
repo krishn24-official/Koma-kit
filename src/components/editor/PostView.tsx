@@ -1,6 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { PostElement } from '@/types';
-import { drawPost, POST_FONTS, postLayout, postShadowReach, postText } from '@/utils/post';
+import { useVideoSync } from '@/hooks/useVideoSync';
+import type { PostClip, PostElement } from '@/types';
+import {
+  drawPost,
+  POST_FONTS,
+  POST_THEMES,
+  postLayout,
+  postShadowReach,
+  postText,
+  type PostLayout,
+} from '@/utils/post';
+import { postClipTiming } from '@/utils/timeline';
 
 /** The picture at `src`, once it has loaded (null until then). */
 function useLoadedImage(src: string | undefined): HTMLImageElement | null {
@@ -35,6 +45,60 @@ function useFontsVersion(text: string): number {
     };
   }, [text]);
   return version;
+}
+
+/**
+ * The card's clip on screen: the video itself, over the picture area of the drawn card,
+ * playing in step with the timeline (as the download will show it).
+ */
+function PostClipView({
+  post,
+  clip,
+  rect,
+  unit,
+}: {
+  post: PostElement;
+  clip: PostClip;
+  rect: NonNullable<PostLayout['media']>;
+  unit: number;
+}) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const timing = postClipTiming(post)!;
+  useVideoSync(ref, {
+    ...timing,
+    id: `post:${post.id}`,
+    muted: clip.muted,
+    duration: clip.duration,
+  });
+  const box = {
+    left: rect.x * unit,
+    top: rect.y * unit,
+    width: rect.w * unit,
+    height: rect.h * unit,
+    borderRadius: rect.r * unit,
+  };
+  return (
+    <>
+      <video
+        ref={ref}
+        src={clip.src}
+        playsInline
+        preload="auto"
+        disablePictureInPicture
+        className="pointer-events-none absolute block object-cover select-none"
+        style={box}
+      />
+      {/* The thin outline the download draws around the picture. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute"
+        style={{
+          ...box,
+          border: `${Math.max(0.5, 0.05 * post.fontSize * unit)}px solid ${POST_THEMES[post.theme].line}`,
+        }}
+      />
+    </>
+  );
 }
 
 /**
@@ -82,6 +146,9 @@ export function PostContent({ post, unit }: { post: PostElement; unit: number })
           height: height + margin * 2,
         }}
       />
+      {post.clip && layout.media && (
+        <PostClipView post={post} clip={post.clip} rect={layout.media} unit={unit} />
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@
  * any size break the lines in the same places.
  */
 import type { PostElement, PostTheme, PostVerified } from '@/types';
+import { sourceSize } from './media';
 
 export interface PostColors {
   bg: string;
@@ -201,8 +202,10 @@ export function postLayout(post: PostElement): PostLayout {
   if (lines.length > 0) y = textTop + lines.length * lineHeight;
 
   let media: PostLayout['media'] = null;
-  if (post.media) {
-    const aspect = post.media.height / Math.max(1, post.media.width);
+  // A clip takes the picture's place (the picture is its cover).
+  const picture = post.clip ?? post.media;
+  if (picture) {
+    const aspect = picture.height / Math.max(1, picture.width);
     const h = inner * Math.min(1.25, Math.max(0.35, aspect));
     media = { x: pad, y: y + 0.75 * F, w: inner, h, r: 0.9 * F };
     y = media.y + h;
@@ -308,16 +311,9 @@ function roundRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: 
 }
 
 /** Draws `image` to cover the box (centred crop), like CSS object-fit: cover. */
-function drawCover(
-  ctx: Ctx,
-  image: CanvasImageSource,
-  iw: number,
-  ih: number,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-) {
+function drawCover(ctx: Ctx, image: CanvasImageSource, x: number, y: number, w: number, h: number) {
+  const { width: iw, height: ih } = sourceSize(image);
+  if (iw <= 0 || ih <= 0) return;
   const k = Math.max(w / iw, h / ih);
   const sw = w / k;
   const sh = h / k;
@@ -372,6 +368,7 @@ function drawIcon(
 
 export interface PostImages {
   avatar?: CanvasImageSource | null;
+  /** The picture, or the clip's frame at this moment. */
   media?: CanvasImageSource | null;
 }
 
@@ -425,16 +422,7 @@ export function drawPost(
   ctx.arc(avatar.x + ar, avatar.y + ar, ar, 0, Math.PI * 2);
   ctx.clip();
   if (images.avatar && post.avatar) {
-    drawCover(
-      ctx,
-      images.avatar,
-      post.avatar.width,
-      post.avatar.height,
-      avatar.x,
-      avatar.y,
-      avatar.size,
-      avatar.size,
-    );
+    drawCover(ctx, images.avatar, avatar.x, avatar.y, avatar.size, avatar.size);
   } else {
     ctx.fillStyle = c.muted;
     ctx.fillRect(avatar.x, avatar.y, avatar.size, avatar.size);
@@ -477,13 +465,13 @@ export function drawPost(
   });
 
   // Attached picture.
-  if (L.media && post.media) {
+  if (L.media) {
     const m = L.media;
     ctx.save();
     roundRectPath(ctx, m.x, m.y, m.w, m.h, m.r);
     ctx.clip();
     if (images.media) {
-      drawCover(ctx, images.media, post.media.width, post.media.height, m.x, m.y, m.w, m.h);
+      drawCover(ctx, images.media, m.x, m.y, m.w, m.h);
     } else {
       ctx.fillStyle = c.line;
       ctx.fillRect(m.x, m.y, m.w, m.h);

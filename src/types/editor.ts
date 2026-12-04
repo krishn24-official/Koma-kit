@@ -355,6 +355,20 @@ export interface PostPicture {
   height: number;
 }
 
+/** A video inside a post card. */
+export interface PostClip {
+  src: string;
+  file: Blob;
+  width: number;
+  height: number;
+  /** Seconds. */
+  duration: number;
+  /** True to leave its sound out of the preview and the export. */
+  muted: boolean;
+  /** Repeat until the end of the timeline instead of holding the last frame. */
+  loop: boolean;
+}
+
 export type PostTheme = 'light' | 'dim' | 'dark';
 export type PostVerified = 'none' | 'blue' | 'gold' | 'gray';
 
@@ -369,6 +383,11 @@ export interface PostElement extends ElementBase {
   avatar: PostPicture | null;
   /** Picture attached to the post (for a video post, its cover). */
   media: PostPicture | null;
+  /**
+   * Video attached to the post, shown instead of the picture. It plays from when the
+   * card appears (the start of the timeline, or the card's "show from" time).
+   */
+  clip: PostClip | null;
   /** Shown as typed, e.g. "10:14 AM · Mar 22, 2026"; empty hides it. */
   date: string;
   /** Shown as typed after the date, e.g. "110.9M"; empty hides it. */
@@ -392,11 +411,7 @@ export interface PostElement extends ElementBase {
 }
 
 export type CanvasElement =
-  | TextElement
-  | StickerElement
-  | BadgeElement
-  | MangaElement
-  | PostElement;
+  TextElement | StickerElement | BadgeElement | MangaElement | PostElement;
 export type ElementType = CanvasElement['type'];
 
 /**
