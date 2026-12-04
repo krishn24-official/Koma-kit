@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useEditorStore } from '@/store/useEditorStore';
 import { redo, undo } from '@/store/useHistoryStore';
 import { useChartStore } from '@/store/useChartStore';
+import { useMangaStore } from '@/store/useMangaStore';
 import { useTierStore } from '@/store/useTierStore';
 import { useFrameGrabStore } from '@/store/useFrameGrabStore';
 import { useGifStore } from '@/store/useGifStore';
@@ -28,6 +29,7 @@ export function useKeyboardShortcuts() {
         useGifStore.getState().active ||
         useChartStore.getState().active ||
         useTierStore.getState().active ||
+        useMangaStore.getState().active ||
         useFrameGrabStore.getState().open
       ) {
         return;

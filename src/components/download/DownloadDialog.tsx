@@ -6,12 +6,15 @@ import { ChartDownloadOptions } from '@/components/chart/ChartDownloadOptions';
 import { GifDownloadOptions } from '@/components/gif/GifDownloadOptions';
 import { MosaicDownloadOptions } from '@/components/mosaic/MosaicDownloadOptions';
 import { TierDownloadOptions } from '@/components/tier/TierDownloadOptions';
+import { MangaDownloadOptions } from '@/components/manga/MangaDownloadOptions';
 import { useChartStore } from '@/store/useChartStore';
+import { useMangaStore } from '@/store/useMangaStore';
 import { useTierStore } from '@/store/useTierStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
 import { useUiStore } from '@/store/useUiStore';
+import { cn } from '@/utils/cn';
 import { DownloadOptions } from './DownloadOptions';
 
 /**
@@ -21,11 +24,14 @@ import { DownloadOptions } from './DownloadOptions';
 export function DownloadDialog() {
   const open = useUiStore((s) => s.downloadDialogOpen);
   const setOpen = useUiStore((s) => s.setDownloadDialogOpen);
+  // Hidden (but kept) under the progress screen: its blur would be redrawn every frame.
+  const exporting = useUiStore((s) => s.videoExport !== null);
   const sheetOpen = useSheetStore((s) => s.active);
   const mosaicOpen = useMosaicStore((s) => s.active);
   const gifOpen = useGifStore((s) => s.active);
   const chartOpen = useChartStore((s) => s.active);
   const tierOpen = useTierStore((s) => s.active);
+  const mangaOpen = useMangaStore((s) => s.active);
 
   useEffect(() => {
     if (!open) return;
@@ -39,7 +45,10 @@ export function DownloadDialog() {
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4"
+      className={cn(
+        'fixed inset-0 z-40 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4',
+        exporting && 'hidden',
+      )}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) close();
       }}
@@ -52,22 +61,26 @@ export function DownloadDialog() {
       >
         <div className="flex shrink-0 items-center justify-between border-b border-neutral-800 px-4 py-3">
           <h2 id="download-dialog-title" className="font-semibold">
-            {tierOpen
-              ? 'Download tier list'
-              : chartOpen
-                ? 'Download chart'
-                : gifOpen
-                  ? 'Download GIF'
-                  : mosaicOpen
-                    ? 'Download mosaic'
-                    : sheetOpen
-                      ? 'Download sheet'
-                      : 'Download'}
+            {mangaOpen
+              ? 'Download video or panels'
+              : tierOpen
+                ? 'Download tier list'
+                : chartOpen
+                  ? 'Download chart'
+                  : gifOpen
+                    ? 'Download GIF'
+                    : mosaicOpen
+                      ? 'Download mosaic'
+                      : sheetOpen
+                        ? 'Download sheet'
+                        : 'Download'}
           </h2>
           <IconButton label="Close" icon={<X />} onClick={close} />
         </div>
         <div className="overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {tierOpen ? (
+          {mangaOpen ? (
+            <MangaDownloadOptions onDone={close} />
+          ) : tierOpen ? (
             <TierDownloadOptions onDone={close} />
           ) : chartOpen ? (
             <ChartDownloadOptions onDone={close} />

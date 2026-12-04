@@ -14,7 +14,7 @@ export function ExportProgress() {
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-progress-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/95 p-4"
     >
       <div className="w-full max-w-sm space-y-4 rounded-2xl border border-neutral-800 bg-neutral-900 p-5 shadow-2xl">
         <div className="flex items-center gap-3">
@@ -36,8 +36,8 @@ export function ExportProgress() {
           />
         </div>
         <p className="text-xs leading-relaxed text-neutral-400">
-          Keep this screen open until it finishes. Everything happens on your device, so
-          long clips can take a minute on phones.
+          Keep this screen open until it finishes. Everything happens on your device, so long clips
+          can take a minute on phones.
         </p>
         <Button fullWidth onClick={videoExport.cancel}>
           Cancel

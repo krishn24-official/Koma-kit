@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   ListOrdered,
   CalendarDays,
   Clapperboard,
@@ -14,6 +15,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useChartStore } from '@/store/useChartStore';
+import { useMangaStore } from '@/store/useMangaStore';
 import { useTierStore } from '@/store/useTierStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
@@ -150,7 +152,16 @@ export function WelcomeCard() {
             text="Search shows or characters, drag them into S to D"
             onClick={() => {
               close();
-              void useTierStore.getState().open();
+              useTierStore.getState().open();
+            }}
+          />
+          <Choice
+            icon={<BookOpen />}
+            title="Manga page to video"
+            text="Finds the panels and moves through them, from pictures or a PDF"
+            onClick={() => {
+              close();
+              useMangaStore.getState().open();
             }}
           />
         </div>

@@ -63,6 +63,19 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - Heading, the line under it, heading font, covers per row, studio names, colors and ready-made themes. The look is remembered.
 - Download as JPG or PNG up to 2048 px wide, share it, or use it in a design.
 
+### Tier list
+- *Tier list* (welcome screen, Templates tab, or `?open=tier`) starts with rows S to D.
+- Search AniList for shows, manga or characters and tap to add them, add this season's top 20 in one tap, or upload your own pictures. New pictures wait in the Unranked tray.
+- Drag pictures into rows and reorder them. On a phone, hold a picture to drag it, or tap it and then tap a row.
+- Rename, recolor, reorder, add or remove rows, or switch to S to F or Peak/Great/Good/Mid/Dropped. Tall or square pictures, pictures per row, names on pictures, label font and colors.
+- Kept in this browser between visits. Download as JPG or PNG up to 2048 px wide, share it, or use it in a design.
+
+### Manga page to video
+- *Manga page to video* (welcome screen, Templates tab, or `?open=manga`) takes manga pages as pictures or a PDF (up to 60 pages per PDF).
+- The panels on each page are found automatically and numbered in reading order: right to left for manga, or left to right for comics. Any box can be fixed: drag it to move it, drag its corners to resize it, drag across the page to draw a new one, or delete it.
+- **Video:** the camera shows the whole page, then glides to each panel and holds on it, with the rest of the page darkened. It can be 9:16 (Reels, TikTok), 4:5, 1:1 or 16:9, 1080p or 720p, with a chosen time per panel. Preview it, then download or share the MP4.
+- **Panel pictures:** each panel saved as its own full-size JPG, in reading order, for an X post or a carousel. They can also go straight into the design's boxes.
+
 ### GIF maker
 - *Make a GIF* (welcome screen, Templates tab, `?open=gif`, or the clapperboard button on a video box) opens a clip or a whole episode on its own.
 - Find the moment on the full-length bar, then set the start and end on the filmstrip by dragging its two handles (arrow keys nudge them by 0.1 s, Shift+arrow by 1 s) or with *Start here* / *End here*. The moment loops in the preview (Space plays/pauses). Up to 30 seconds.
@@ -104,7 +117,7 @@ To try it on a phone on the same Wi-Fi, run `npm run dev -- --host` and open the
 
 ## Tech
 
-React 18 · TypeScript (strict) · Vite · Tailwind CSS v4 · Zustand · @use-gesture/react · lucide-react · Mediabunny (MP4 encoding, loaded only when exporting video)
+React 18 · TypeScript (strict) · Vite · Tailwind CSS v4 · Zustand · @use-gesture/react · lucide-react · Mediabunny (MP4 encoding, loaded only when exporting video) · pdf.js (loaded only when a PDF is opened)
 
 ## Project structure
 
@@ -134,6 +147,10 @@ src/
 │   ├── cropCanvas.ts         # canvas crop that keeps content in place
 │   ├── timeline.ts           # which item shows when, trim math
 │   ├── videoExport.ts        # MP4 encoder (lazy-loaded)
+│   ├── panelDetect.ts        # finds manga panels and their reading order
+│   ├── mangaVideo.ts         # manga camera moves, MP4 and panel pictures
+│   ├── pdfPages.ts           # PDF pages as pictures (pdf.js, lazy-loaded)
+│   ├── tierList.ts           # tier list drawing
 │   ├── animeCutout.ts        # on-device anime cut-out model (lazy-loaded)
 │   └── …
 ├── components/
@@ -155,4 +172,5 @@ src/
 - **Timeline.** Each box holds a list of items sorted by start time and shows the latest one that has started (`utils/timeline.ts`). In the preview, the video providing the sound is the playback clock, so pictures stay in sync with the audio.
 - **Automatic cut-out** (`utils/animeCutout.ts`) runs [skytnt/anime-seg](https://huggingface.co/skytnt/anime-seg) (ISNet, Apache-2.0) with onnxruntime-web, on WebGPU when the browser has it and WebAssembly otherwise. The runtime and the model load only when someone taps *Auto*; the model is kept in Cache Storage and can be deleted from the same dialog.
 - **Post cards** (`utils/post.ts`) are laid out and drawn on a canvas by one function, used for the preview as well as the download, so line breaks match exactly. *Import* calls `/api/post` (`api/post.ts`, a Vercel function that `npm run dev` also serves), which reads X's public embed data for the post; the pictures and clip then load straight from X's servers (with no referrer, which X's video server requires). A card's clip is decoded frame by frame in video exports, like a video in a box, and its sound is mixed in.
+- **Panel detection** (`utils/panelDetect.ts`) shrinks the page and reads the gutter color from its outer edge (white or black). From the edge, it fills in every gutter-colored pixel it can reach, like a paint bucket; panel borders stop the fill. It then cuts the page along lines that are almost all gutter, rows first, then columns, and repeats on each piece. If a speech bubble blocks part of a gutter, the strongest thin band that is at least half gutter is cut instead, one cut at a time. What is left in each piece are the panels; specks are dropped. Reading order comes from the same idea applied to the boxes: rows top to bottom, then columns right to left (or left to right). So a tall panel beside two stacked ones is read before them, as on paper.
 - **Video export** (`utils/videoExport.ts`) decodes exactly the frame each video needs for every output frame, draws it with the same `drawTemplate` function, encodes H.264 with WebCodecs and adds the original audio. The result is frame-accurate, unlike a screen recording.

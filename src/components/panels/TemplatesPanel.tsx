@@ -1,4 +1,5 @@
 import { ChartEntrySection } from '@/components/chart/ChartPanels';
+import { MangaEntrySection } from '@/components/manga/MangaPanels';
 import { TierEntrySection } from '@/components/tier/TierPanels';
 import { GifEntrySection } from '@/components/gif/GifPanels';
 import { MosaicEntrySection } from '@/components/mosaic/MosaicPanels';
@@ -17,6 +18,7 @@ export function TemplatesPanel() {
       <GifEntrySection />
       <ChartEntrySection />
       <TierEntrySection />
+      <MangaEntrySection />
     </div>
   );
 }
