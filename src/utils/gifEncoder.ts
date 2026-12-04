@@ -1,10 +1,19 @@
 /**
  * A small animated GIF encoder (no dependencies).
  *
- * Each frame gets its own 256-color palette (median cut over a sample of its pixels), so
- * colorful art keeps its colors. Pixels are mapped to the nearest palette color through
- * a 15-bit color cache, then LZW-compressed as GIF requires. The GIF loops forever.
+ * Each frame gets its own palette (median cut over a sample of its pixels), so colorful
+ * art keeps its colors. Pixels are mapped to the nearest palette color through a 15-bit
+ * color cache, then LZW-compressed as GIF requires. The GIF loops forever.
+ *
+ * After the first frame, pixels that look the same as what's already on screen are left
+ * transparent, so each frame only stores what changed. Anime often keeps the background
+ * still while characters move, which makes the files much smaller.
  */
+
+/** Pixels closer than this (sum of r, g, b differences) to what's shown aren't redrawn. */
+const SAME_COLOR = 18;
+/** Palette index used for "unchanged" pixels. */
+const TRANSPARENT = 255;
 
 /** Growable byte buffer. */
 class Bytes {
@@ -47,8 +56,8 @@ class Bytes {
 
 // ─── Palette ─────────────────────────────────────────────────────────────────
 
-/** Up to 256 colors for an RGBA frame, as r,g,b triplets (always 256 entries). */
-export function buildPalette(rgba: Uint8ClampedArray): Uint8Array {
+/** Up to `colors` colors for an RGBA frame, as r,g,b triplets (always 256 entries). */
+export function buildPalette(rgba: Uint8ClampedArray, colors = 256): Uint8Array {
   const pixels = rgba.length / 4;
   // About 40k samples is plenty to find the main colors.
   const step = Math.max(1, Math.floor(pixels / 40000));
@@ -77,7 +86,7 @@ export function buildPalette(rgba: Uint8ClampedArray): Uint8Array {
 
   // Median cut: keep splitting the box with the most spread (weighted by its size).
   const boxes: Box[] = [samples];
-  while (boxes.length < 256) {
+  while (boxes.length < colors) {
     let pick = -1;
     let score = 0;
     for (let i = 0; i < boxes.length; i++) {
@@ -115,8 +124,15 @@ export function buildPalette(rgba: Uint8ClampedArray): Uint8Array {
   return palette;
 }
 
-/** Palette index of every pixel (nearest color; colors cached at 5 bits per channel). */
-export function mapToPalette(rgba: Uint8ClampedArray, palette: Uint8Array): Uint8Array {
+/**
+ * Palette index of every pixel: the nearest of the first `colors` palette colors (colors
+ * cached at 5 bits per channel).
+ */
+export function mapToPalette(
+  rgba: Uint8ClampedArray,
+  palette: Uint8Array,
+  colors = 256,
+): Uint8Array {
   const pixels = rgba.length / 4;
   const out = new Uint8Array(pixels);
   const cache = new Int16Array(32768).fill(-1);
@@ -129,7 +145,7 @@ export function mapToPalette(rgba: Uint8ClampedArray, palette: Uint8Array): Uint
     let index = cache[key]!;
     if (index < 0) {
       let best = Infinity;
-      for (let k = 0; k < 256; k++) {
+      for (let k = 0; k < colors; k++) {
         const dr = palette[k * 3]! - r;
         const dg = palette[k * 3 + 1]! - g;
         const db = palette[k * 3 + 2]! - b;
@@ -220,10 +236,14 @@ function writeLzw(out: Bytes, indices: Uint8Array): void {
 
 export class GifEncoder {
   private out = new Bytes();
+  /** The picture on screen after the last frame (r, g, b per pixel). */
+  private shown: Uint8Array | null = null;
 
   constructor(
     private width: number,
     private height: number,
+    /** Store only what changed between frames (off: every frame whole). */
+    private onlyChanges = true,
   ) {
     const out = this.out;
     out.text('GIF89a');
@@ -238,15 +258,24 @@ export class GifEncoder {
     out.bytes([0x03, 0x01, 0x00, 0x00, 0x00]);
   }
 
+  /** Bytes written so far (to estimate a GIF's size from a few frames). */
+  get byteLength(): number {
+    return this.out.length;
+  }
+
   /** Adds an RGBA frame shown for `delay` hundredths of a second. */
   addFrame(rgba: Uint8ClampedArray, delay: number): void {
-    const palette = buildPalette(rgba);
-    const indices = mapToPalette(rgba, palette);
+    // One palette entry is kept free for "unchanged" pixels.
+    const colors = this.onlyChanges ? 255 : 256;
+    const palette = buildPalette(rgba, colors);
+    const indices = mapToPalette(rgba, palette, colors);
+    const skipped = this.onlyChanges ? this.skipUnchanged(indices, palette) : false;
     const out = this.out;
-    // Graphic control: delay, no transparency.
-    out.bytes([0x21, 0xf9, 0x04, 0x00]);
+    // Graphic control: delay; frames stay on screen under the next one (disposal 1), whose
+    // transparent pixels let them show through.
+    out.bytes([0x21, 0xf9, 0x04, (1 << 2) | (skipped ? 1 : 0)]);
     out.word(Math.max(2, Math.round(delay)));
-    out.bytes([0x00, 0x00]);
+    out.bytes([skipped ? TRANSPARENT : 0x00, 0x00]);
     // Image descriptor with a 256-color local palette.
     out.byte(0x2c);
     out.word(0);
@@ -256,6 +285,44 @@ export class GifEncoder {
     out.byte(0x87);
     out.bytes(palette);
     writeLzw(out, indices);
+  }
+
+  /**
+   * Marks pixels that would look the same as what's on screen as transparent, and keeps
+   * track of what the screen shows. Returns true if any pixel was skipped.
+   */
+  private skipUnchanged(indices: Uint8Array, palette: Uint8Array): boolean {
+    let shown = this.shown;
+    if (!shown) {
+      shown = this.shown = new Uint8Array(indices.length * 3);
+      for (let p = 0; p < indices.length; p++) {
+        const c = indices[p]! * 3;
+        shown[p * 3] = palette[c]!;
+        shown[p * 3 + 1] = palette[c + 1]!;
+        shown[p * 3 + 2] = palette[c + 2]!;
+      }
+      return false;
+    }
+    let skipped = false;
+    for (let p = 0; p < indices.length; p++) {
+      const c = indices[p]! * 3;
+      const s = p * 3;
+      const r = palette[c]!;
+      const g = palette[c + 1]!;
+      const b = palette[c + 2]!;
+      if (
+        Math.abs(r - shown[s]!) + Math.abs(g - shown[s + 1]!) + Math.abs(b - shown[s + 2]!) <=
+        SAME_COLOR
+      ) {
+        indices[p] = TRANSPARENT;
+        skipped = true;
+      } else {
+        shown[s] = r;
+        shown[s + 1] = g;
+        shown[s + 2] = b;
+      }
+    }
+    return skipped;
   }
 
   finish(): Blob {

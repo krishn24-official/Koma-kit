@@ -2,6 +2,7 @@ import {
   ClipboardPaste,
   ArrowLeftRight,
   CalendarClock,
+  Clapperboard,
   Check,
   Crop as CropIcon,
   Expand,
@@ -53,6 +54,7 @@ import {
   useTimelineDuration,
 } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
+import { useGifStore } from '@/store/useGifStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { useUiStore } from '@/store/useUiStore';
 import type { CellMedia, ImageTransform, PixelRect } from '@/types';
@@ -121,7 +123,7 @@ import { hasBars } from '@/utils/detectBars';
 import { clamp } from '@/utils/math';
 import { zoomSticker } from '@/utils/stickerShape';
 import { DEFAULT_TIMING } from '@/utils/elementTiming';
-import { formatTime, getPlayLength, getPlayStart } from '@/utils/timeline';
+import { formatTime, getPlayLength, getPlayStart, getVideoLocalTime } from '@/utils/timeline';
 
 const ZOOM_STEP = 1.1;
 
@@ -190,6 +192,16 @@ function MediaControls({ index, item, cellRect }: MediaControlsProps) {
             variant={item.muted ? 'ghost' : 'secondary'}
             icon={item.muted ? <VolumeX /> : <Volume2 />}
             onClick={() => setItemMuted(index, item.id, !item.muted)}
+          />
+        )}
+        {item.kind === 'video' && (
+          <IconButton
+            label="Make a GIF from this clip"
+            icon={<Clapperboard />}
+            onClick={() => {
+              const at = getVideoLocalTime(item, usePlaybackStore.getState().currentTime);
+              void useGifStore.getState().open(item.file, at);
+            }}
           />
         )}
         <IconButton

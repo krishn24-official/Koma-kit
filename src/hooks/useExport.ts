@@ -1,11 +1,5 @@
 import { useCallback, useState } from 'react';
-import {
-  EXPORT_EXTENSION,
-  EXPORT_MIME,
-  GIF_FPS,
-  isVideoFormat,
-  VIDEO_FPS,
-} from '@/constants/editor';
+import { EXPORT_EXTENSION, EXPORT_MIME, isVideoFormat, VIDEO_FPS } from '@/constants/editor';
 import { getTemplateSnapshot } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { getCurrentDuration, usePlaybackStore } from '@/store/usePlaybackStore';
@@ -42,6 +36,21 @@ async function keepScreenOn(): Promise<() => void> {
   }
 }
 
+/** The best GIF size and speed, up to the chosen ones, estimated to fit X's limit. */
+async function fitDesignGif(
+  snapshot: ReturnType<typeof getTemplateSnapshot>,
+  clip: { from: number; to: number } | null,
+  chosen: { resolution: number; fps: number },
+) {
+  const [{ estimateDesignGif }, { fitGif }] = await Promise.all([
+    import('@/utils/designGif'),
+    import('@/utils/gifSize'),
+  ]);
+  const range = clip ?? { from: 0, to: getCurrentDuration() };
+  const bytes = await estimateDesignGif(snapshot, range, chosen, snapshot.aspectRatio);
+  return fitGif(bytes, chosen);
+}
+
 /** Creates the video or GIF, showing a progress overlay that can cancel it. */
 async function createVideoBlob(
   format: VideoFormat,
@@ -55,12 +64,26 @@ async function createVideoBlob(
   try {
     // Loaded on demand so the encoder isn't part of the initial download.
     const { exportVideo } = await import('@/utils/videoExport');
-    const { videoWidth, gifWidth, clip } = useEditorStore.getState().exportOptions;
+    const { videoWidth, gifWidth, gifFps, gifFit, clip } = useEditorStore.getState().exportOptions;
+    const snapshot = getTemplateSnapshot();
+    let quality = { resolution: format === 'gif' ? gifWidth : videoWidth, fps: VIDEO_FPS };
+    let fitNote: string | null = null;
+    if (format === 'gif') {
+      quality = { resolution: gifWidth, fps: gifFps };
+      if (gifFit) {
+        // Lowers the size or speed only if the GIF would be over X's limit.
+        const fitted = await fitDesignGif(snapshot, clip, quality);
+        if (fitted.resolution !== gifWidth || fitted.fps !== gifFps) {
+          fitNote = `Made at ${fitted.resolution}p, ${fitted.fps} fps to stay under 15 MB`;
+        }
+        quality = { resolution: fitted.resolution, fps: fitted.fps };
+      }
+    }
     let lastPercent = 0;
-    return await exportVideo(getTemplateSnapshot(), {
+    const result = await exportVideo(snapshot, {
       container: format,
-      resolution: format === 'gif' ? gifWidth : videoWidth,
-      fps: format === 'gif' ? GIF_FPS : VIDEO_FPS,
+      resolution: quality.resolution,
+      fps: quality.fps,
       range: clip,
       signal: controller.signal,
       onProgress: (fraction) => {
@@ -70,6 +93,17 @@ async function createVideoBlob(
         setVideoExport({ progress: fraction, cancel: () => controller.abort() });
       },
     });
+    if (format === 'gif') {
+      const { X_GIF_LIMIT_BYTES, formatBytes } = await import('@/utils/gifSize');
+      if (result.blob.size > X_GIF_LIMIT_BYTES) {
+        return {
+          ...result,
+          warning: `The GIF is ${formatBytes(result.blob.size)}, over X's 15 MB limit. Pick a shorter part or a smaller size`,
+        };
+      }
+      if (fitNote) return { ...result, warning: fitNote };
+    }
+    return result;
   } finally {
     releaseWakeLock();
     setVideoExport(null);

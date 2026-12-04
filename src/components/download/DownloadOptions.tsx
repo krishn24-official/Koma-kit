@@ -8,14 +8,14 @@ import { Slider } from '@/components/ui/Slider';
 import { getExactScale } from '@/constants/canvasSizes';
 import {
   EXPORT_SCALES,
-  GIF_FPS,
-  GIF_WIDTHS,
   isVideoFormat,
   VIDEO_FPS,
   VIDEO_WIDTHS,
   X_MAX_VIDEO_SECONDS,
 } from '@/constants/editor';
 import { TimeInput } from '@/components/ui/TimeInput';
+import { GifQualityFields } from './GifQualityFields';
+import { useGifEstimate } from '@/hooks/useGifEstimate';
 import { canCopyImage, canShareFiles, useExport } from '@/hooks/useExport';
 import {
   useCurrentAspectRatio,
@@ -25,6 +25,7 @@ import {
   useHasVideo,
   useTimelineDuration,
 } from '@/store/selectors';
+import { getTemplateSnapshot } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import type { ExportFormat } from '@/types';
@@ -53,6 +54,36 @@ function Note({ tone = 'info', children }: { tone?: 'info' | 'warn'; children: R
 interface DownloadOptionsProps {
   /** Called after a download, copy or share finishes (e.g. to close the dialog). */
   onDone?: () => void;
+}
+
+/** GIF size, speed and "keep under 15 MB", with an estimate of the design's GIF. */
+function DesignGifFields({ range }: { range: { from: number; to: number } }) {
+  const options = useEditorStore((s) => s.exportOptions);
+  const updateOptions = useEditorStore((s) => s.updateExportOptions);
+  const aspectRatio = useCurrentAspectRatio();
+  const quality = { resolution: options.gifWidth, fps: options.gifFps };
+  const estimate = useGifEstimate(
+    [quality.resolution, quality.fps, range.from, range.to].join('|'),
+    async () => {
+      const { estimateDesignGif } = await import('@/utils/designGif');
+      return estimateDesignGif(getTemplateSnapshot(), range, quality, aspectRatio);
+    },
+  );
+  return (
+    <GifQualityFields
+      quality={quality}
+      fit={options.gifFit}
+      aspectRatio={aspectRatio}
+      estimate={estimate}
+      onChange={({ resolution, fps, fit }) =>
+        updateOptions({
+          ...(resolution !== undefined && { gifWidth: resolution }),
+          ...(fps !== undefined && { gifFps: fps }),
+          ...(fit !== undefined && { gifFit: fit }),
+        })
+      }
+    />
+  );
 }
 
 /** Format, resolution and file name, plus the Download / Copy / Share buttons. */
@@ -110,7 +141,7 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
     ...EXPORT_SCALES.map((s) => ({ value: s.value, label: s.label, hint: pixels(s.value) })),
   ];
 
-  const videoOptions = (isGif ? GIF_WIDTHS : VIDEO_WIDTHS).map((w) => {
+  const videoOptions = VIDEO_WIDTHS.map((w) => {
     const size = videoSize(w.value, aspectRatio);
     return { value: w.value, label: w.label, hint: `${size.width}×${size.height}` };
   });
@@ -126,23 +157,27 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
         />
       </PanelSection>
 
-      <PanelSection title="Resolution">
-        {isVideo ? (
-          <SegmentedControl
-            ariaLabel="Video resolution"
-            options={videoOptions}
-            value={isGif ? options.gifWidth : options.videoWidth}
-            onChange={(value) => updateOptions(isGif ? { gifWidth: value } : { videoWidth: value })}
-          />
-        ) : (
-          <SegmentedControl
-            ariaLabel="Resolution"
-            options={scaleOptions}
-            value={options.scale}
-            onChange={(scale) => updateOptions({ scale })}
-          />
-        )}
-      </PanelSection>
+      {isGif ? (
+        <DesignGifFields range={{ from: clipFrom, to: clipTo }} />
+      ) : (
+        <PanelSection title="Resolution">
+          {isVideo ? (
+            <SegmentedControl
+              ariaLabel="Video resolution"
+              options={videoOptions}
+              value={options.videoWidth}
+              onChange={(videoWidth) => updateOptions({ videoWidth })}
+            />
+          ) : (
+            <SegmentedControl
+              ariaLabel="Resolution"
+              options={scaleOptions}
+              value={options.scale}
+              onChange={(scale) => updateOptions({ scale })}
+            />
+          )}
+        </PanelSection>
+      )}
 
       {isVideo && (
         <PanelSection title="Length">
@@ -212,11 +247,7 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
       </Field>
 
       <div className="space-y-2">
-        {isVideo && isGif && (
-          <Note>
-            {formatTime(length)} · {GIF_FPS} fps · GIF, loops, no sound
-          </Note>
-        )}
+        {isVideo && isGif && <Note>{formatTime(length)} · GIF, loops, no sound</Note>}
         {isVideo && !isGif && (
           <Note>
             {formatTime(length)} · {VIDEO_FPS} fps · {format === 'webm' ? 'VP9' : 'H.264'}

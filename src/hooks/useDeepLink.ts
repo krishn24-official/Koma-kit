@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { lastDesignRestored } from '@/store/autosave';
 import { addPostFromText } from '@/store/postActions';
+import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
 import { useUiStore, type PanelId } from '@/store/useUiStore';
@@ -54,6 +55,7 @@ export function useDeepLink(): void {
     if (!open) return;
 
     if (open === 'mosaic') void useMosaicStore.getState().open();
+    else if (open === 'gif') void useGifStore.getState().open();
     // The sheet starts with the open design: wait until the last one is back.
     else if (open === 'sheet') void lastDesignRestored.then(() => useSheetStore.getState().open());
     else {

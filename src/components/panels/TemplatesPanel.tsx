@@ -1,9 +1,10 @@
+import { GifEntrySection } from '@/components/gif/GifPanels';
 import { MosaicEntrySection } from '@/components/mosaic/MosaicPanels';
 import { SheetEntrySection } from '@/components/sheet/SheetChrome';
 import { MyTemplatesSection } from './MyTemplatesSection';
 import { TemplatesSection } from './TemplatesSection';
 
-/** Saved designs (My templates), ready-made starter templates and the card sheet. */
+/** Saved designs (My templates), ready-made starter templates, the card sheet, mosaic and GIF maker. */
 export function TemplatesPanel() {
   return (
     <div className="space-y-6">
@@ -11,6 +12,7 @@ export function TemplatesPanel() {
       <TemplatesSection />
       <SheetEntrySection />
       <MosaicEntrySection />
+      <GifEntrySection />
     </div>
   );
 }

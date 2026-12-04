@@ -445,8 +445,12 @@ export interface ExportOptions {
   quality: number;
   /** MP4/WebM resolution, the "p" number (720, 1080): the video's short side in pixels. */
   videoWidth: number;
-  /** GIF resolution, the "p" number (360, 480). */
+  /** GIF resolution, the "p" number (360 to 720). */
   gifWidth: number;
+  /** GIF frames per second. */
+  gifFps: number;
+  /** Lower the GIF's size or speed as needed to stay under X's 15 MB limit. */
+  gifFit: boolean;
   /** Part of the timeline a video or GIF covers, in seconds; null for all of it. */
   clip: { from: number; to: number } | null;
   fileName: string;

@@ -8,6 +8,8 @@ import { Workspace } from '@/components/editor/Workspace';
 import { Header } from '@/components/layout/Header';
 import { MobilePanel } from '@/components/layout/MobilePanel';
 import { Sidebar } from '@/components/layout/Sidebar';
+import { GifMobilePanel, GifSidebar } from '@/components/gif/GifPanels';
+import { GifWorkspace } from '@/components/gif/GifWorkspace';
 import { MosaicMobilePanel, MosaicSidebar } from '@/components/mosaic/MosaicPanels';
 import { MosaicWorkspace } from '@/components/mosaic/MosaicWorkspace';
 import { EditingCardBar, SheetMobilePanel, SheetSidebar } from '@/components/sheet/SheetChrome';
@@ -22,6 +24,7 @@ import { useDeepLink } from '@/hooks/useDeepLink';
 import { usePasteShortcut } from '@/hooks/usePaste';
 import { usePlaybackLoop } from '@/hooks/usePlaybackLoop';
 import { useVideoFormatDefault } from '@/hooks/useVideoFormatDefault';
+import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
 
@@ -33,12 +36,21 @@ export default function App() {
   useVideoFormatDefault();
   const sheetOpen = useSheetStore((s) => s.active);
   const mosaicOpen = useMosaicStore((s) => s.active);
+  const gifOpen = useGifStore((s) => s.active);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       <Header />
       <div className="flex min-h-0 flex-1">
-        {mosaicOpen ? (
+        {gifOpen ? (
+          <>
+            <GifSidebar />
+            <main className="flex min-w-0 flex-1 flex-col">
+              <GifWorkspace />
+              <GifMobilePanel />
+            </main>
+          </>
+        ) : mosaicOpen ? (
           <>
             <MosaicSidebar />
             <main className="flex min-w-0 flex-1 flex-col">

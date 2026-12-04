@@ -44,9 +44,15 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - **Trim** a video's start or end at the playhead.
 - The original sound of a chosen video is used in the preview and the export.
 
+### GIF maker
+- *Make a GIF* (welcome screen, Templates tab, `?open=gif`, or the clapperboard button on a video box) opens a clip or a whole episode on its own.
+- Find the moment on the full-length bar, then set the start and end on the filmstrip by dragging its two handles (arrow keys nudge them by 0.1 s, Shift+arrow by 1 s) or with *Start here* / *End here*. The moment loops in the preview (Space plays/pauses). Up to 30 seconds.
+- Add a meme-style caption at the top or bottom: any font, size, text and outline color.
+- Only the frames the GIF needs are read from the video, so long episodes work too. No watermark.
+
 ### Download
-- **Download** opens a dialog: PNG or JPG at 1×, 1.5×, 2× or the exact platform size, or, when there is a timeline, **MP4** (H.264) or **WebM** (VP9) at 30 fps in 720p or 1080p, or an animated **GIF** (360p or 480p, 15 fps, no sound). Videos and GIFs can cover the whole timeline or just a part (*From*/*To*, or set from the playhead). You can also set the file name, copy to the clipboard or share (on phones).
-- Videos are encoded on the device with WebCodecs, frame by frame, so pictures change exactly on time. GIFs use a small built-in encoder.
+- **Download** opens a dialog: PNG or JPG at 1×, 1.5×, 2× or the exact platform size, or, when there is a timeline, **MP4** (H.264) or **WebM** (VP9) at 30 fps in 720p or 1080p, or an animated **GIF** (360p to 720p, 10 to 25 fps, no sound; the dialog shows about how big the file will be, and *Keep under 15 MB* lowers the speed or size just enough to fit X's limit). Videos and GIFs can cover the whole timeline or just a part (*From*/*To*, or set from the playhead). You can also set the file name, copy to the clipboard or share (on phones).
+- Videos are encoded on the device with WebCodecs, frame by frame, so pictures change exactly on time. GIFs use a small built-in encoder that only stores the pixels that changed from one frame to the next, which keeps them small.
 
 ### General
 - Works on phones (bottom tabs) and on tablets and desktops (sidebar). Touch, pinch, mouse and trackpad all work.

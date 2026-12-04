@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useEditorStore } from '@/store/useEditorStore';
 import { redo, undo } from '@/store/useHistoryStore';
+import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
 import { getCurrentDuration, usePlaybackStore } from '@/store/usePlaybackStore';
@@ -19,6 +20,8 @@ export function useKeyboardShortcuts() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (isTypingTarget(event.target)) return;
+      // The GIF maker handles its own keys (Space plays the moment).
+      if (useGifStore.getState().active) return;
 
       // While cropping (canvas or a logo), only Escape (cancel) does anything.
       const ui = useUiStore.getState();

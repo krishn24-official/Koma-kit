@@ -7,6 +7,7 @@ import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
 import { useTemplatesStore } from '@/store/useTemplatesStore';
+import { useGifStore } from '@/store/useGifStore';
 import { useUiStore } from '@/store/useUiStore';
 import { Logo } from './Logo';
 
@@ -15,8 +16,9 @@ export function Header() {
   const openDownload = useUiStore((s) => s.setDownloadDialogOpen);
   const sheetOpen = useSheetStore((s) => s.active);
   const mosaicOpen = useMosaicStore((s) => s.active);
-  // The card sheet and mosaic have no Reset/Save (they save themselves or aren't designs).
-  const otherMode = sheetOpen || mosaicOpen;
+  const gifOpen = useGifStore((s) => s.active);
+  // The card sheet, mosaic and GIF maker have no Reset/Save (they save themselves or aren't designs).
+  const otherMode = sheetOpen || mosaicOpen || gifOpen;
   const canUndo = useCanUndo();
   const canRedo = useCanRedo();
   // Crops and frame drawing have their own Cancel/Undo; stepping the design under them would confuse them.

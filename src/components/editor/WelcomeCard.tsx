@@ -1,10 +1,11 @@
-import { ImagePlus, LayoutTemplate, Sparkles, X } from 'lucide-react';
+import { Clapperboard, ImagePlus, LayoutTemplate, Sparkles, X } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Logo } from '@/components/layout/Logo';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { IconButton } from '@/components/ui/IconButton';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { useEditorStore } from '@/store/useEditorStore';
+import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useUiStore } from '@/store/useUiStore';
 
@@ -113,6 +114,15 @@ export function WelcomeCard() {
             onClick={() => {
               close();
               void useMosaicStore.getState().open();
+            }}
+          />
+          <Choice
+            icon={<Clapperboard />}
+            title="Make a GIF"
+            text="Pick a moment from a clip or episode, add a caption"
+            onClick={() => {
+              close();
+              void useGifStore.getState().open();
             }}
           />
         </div>

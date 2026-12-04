@@ -104,6 +104,15 @@ export const VIDEO_FPS = 30;
 export const GIF_WIDTHS = [
   { value: 360, label: '360p' },
   { value: 480, label: '480p' },
+  { value: 600, label: '600p' },
+  { value: 720, label: '720p' },
+] as const;
+/** Frames per second a GIF can have (more is smoother but bigger). */
+export const GIF_FPS_OPTIONS = [
+  { value: 10, label: '10' },
+  { value: 15, label: '15' },
+  { value: 20, label: '20' },
+  { value: 25, label: '25' },
 ] as const;
 export const GIF_FPS = 15;
 export const FRAME_DURATION = 1 / VIDEO_FPS;
@@ -120,6 +129,8 @@ export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   quality: 0.92,
   videoWidth: 1080,
   gifWidth: 480,
+  gifFps: GIF_FPS,
+  gifFit: true,
   clip: null,
   fileName: 'koma-kit-template',
 };
