@@ -44,6 +44,13 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - **Trim** a video's start or end at the playhead.
 - The original sound of a chosen video is used in the preview and the export.
 
+### Carousels and multi-picture posts
+- In the Canvas tab, *Carousel & multi-picture posts* turns the canvas into one wide design that downloads in pieces:
+  - **Instagram:** 2 to 10 slides side by side, each 4:5 (1080 × 1350), 1:1 or 3:4. Let pictures and text run across the cuts and they join up as people swipe.
+  - **X post:** 2, 3 or 4 pictures laid out the way X shows them in the timeline (2 side by side; 1 tall plus 2 stacked; a 2 × 2 grid), and in order when tapped.
+- Dashed cuts and slide numbers show on the canvas (not in the download). *One box per slide* makes boxes that match the cuts. New text, stickers and cards are sized for one slide.
+- *Download* gives the numbered slides at full size (or one wide picture); *Share* sends them all at once.
+
 ### Frame grabber
 - *Grab frames from a video* (Layout tab, or `?open=frames`) opens a clip or an episode over the editor. Videos already in the design are one tap away.
 - Find the moment with the long bar, then drag the picture strip sideways to move slowly, or step one frame at a time (the video's real frame rate is read from the file). Keys: `,` and `.` step a frame, arrows jump 1 s (Shift: 10 s), `G` grabs, Space plays.

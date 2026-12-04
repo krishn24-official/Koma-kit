@@ -5,6 +5,7 @@ import { useCrop } from '@/hooks/useCrop';
 import { useFitToPictures } from '@/hooks/useFitToPictures';
 import { BackgroundSection } from './BackgroundSection';
 import { CanvasSizePicker } from './CanvasSizePicker';
+import { SplitSection } from './SplitSection';
 
 export function CanvasPanel() {
   const fitToPictures = useFitToPictures();
@@ -21,6 +22,9 @@ export function CanvasPanel() {
             Fit to pictures
           </Button>
         </div>
+      </PanelSection>
+      <PanelSection title="Carousel & multi-picture posts">
+        <SplitSection />
       </PanelSection>
       <PanelSection title="Canvas size">
         <CanvasSizePicker />

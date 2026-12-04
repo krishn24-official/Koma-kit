@@ -10,8 +10,10 @@ import { downloadBlob } from '@/utils/download';
  * only allow it right after a tap): one more tap on Share opens it.
  */
 export function ShareReadyDialog() {
-  const file = useUiStore((s) => s.readyToShare);
+  const ready = useUiStore((s) => s.readyToShare);
   const setFile = useUiStore((s) => s.setReadyToShare);
+  const files = ready === null ? [] : Array.isArray(ready) ? ready : [ready];
+  const file = files[0] ?? null;
 
   useEffect(() => {
     if (!file) return;
@@ -22,20 +24,29 @@ export function ShareReadyDialog() {
 
   if (!file) return null;
   const close = () => setFile(null);
-  const kind = file.type.startsWith('video/')
-    ? 'video'
-    : file.type === 'image/gif'
-      ? 'GIF'
-      : 'picture';
+  const kind =
+    files.length > 1
+      ? `${files.length} pictures`
+      : file.type.startsWith('video/')
+        ? 'video'
+        : file.type === 'image/gif'
+          ? 'GIF'
+          : 'picture';
+  const downloadAll = async () => {
+    for (const [i, f] of files.entries()) {
+      if (i > 0) await new Promise((resolve) => setTimeout(resolve, 300));
+      downloadBlob(f, f.name);
+    }
+  };
 
   const share = async () => {
     try {
-      await navigator.share({ files: [file] });
+      await navigator.share({ files });
       close();
     } catch (error) {
       // Closing the share sheet without picking an app is fine: keep the box open.
       if (error instanceof DOMException && error.name === 'AbortError') return;
-      downloadBlob(file, file.name);
+      void downloadAll();
       useUiStore.getState().showToast("Couldn't share, so the file was downloaded", 'info');
       close();
     }
@@ -56,7 +67,7 @@ export function ShareReadyDialog() {
       >
         <div className="mb-1 flex items-center justify-between">
           <h2 id="share-ready-title" className="font-semibold">
-            Your {kind} is ready
+            Your {kind} {files.length > 1 ? 'are' : 'is'} ready
           </h2>
           <IconButton label="Close" icon={<X />} onClick={close} />
         </div>
@@ -67,7 +78,7 @@ export function ShareReadyDialog() {
           <Button
             icon={<Download />}
             onClick={() => {
-              downloadBlob(file, file.name);
+              void downloadAll();
               close();
             }}
           >

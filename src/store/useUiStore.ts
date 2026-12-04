@@ -76,7 +76,7 @@ interface UiStore {
    * A finished file waiting for a tap to share it (the share sheet only opens right
    * after a tap, and long video exports outlast that).
    */
-  readyToShare: File | null;
+  readyToShare: File | File[] | null;
 
   setActivePanel: (id: PanelId) => void;
   setDownloadDialogOpen: (open: boolean) => void;
@@ -88,7 +88,7 @@ interface UiStore {
   setDrawUndo: (undo: UiStore['drawUndo']) => void;
   setVideoExport: (state: VideoExportProgress | null) => void;
   setBgRemoveId: (id: string | null) => void;
-  setReadyToShare: (file: File | null) => void;
+  setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
   /** Ends the eyedropper, using `color` if one was picked. */
   endColorPick: (color: string | null) => void;

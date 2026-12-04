@@ -10,7 +10,7 @@ export const MIN_SPLIT_SIZE = 0.08;
 
 export type Split = Extract<LayoutNode, { type: 'split' }>;
 
-const cell = (index: number): LayoutNode => ({ type: 'cell', cell: index });
+export const cell = (index: number): LayoutNode => ({ type: 'cell', cell: index });
 
 const otherDirection = (d: SplitDirection): SplitDirection =>
   d === 'horizontal' ? 'vertical' : 'horizontal';

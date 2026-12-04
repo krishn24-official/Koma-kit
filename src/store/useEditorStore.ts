@@ -37,6 +37,7 @@ import type {
 } from '@/types';
 import { clamp } from '@/utils/math';
 import { revokeMedia } from '@/utils/media';
+import { fitElementToSlide } from '@/utils/slideSplit';
 
 /** Items in a cell closer than this (seconds) count as the same time slot. */
 const SAME_TIME = 0.01;
@@ -72,6 +73,8 @@ export interface EditorState {
 export interface EditorActions {
   /** Starts from a preset layout. Media stays in its box numbers. */
   setLayout: (presetId: string) => void;
+  /** Uses a layout built in code (e.g. one box per carousel slide). */
+  setLayoutTree: (root: LayoutNode) => void;
   /**
    * Replaces the layout with a new tree and puts `contents[i]` in box i (a generated
    * collage). Media not reused is freed; box fades and effects start fresh.
@@ -272,6 +275,18 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       return {
         layoutRoot,
         presetId,
+        swapSource: null,
+        selection: selectionOutOfRange ? null : s.selection,
+      };
+    }),
+
+  setLayoutTree: (layoutRoot) =>
+    set((s) => {
+      const cellCount = countCells(layoutRoot);
+      const selectionOutOfRange = s.selection?.kind === 'cell' && s.selection.index >= cellCount;
+      return {
+        layoutRoot,
+        presetId: null,
         swapSource: null,
         selection: selectionOutOfRange ? null : s.selection,
       };
@@ -579,10 +594,14 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
   clearSelection: () => set({ selection: null, swapSource: null }),
 
   addElement: (element) =>
-    set((s) => ({
-      elements: [...s.elements, element],
-      selection: { kind: 'element', id: element.id },
-    })),
+    set((s) => {
+      // On a carousel, a new element is sized for one slide.
+      const placed = s.canvasSize.split ? fitElementToSlide(element, s.canvasSize.split) : element;
+      return {
+        elements: [...s.elements, placed],
+        selection: { kind: 'element', id: placed.id },
+      };
+    }),
 
   updateElement: (id, patch) =>
     set((s) => ({

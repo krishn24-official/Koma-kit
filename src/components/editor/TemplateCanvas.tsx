@@ -13,6 +13,7 @@ import { GridCell } from './GridCell';
 import { LayoutDividers } from './LayoutDividers';
 import { ElementView } from './ElementView';
 import { FrameDrawOverlay } from './FrameDrawOverlay';
+import { SlideGuides } from './SlideGuides';
 
 /** Space kept around the canvas for its resize grips. */
 const HANDLE_ROOM = 24;
@@ -97,6 +98,7 @@ export function TemplateCanvas() {
               ))}
             </div>
             <FrameDrawOverlay size={canvasSize} />
+            <SlideGuides />
           </div>
 
           {isCropping ? (

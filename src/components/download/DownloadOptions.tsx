@@ -28,9 +28,23 @@ import {
 import { getTemplateSnapshot } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
-import type { ExportFormat } from '@/types';
+import type { ExportFormat, SlideSplit } from '@/types';
+import { describeSplit, splitPieces } from '@/utils/slideSplit';
 import { formatTime } from '@/utils/timeline';
 import { videoSize } from '@/utils/videoSize';
+
+/** "each 1080×1350" for the slides of a split. */
+function slideHint(split: SlideSplit, size: { width: number; height: number }): string {
+  const first = splitPieces(split)[0]!;
+  const sizes = new Set(
+    splitPieces(split).map(
+      (p) => `${Math.round(p.w * size.width)}×${Math.round(p.h * size.height)}`,
+    ),
+  );
+  return sizes.size === 1
+    ? `each ${Math.round(first.w * size.width)}×${Math.round(first.h * size.height)}`
+    : 'full size';
+}
 
 const LENGTH_OPTIONS = [
   { value: 'all', label: 'Whole video' },
@@ -107,6 +121,9 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
     isVideoFormat(options.format) && !hasTimeline ? 'png' : options.format;
   const isVideo = isVideoFormat(format);
   const isGif = format === 'gif';
+  // A carousel canvas downloads as its slides (pictures only).
+  const split = canvasSize.split ?? null;
+  const pieces = split && !isVideo && !options.keepWhole ? splitPieces(split).length : 0;
 
   // The part of the timeline a video covers (the whole of it unless a part is set).
   const clip = options.clip;
@@ -157,9 +174,31 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
         />
       </PanelSection>
 
+      {split && !isVideo && (
+        <PanelSection title="Slides">
+          <SegmentedControl
+            ariaLabel="Slides or one picture"
+            options={[
+              {
+                value: 'split',
+                label: describeSplit(split),
+                hint: slideHint(split, canvasSize),
+              },
+              {
+                value: 'whole',
+                label: 'One picture',
+                hint: `${canvasSize.width}×${canvasSize.height}`,
+              },
+            ]}
+            value={options.keepWhole ? 'whole' : 'split'}
+            onChange={(v) => updateOptions({ keepWhole: v === 'whole' })}
+          />
+        </PanelSection>
+      )}
+
       {isGif ? (
         <DesignGifFields range={{ from: clipFrom, to: clipTo }} />
-      ) : (
+      ) : pieces > 0 ? null : (
         <PanelSection title="Resolution">
           {isVideo ? (
             <SegmentedControl
@@ -270,6 +309,18 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
             Longer than {formatTime(X_MAX_VIDEO_SECONDS)}. X may reject it for most accounts.
           </Note>
         )}
+        {split && isVideo && (
+          <Note>
+            Videos come out as one wide video. Pick PNG or JPG to get the{' '}
+            {split.platform === 'instagram' ? 'slides' : 'pictures'}.
+          </Note>
+        )}
+        {pieces > 0 && split?.platform === 'x' && (
+          <Note>Add them to one post in this order: X keeps the order you pick them in.</Note>
+        )}
+        {pieces > 0 && split?.platform === 'instagram' && (
+          <Note>Pick them in this order when you post (1, 2, 3…) so the slides join up.</Note>
+        )}
         {!isVideo && hasTimeline && (
           <Note>
             Saves the frame at {formatTime(currentTime)}. Pick MP4, WebM or GIF for the video.
@@ -296,11 +347,13 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
             ? 'Create & download GIF'
             : isVideo
               ? 'Create & download video'
-              : `Download ${format === 'jpeg' ? 'JPG' : 'PNG'}`}
+              : pieces > 0
+                ? `Download ${pieces} ${format === 'jpeg' ? 'JPGs' : 'PNGs'}`
+                : `Download ${format === 'jpeg' ? 'JPG' : 'PNG'}`}
         </Button>
-        {((capabilities.copy && !isVideo) || capabilities.share) && (
+        {((capabilities.copy && !isVideo && pieces === 0) || capabilities.share) && (
           <div className="grid grid-cols-2 gap-2">
-            {capabilities.copy && !isVideo && (
+            {capabilities.copy && !isVideo && pieces === 0 && (
               <Button
                 icon={<Copy />}
                 loading={busy === 'copy'}
@@ -315,7 +368,7 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
                 icon={<Share2 />}
                 loading={busy === 'share'}
                 onClick={() => void share().then(onDone)}
-                className={capabilities.copy && !isVideo ? undefined : 'col-span-2'}
+                className={capabilities.copy && !isVideo && pieces === 0 ? undefined : 'col-span-2'}
               >
                 Share
               </Button>

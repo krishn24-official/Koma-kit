@@ -15,7 +15,19 @@ export interface CanvasSize {
    * offers an "exact size" option.
    */
   exact: boolean;
+  /**
+   * Set when the canvas is one wide picture to be cut into slides: an Instagram carousel
+   * or the 2–4 pictures of a post on X. Any other size change drops it.
+   */
+  split?: SlideSplit;
 }
+
+/** Shape of each Instagram carousel slide. */
+export type SlideShape = '4:5' | '1:1' | '3:4';
+
+export type SlideSplit =
+  | { platform: 'instagram'; slides: number; shape: SlideShape }
+  | { platform: 'x'; pictures: 2 | 3 | 4 };
 
 export interface CanvasPreset {
   id: string;
@@ -454,6 +466,8 @@ export interface ExportOptions {
   /** Part of the timeline a video or GIF covers, in seconds; null for all of it. */
   clip: { from: number; to: number } | null;
   fileName: string;
+  /** On a carousel canvas: download one wide picture instead of the slides. */
+  keepWhole?: boolean;
 }
 
 /**

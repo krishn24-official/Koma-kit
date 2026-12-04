@@ -4,9 +4,11 @@ import { getTemplateSnapshot } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { getCurrentDuration, usePlaybackStore } from '@/store/usePlaybackStore';
 import { useUiStore } from '@/store/useUiStore';
-import type { ExportFormat, VideoFormat } from '@/types';
+import { getExactScale } from '@/constants/canvasSizes';
+import type { ExportFormat, SlideSplit, VideoFormat } from '@/types';
 import { canvasToBlob, downloadBlob, sanitizeFileName } from '@/utils/download';
 import { renderStill } from '@/utils/renderToCanvas';
+import { cutIntoPieces } from '@/utils/slideSplit';
 
 export type ExportAction = 'download' | 'copy' | 'share';
 
@@ -24,6 +26,31 @@ async function createStillBlob(format: 'png' | 'jpeg'): Promise<Blob> {
   const time = usePlaybackStore.getState().currentTime;
   const canvas = await renderStill(getTemplateSnapshot(), scale, time);
   return canvasToBlob(canvas, EXPORT_MIME[format], format === 'jpeg' ? quality : undefined);
+}
+
+/** The carousel split the download uses, or null for one picture. */
+export const getActiveSplit = () => {
+  const { canvasSize, exportOptions } = useEditorStore.getState();
+  return canvasSize.split && !exportOptions.keepWhole && !isVideoFormat(exportOptions.format)
+    ? canvasSize.split
+    : null;
+};
+
+/** The design cut into its slides, at each slide's full size, in posting order. */
+async function createSlideBlobs(format: 'png' | 'jpeg', split: SlideSplit): Promise<Blob[]> {
+  const { canvasSize, exportOptions } = useEditorStore.getState();
+  const time = usePlaybackStore.getState().currentTime;
+  const canvas = await renderStill(getTemplateSnapshot(), getExactScale(canvasSize), time);
+  try {
+    return await cutIntoPieces(
+      canvas,
+      split,
+      EXPORT_MIME[format],
+      format === 'jpeg' ? exportOptions.quality : undefined,
+    );
+  } finally {
+    canvas.width = canvas.height = 0; // free the memory right away (phones)
+  }
 }
 
 /** Keeps the phone screen on during long exports (where supported). */
@@ -155,32 +182,51 @@ export function useExport() {
     [showToast],
   );
 
-  /** Builds the file in the current format. */
-  const createFile = useCallback(async (): Promise<{ file: File; warning: string | null }> => {
+  /** Builds the file in the current format (several for a carousel's slides). */
+  const createFiles = useCallback(async (): Promise<{ files: File[]; warning: string | null }> => {
     const format = getEffectiveFormat();
+    const split = getActiveSplit();
+    if (split && !isVideoFormat(format)) {
+      const blobs = await createSlideBlobs(format, split);
+      const base = sanitizeFileName(useEditorStore.getState().exportOptions.fileName);
+      const files = blobs.map(
+        (blob, i) =>
+          new File([blob], `${base}-${i + 1}.${EXPORT_EXTENSION[format]}`, {
+            type: EXPORT_MIME[format],
+          }),
+      );
+      return { files, warning: null };
+    }
     const result = isVideoFormat(format)
       ? await createVideoBlob(format)
       : { blob: await createStillBlob(format), warning: null };
     const file = new File([result.blob], getFileName(format), { type: EXPORT_MIME[format] });
-    return { file, warning: result.warning };
+    return { files: [file], warning: result.warning };
   }, []);
 
   const download = useCallback(
     () =>
       run('download', 'Export failed. Please try again', async () => {
-        const { file, warning } = await createFile();
-        downloadBlob(file, file.name);
+        const { files, warning } = await createFiles();
+        for (const [i, file] of files.entries()) {
+          // Browsers drop downloads that start in the same instant.
+          if (i > 0) await new Promise((resolve) => setTimeout(resolve, 300));
+          downloadBlob(file, file.name);
+        }
+        const file = files[0]!;
         showToast(
           warning ??
-            (file.type.startsWith('video/')
-              ? 'Video downloaded'
-              : file.type === 'image/gif'
-                ? 'GIF downloaded'
-                : 'Image downloaded'),
+            (files.length > 1
+              ? `${files.length} pictures downloaded, in posting order`
+              : file.type.startsWith('video/')
+                ? 'Video downloaded'
+                : file.type === 'image/gif'
+                  ? 'GIF downloaded'
+                  : 'Image downloaded'),
           warning ? 'info' : 'success',
         );
       }),
-    [run, createFile, showToast],
+    [run, createFiles, showToast],
   );
 
   const copy = useCallback(
@@ -199,24 +245,26 @@ export function useExport() {
   const share = useCallback(
     () =>
       run('share', "Couldn't share. Try Download instead", async () => {
-        const { file, warning } = await createFile();
+        const { files, warning } = await createFiles();
+        const file = files[0]!;
         if (warning) showToast(warning, 'info');
-        if (!navigator.canShare?.({ files: [file] })) {
+        if (!navigator.canShare?.({ files })) {
           // e.g. MP4 sharing unsupported: download instead.
-          downloadBlob(file, file.name);
+          for (const f of files) downloadBlob(f, f.name);
           showToast('Sharing not supported here, so the file was downloaded', 'info');
           return;
         }
         try {
-          await navigator.share({ files: [file] });
+          await navigator.share({ files });
         } catch (error) {
           // Long video exports outlast the tap's permission to open the share sheet:
           // keep the file and ask for one more tap.
           if (!(error instanceof DOMException && error.name === 'NotAllowedError')) throw error;
-          useUiStore.getState().setReadyToShare(file);
+          if (files.length > 1) useUiStore.getState().setReadyToShare(files);
+          else useUiStore.getState().setReadyToShare(file);
         }
       }),
-    [run, createFile, showToast],
+    [run, createFiles, showToast],
   );
 
   return { download, copy, share, busy };
