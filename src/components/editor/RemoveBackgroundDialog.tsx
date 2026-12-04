@@ -1,9 +1,10 @@
-import { Eraser, RotateCcw, Undo2, X } from 'lucide-react';
+import { Eraser, RotateCcw, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
+import { CUTOUT_MODEL_BYTES, deleteCutoutModel, isCutoutModelSaved } from '@/constants/cutoutModel';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
 import { canvasToBlob } from '@/utils/download';
@@ -19,11 +20,21 @@ const MODE_OPTIONS = [
   { value: 'everywhere', label: 'Everywhere' },
 ] as const;
 
+const MODEL_MB = Math.round(CUTOUT_MODEL_BYTES / 1e6);
+
+/** A picture as loaded, or the automatic cut-out of it. */
+type Source = HTMLImageElement | HTMLCanvasElement;
+const sizeOf = (source: Source) =>
+  source instanceof HTMLImageElement
+    ? { w: source.naturalWidth, h: source.naturalHeight }
+    : { w: source.width, h: source.height };
+
 /** The picture's pixels, at most `maxSide` on its longest side. */
-function readPixels(image: HTMLImageElement, maxSide: number): ImageData {
-  const k = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
-  const width = Math.max(1, Math.round(image.naturalWidth * k));
-  const height = Math.max(1, Math.round(image.naturalHeight * k));
+function readPixels(image: Source, maxSide: number): ImageData {
+  const { w, h } = sizeOf(image);
+  const k = Math.min(1, maxSide / Math.max(w, h));
+  const width = Math.max(1, Math.round(w * k));
+  const height = Math.max(1, Math.round(h * k));
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -33,10 +44,12 @@ function readPixels(image: HTMLImageElement, maxSide: number): ImageData {
 }
 
 /**
- * Remove background from a picture on the canvas: tap a color on the picture (shown
- * whole, without crop or effects) to make it transparent. Several taps remove several
- * areas or colors. Apply replaces the picture with a transparent PNG (Undo brings the
- * original back).
+ * Remove background from a picture on the canvas (shown whole, without crop or effects):
+ * - Auto: the anime cut-out model keeps the character (downloaded once, runs on the
+ *   device).
+ * - Taps: each tap makes that color transparent (several taps remove several areas or
+ *   colors), also to clean up after Auto.
+ * Apply replaces the picture with a transparent PNG (Undo brings the original back).
  */
 export function RemoveBackgroundDialog() {
   const id = useUiStore((s) => s.bgRemoveId);
@@ -54,11 +67,19 @@ export function RemoveBackgroundDialog() {
   const [tolerance, setTolerance] = useState(30);
   const [mode, setMode] = useState<'connected' | 'everywhere'>('connected');
   const [applying, setApplying] = useState(false);
+  /** The automatic cut-out (full size), which taps then work on; null = the original. */
+  const [auto, setAuto] = useState<HTMLCanvasElement | null>(null);
+  const [autoState, setAutoState] = useState<
+    { step: 'download'; progress: number } | { step: 'run' } | null
+  >(null);
+  const [modelSaved, setModelSaved] = useState<boolean | null>(null);
 
   useEffect(() => {
     setImage(null);
     setPicks([]);
+    setAuto(null);
     if (!src) return;
+    void isCutoutModelSaved().then(setModelSaved);
     let cancelled = false;
     loadImage(src)
       .then((img) => {
@@ -81,6 +102,11 @@ export function RemoveBackgroundDialog() {
     return () => window.removeEventListener('keydown', onKey);
   }, [id]);
 
+  // The preview works on the cut-out once there is one.
+  useEffect(() => {
+    if (image) preview.current = readPixels(auto ?? image, PREVIEW_SIDE);
+  }, [image, auto]);
+
   // Redraw the preview whenever the taps or settings change.
   useEffect(() => {
     const data = preview.current;
@@ -91,7 +117,7 @@ export function RemoveBackgroundDialog() {
     const scaled = picks.map((p) => ({ x: p.x * data.width, y: p.y * data.height }));
     const result = removeColors(data, scaled, { tolerance, connected: mode === 'connected' });
     canvas.getContext('2d')!.putImageData(result, 0, 0);
-  }, [image, picks, tolerance, mode]);
+  }, [image, auto, picks, tolerance, mode]);
 
   if (!id || !sticker || sticker.type !== 'sticker' || !src) return null;
 
@@ -103,11 +129,60 @@ export function RemoveBackgroundDialog() {
     setPicks((p) => [...p, { x, y }]);
   };
 
+  const runAuto = async () => {
+    if (!image) return;
+    if (
+      !modelSaved &&
+      !window.confirm(
+        `This downloads the anime cut-out model (${MODEL_MB} MB) once and keeps it on this device. Best on Wi-Fi. Continue?`,
+      )
+    ) {
+      return;
+    }
+    setAutoState({ step: 'download', progress: 0 });
+    try {
+      // The runtime is loaded only now, the first time it's used.
+      const { cutOutCharacter } = await import('@/utils/animeCutout');
+      let running = false;
+      const result = await cutOutCharacter(image, FULL_SIDE, (progress) => {
+        if (progress >= 1 && !running) {
+          running = true;
+          setAutoState({ step: 'run' });
+        } else if (!running) {
+          setAutoState({ step: 'download', progress });
+        }
+      });
+      setModelSaved(await isCutoutModelSaved());
+      setPicks([]);
+      setAuto(result);
+    } catch (error) {
+      console.error(error);
+      useUiStore
+        .getState()
+        .showToast(
+          error instanceof Error && /download/i.test(error.message)
+            ? error.message
+            : "Couldn't cut out the character on this device",
+          'error',
+        );
+    } finally {
+      setAutoState(null);
+    }
+  };
+
+  const deleteModel = async () => {
+    await deleteCutoutModel();
+    const { unloadModel } = await import('@/utils/animeCutout');
+    unloadModel();
+    setModelSaved(false);
+    useUiStore.getState().showToast(`Freed ${MODEL_MB} MB`, 'info');
+  };
+
   const apply = async () => {
-    if (!image || picks.length === 0) return;
+    if (!image || (picks.length === 0 && !auto)) return;
     setApplying(true);
     try {
-      const full = readPixels(image, FULL_SIDE);
+      const full = readPixels(auto ?? image, FULL_SIDE);
       const scaled = picks.map((p) => ({ x: p.x * full.width, y: p.y * full.height }));
       const result = removeColors(full, scaled, { tolerance, connected: mode === 'connected' });
       const canvas = document.createElement('canvas');
@@ -153,8 +228,53 @@ export function RemoveBackgroundDialog() {
           <IconButton label="Close" icon={<X />} onClick={close} />
         </div>
         <div className="space-y-4 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="space-y-2 rounded-lg bg-neutral-800/60 p-3">
+            <Button
+              variant={auto ? 'secondary' : 'primary'}
+              fullWidth
+              icon={<Sparkles />}
+              disabled={!image || autoState !== null}
+              loading={autoState !== null}
+              onClick={() => void runAuto()}
+            >
+              {autoState?.step === 'download'
+                ? `Downloading model… ${Math.round(autoState.progress * 100)}%`
+                : autoState?.step === 'run'
+                  ? 'Cutting out…'
+                  : auto
+                    ? 'Character cut out'
+                    : modelSaved
+                      ? 'Auto: keep the character'
+                      : `Auto: keep the character (${MODEL_MB} MB download)`}
+            </Button>
+            {autoState?.step === 'download' && (
+              <div className="h-1.5 overflow-hidden rounded-full bg-neutral-700">
+                <div
+                  className="h-full bg-brand-500 transition-[width]"
+                  style={{ width: `${autoState.progress * 100}%` }}
+                />
+              </div>
+            )}
+            <p className="text-xs text-neutral-400">
+              {autoState?.step === 'run'
+                ? 'This can take a few seconds on a phone.'
+                : 'Made for anime characters. Runs on this device; the picture is never uploaded.'}
+            </p>
+            {modelSaved && !autoState && (
+              <button
+                type="button"
+                onClick={() => void deleteModel()}
+                className="flex items-center gap-1 text-xs text-neutral-500 hover:text-neutral-300"
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+                Delete the downloaded model ({MODEL_MB} MB)
+              </button>
+            )}
+          </div>
           <p className="text-sm text-neutral-300">
-            Tap the background on the picture. Tap more spots to remove more.
+            {auto
+              ? 'Tap anything left over to remove it too.'
+              : 'Or tap the background on the picture. Tap more spots to remove more.'}
           </p>
           <div
             className="flex justify-center rounded-lg p-2"
@@ -200,7 +320,14 @@ export function RemoveBackgroundDialog() {
             >
               Undo tap
             </Button>
-            <Button icon={<RotateCcw />} disabled={picks.length === 0} onClick={() => setPicks([])}>
+            <Button
+              icon={<RotateCcw />}
+              disabled={picks.length === 0 && !auto}
+              onClick={() => {
+                setPicks([]);
+                setAuto(null);
+              }}
+            >
               Start over
             </Button>
           </div>
@@ -209,7 +336,7 @@ export function RemoveBackgroundDialog() {
             size="lg"
             fullWidth
             icon={<Eraser />}
-            disabled={picks.length === 0}
+            disabled={picks.length === 0 && !auto}
             loading={applying}
             onClick={() => void apply()}
           >

@@ -29,7 +29,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 
 ### Elements (on top of the canvas)
 - **Text:** anime-style and display fonts (Bangers, Anton, Luckiest Guy, Bungee and more) and Japanese fonts (Noto Sans JP, Dela Gothic One, Reggae One, Potta One and more), left/center/right alignment, letter spacing, outline, shadow, a **gradient fill** and a colored **box behind the text**.
-- **Logos and pictures:** upload any PNG/JPG (transparent PNGs work best). Templates include empty slots you tap to fill. **Crop** a logo to cut off unwanted edges. **Remove background:** tap the background color to make it transparent (only the tapped area or that color everywhere, with a tolerance slider).
+- **Logos and pictures:** upload any PNG/JPG (transparent PNGs work best). Templates include empty slots you tap to fill. **Crop** a logo to cut off unwanted edges. **Remove background:** *Auto* keeps the anime character and removes everything else, using an anime cut-out model that runs on the device (a 176 MB download the first time, then kept in the browser; the picture is never uploaded). Or tap the background color to make it transparent (only the tapped area or that color everywhere, with a tolerance slider); taps also clean up what Auto leaves.
 - **Manga bubbles and effects:** speech, thought and shout bubbles and caption boxes with text (drag the blue dot to point the tail), plus speed lines and focus lines. *Shuffle* gives the spikes and lines a new random shape.
 - **Badges:** pill or box labels such as "NEW INFO", outlined or filled.
 - Every element can be dragged, resized with its corner dot, rotated, faded, reordered, duplicated and deleted.
@@ -50,10 +50,6 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - **Undo and redo** (header buttons, or `Ctrl+Z` and `Ctrl+Shift+Z` / `Ctrl+Y`) for any change to the design, including *Reset*. A drag or a slider move counts as one step.
 - **Autosave:** the open design (with its pictures, videos and voice note) is kept in this browser and comes back after a reload or when a phone closes the tab.
 - Keyboard: `Space` plays or pauses, `Delete` removes the selection, `Esc` clears the selection or cancels a crop, `Ctrl+Z` undoes and `Ctrl+Shift+Z` or `Ctrl+Y` redoes (`⌘` on a Mac).
-
-## Roadmap
-
-- Automatic background removal for characters (an anime cut-out model that runs on the device)
 
 ## Getting started
 
@@ -108,6 +104,7 @@ src/
 │   ├── cropCanvas.ts         # canvas crop that keeps content in place
 │   ├── timeline.ts           # which item shows when, trim math
 │   ├── videoExport.ts        # MP4 encoder (lazy-loaded)
+│   ├── animeCutout.ts        # on-device anime cut-out model (lazy-loaded)
 │   └── …
 ├── components/
 │   ├── ui/                   # reusable primitives (Button, Slider, ColorPicker, …)
@@ -126,4 +123,5 @@ src/
 - **Image transforms** are stored relative to the box (`scale` relative to "cover", offsets as a fraction of the box size). They keep working after the layout, canvas size or gap changes.
 - **Export** draws everything onto an HTML canvas with the same math as the preview (`utils/renderToCanvas.ts`). It does not screenshot the page, so the output is sharp and correctly placed.
 - **Timeline.** Each box holds a list of items sorted by start time and shows the latest one that has started (`utils/timeline.ts`). In the preview, the video providing the sound is the playback clock, so pictures stay in sync with the audio.
+- **Automatic cut-out** (`utils/animeCutout.ts`) runs [skytnt/anime-seg](https://huggingface.co/skytnt/anime-seg) (ISNet, Apache-2.0) with onnxruntime-web, on WebGPU when the browser has it and WebAssembly otherwise. The runtime and the model load only when someone taps *Auto*; the model is kept in Cache Storage and can be deleted from the same dialog.
 - **Video export** (`utils/videoExport.ts`) decodes exactly the frame each video needs for every output frame, draws it with the same `drawTemplate` function, encodes H.264 with WebCodecs and adds the original audio. The result is frame-accurate, unlike a screen recording.
