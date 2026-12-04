@@ -2,18 +2,19 @@
  * Finds the panels on a manga or comic page, and puts them in reading order.
  *
  * How it works:
- * 1. The page is shrunk (about 700 px tall) and made grayscale.
- * 2. The gutter color is read from the page's outer edge: white unless the edge is almost
- *    all dark (pages with black gutters). Dark art running off the page doesn't count.
- * 3. Starting from the edge, every gutter-colored pixel that touches it is filled in, like
- *    a paint bucket. Panel borders stop the fill, so what is left unfilled is the panels.
- * 4. The page is cut along lines that are (almost) all gutter, top to bottom and side to
- *    side, again and again, until a piece has no such line. A speech bubble that crosses
- *    a gutter only blocks part of the line, so the cut still happens.
- * 5. In each piece, the unfilled areas are panel candidates. Tiny ones are dropped, and so
- *    are ones that aren't panel-shaped: big sound effects or titles drawn on the gutter
- *    are loose shapes (gutter reaches in between the letters) that barely touch the edges
- *    of their box, while a panel is solid and framed.
+ * 1. The page is shrunk (about 700 px tall) and made grayscale. The gutter color is read
+ *    from the page's outer edge: white unless the edge is almost all dark (pages with
+ *    black gutters). Dark art running off the page doesn't count.
+ * 2. The page is cut along gutters, again and again, top to bottom and side to side,
+ *    until a piece has none. A gutter is a band of gutter-colored lines with a straight
+ *    panel frame along it. The frame is what tells a gutter from a white sky inside a
+ *    panel. Panels that run off the page or are open on a side are fine: only the
+ *    gutters matter, not whether a panel is closed.
+ * 3. A speech bubble or sound effect drawn across a gutter blocks part of it, so a thin
+ *    band that is at least half gutter, framed on both sides, still counts.
+ * 4. Each piece left is a panel if frames (or the page edge) run along at least two of
+ *    its sides. Titles or sound effects alone on the white space don't have frames, so
+ *    they're left out.
  *
  * Panels are rectangles as fractions of the page (0–1), so they don't depend on the
  * picture's size.
@@ -30,15 +31,16 @@ export type ReadingDirection = 'rtl' | 'ltr';
 
 const WORK_SIZE = 700;
 /** Pixels this close to the gutter color count as gutter. */
-const TOLERANCE = 48;
-/** A line is a gutter when this share of it is gutter… */
-const CUT_SHARE = 0.8;
+const LIGHT = 48;
+/** Pixels this far from the gutter color count as ink (frame lines, art). */
+const INK = 70;
 /**
- * …or, in a second try, this share, when the gutter is a thin band (a bubble or sound
- * effect drawn across it blocks part of the line).
+ * A line is a panel frame when this share of it is ink: a frame runs (almost) the whole
+ * way, while a dark coat or thick lettering beside a white strip covers only part.
  */
-const LOOSE_SHARE = 0.5;
-const LOOSE_BAND = 0.08;
+/** The same, beside a gutter a bubble crosses (it covers part of the frames too). */
+const LOOSE_FRAME = 0.7;
+const FRAME = 0.6;
 /** Panels smaller than this share of the page are left out. */
 const MIN_AREA = 0.012;
 
@@ -83,98 +85,204 @@ export async function detectPanels(
   return orderPanels(rects, direction);
 }
 
-/** The panels of a grayscale page, as pixel boxes. Exported for tests. */
-export function findPanelBoxes(gray: Uint8Array, w: number, h: number): Box[] {
-  const gutter = gutterLevel(gray, w, h);
-  const isGutter = (v: number) => Math.abs(v - gutter) <= TOLERANCE;
-
-  // 3. Paint-bucket fill from the edge.
-  const outside = new Uint8Array(w * h);
-  const stack: number[] = [];
-  const push = (i: number) => {
-    if (!outside[i] && isGutter(gray[i]!)) {
-      outside[i] = 1;
-      stack.push(i);
+/** A page as gutter and ink masks, with helpers to measure lines in a box. */
+class Page {
+  light: Uint8Array;
+  ink: Uint8Array;
+  constructor(
+    gray: Uint8Array,
+    readonly w: number,
+    readonly h: number,
+  ) {
+    const gutter = gutterLevel(gray, w, h);
+    this.light = new Uint8Array(w * h);
+    this.ink = new Uint8Array(w * h);
+    for (let i = 0; i < gray.length; i++) {
+      const d = Math.abs(gray[i]! - gutter);
+      this.light[i] = d <= LIGHT ? 1 : 0;
+      this.ink[i] = d >= INK ? 1 : 0;
     }
+  }
+
+  /** Share of row y (from x0 to x1) set in `mask`. */
+  row(mask: Uint8Array, y: number, x0: number, x1: number) {
+    let n = 0;
+    for (let x = x0; x < x1; x++) n += mask[y * this.w + x]!;
+    return n / Math.max(1, x1 - x0);
+  }
+
+  col(mask: Uint8Array, x: number, y0: number, y1: number) {
+    let n = 0;
+    for (let y = y0; y < y1; y++) n += mask[y * this.w + x]!;
+    return n / Math.max(1, y1 - y0);
+  }
+}
+
+/** Lines of a box in one direction: rows (`'y'`) or columns (`'x'`). */
+interface Lines {
+  count: number;
+  start: number;
+  /** Share of gutter on line i. */
+  light: (i: number) => number;
+  /** Share of ink on line i. */
+  ink: (i: number) => number;
+}
+
+function lines(page: Page, box: Box, axis: 'x' | 'y'): Lines {
+  const { x0, y0, x1, y1 } = box;
+  const across = axis === 'y' ? x1 - x0 : y1 - y0;
+  const count = axis === 'y' ? y1 - y0 : x1 - x0;
+  const at = (i: number, j: number) =>
+    axis === 'y' ? (y0 + i) * page.w + x0 + j : (y0 + j) * page.w + x0 + i;
+  const light = new Float32Array(count);
+  const ink = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    let l = 0;
+    let k = 0;
+    for (let j = 0; j < across; j++) {
+      l += page.light[at(i, j)]!;
+      k += page.ink[at(i, j)]!;
+    }
+    light[i] = l / Math.max(1, across);
+    ink[i] = k / Math.max(1, across);
+  }
+  return {
+    count,
+    start: axis === 'y' ? y0 : x0,
+    light: (i) => light[i] ?? 1,
+    ink: (i) => ink[i] ?? 0,
   };
-  for (let x = 0; x < w; x++) {
-    push(x);
-    push((h - 1) * w + x);
-  }
-  for (let y = 0; y < h; y++) {
-    push(y * w);
-    push(y * w + w - 1);
-  }
-  while (stack.length) {
-    const i = stack.pop()!;
-    const x = i % w;
-    if (x > 0) push(i - 1);
-    if (x < w - 1) push(i + 1);
-    if (i >= w) push(i - w);
-    if (i < w * (h - 1)) push(i + w);
-  }
-
-  // A page with no gutter at all (one full-bleed picture) is one panel.
-  const filled = outside.reduce((n, v) => n + v, 0);
-  if (filled < w * h * 0.01) return [{ x0: 0, y0: 0, x1: w, y1: h }];
-
-  // 4. Cut along gutter lines, 5. collect the panels in each piece.
-  const panels: Box[] = [];
-  const minArea = MIN_AREA * w * h;
-  const minSide = Math.min(w, h) * 0.05;
-  const visit = (box: Box, depth: number) => {
-    const tight = trim(box, outside, w);
-    if (!tight) return;
-    const pieces = depth < 12 ? cut(tight, outside, w) : null;
-    if (pieces) {
-      pieces.forEach((p) => visit(p, depth + 1));
-      return;
-    }
-    for (const { box: c, count } of components(tight, outside, w)) {
-      const bw = c.x1 - c.x0;
-      const bh = c.y1 - c.y0;
-      if (bw * bh < minArea || bw < minSide || bh < minSide) continue;
-      if (looksLikePanel(c, count, outside, w)) panels.push(c);
-    }
-  };
-  visit({ x0: 0, y0: 0, x1: w, y1: h }, 0);
-  if (panels.length === 0) return [{ x0: 0, y0: 0, x1: w, y1: h }];
-  return absorbInner(panels);
 }
 
 /**
- * A panel is a near-solid area, mostly framed along the edges of its box. Big sound
- * effects or title lettering drawn on the gutter aren't: gutter reaches in between the
- * letters, and the lettering only touches its box here and there.
+ * Whether a frame (a line at least `frame` ink) runs within `reach` lines before `from`
+ * (step -1) or after it (step 1).
  */
-function looksLikePanel(box: Box, count: number, outside: Uint8Array, w: number): boolean {
-  const { x0, y0, x1, y1 } = box;
-  const fill = count / ((x1 - x0) * (y1 - y0));
-  if (fill >= 0.9) return true;
-  // Share of each edge (3 px deep) that isn't gutter: a frame line makes it close to 1.
-  const depth = 3;
-  const covered = (n: number, at: (i: number, d: number) => number) => {
-    let hit = 0;
-    for (let i = 0; i < n; i++) {
-      for (let d = 0; d < depth; d++) {
-        if (!outside[at(i, d)]) {
-          hit++;
-          break;
-        }
-      }
-    }
-    return hit / n;
+function framedNear(l: Lines, from: number, step: -1 | 1, reach: number, frame = FRAME) {
+  for (let d = 0; d < reach; d++) {
+    const i = from + step * d;
+    if (i < 0 || i >= l.count) return false;
+    if (l.ink(i) >= frame) return true;
+  }
+  return false;
+}
+
+/** The panels of a grayscale page, as pixel boxes. Exported for tests. */
+export function findPanelBoxes(gray: Uint8Array, w: number, h: number): Box[] {
+  const page = new Page(gray, w, h);
+  const whole = [{ x0: 0, y0: 0, x1: w, y1: h }];
+  // A page with (almost) no gutter at all, one full-bleed picture, is one panel.
+  if (page.light.reduce((n, v) => n + v, 0) < w * h * 0.03) return whole;
+
+  const reach = Math.max(3, Math.round(Math.min(w, h) * 0.008));
+  const thin = Math.max(6, Math.round(Math.max(w, h) * 0.055));
+  const leaves: Box[] = [];
+  const visit = (box: Box, depth: number) => {
+    const tight = trim(page, box);
+    if (!tight) return;
+    const pieces = depth < 14 ? cut(page, tight, reach, thin) : null;
+    if (pieces) pieces.forEach((p) => visit(p, depth + 1));
+    else leaves.push(tight);
   };
-  const bw = x1 - x0;
-  const bh = y1 - y0;
-  const frame =
-    (covered(bw, (i, d) => (y0 + d) * w + x0 + i) +
-      covered(bw, (i, d) => (y1 - 1 - d) * w + x0 + i) +
-      covered(bh, (i, d) => (y0 + i) * w + x0 + d) +
-      covered(bh, (i, d) => (y0 + i) * w + x1 - 1 - d)) /
-    4;
-  // Slanted panels fill less of their box but still touch most of its edges.
-  return fill >= 0.5 && frame >= 0.6;
+  visit(whole[0]!, 0);
+
+  const minArea = MIN_AREA * w * h;
+  const minSide = Math.max(w, h) * 0.05;
+  const panels = leaves.filter(
+    (b) =>
+      (b.x1 - b.x0) * (b.y1 - b.y0) >= minArea &&
+      b.x1 - b.x0 >= minSide &&
+      b.y1 - b.y0 >= minSide &&
+      framedSides(page, b, reach) >= 2,
+  );
+  return panels.length ? panels : whole;
+}
+
+/** The box shrunk past its outer gutter lines, or null when it's all gutter. */
+function trim(page: Page, box: Box): Box | null {
+  let { x0, y0, x1, y1 } = box;
+  const blank = 0.985;
+  while (y0 < y1 && page.row(page.light, y0, x0, x1) >= blank) y0++;
+  while (y1 > y0 && page.row(page.light, y1 - 1, x0, x1) >= blank) y1--;
+  while (x0 < x1 && page.col(page.light, x0, y0, y1) >= blank) x0++;
+  while (x1 > x0 && page.col(page.light, x1 - 1, y0, y1) >= blank) x1--;
+  return x1 - x0 > 4 && y1 - y0 > 4 ? { x0, y0, x1, y1 } : null;
+}
+
+/**
+ * Splits the box along gutters. Tries, in order: clean gutter bands framed on both
+ * sides; thin clean bands framed on one side (a panel open on the other); then the
+ * strongest thin band that is at least half gutter and framed on both sides (a bubble or
+ * sound effect across it). Rows before columns each time. Null if there are none.
+ */
+function cut(page: Page, box: Box, reach: number, thin: number): Box[] | null {
+  const rows = lines(page, box, 'y');
+  const cols = lines(page, box, 'x');
+  const tries = [
+    { share: 0.95, sides: 2, maxBand: Infinity, best: false, frame: FRAME },
+    { share: 0.95, sides: 1, maxBand: thin, best: false, frame: FRAME },
+    // A bubble across the gutter covers part of the frames along it too.
+    { share: 0.55, sides: 2, maxBand: thin, best: true, frame: LOOSE_FRAME },
+  ];
+  for (const t of tries) {
+    for (const axis of ['y', 'x'] as const) {
+      const l = axis === 'y' ? rows : cols;
+      const bands = gutterBands(l, t.share, reach).filter(
+        (b) =>
+          b.end - b.start <= t.maxBand &&
+          (framedNear(l, b.start - 1, -1, reach, t.frame) ? 1 : 0) +
+            (framedNear(l, b.end, 1, reach, t.frame) ? 1 : 0) >=
+            t.sides,
+      );
+      if (!bands.length) continue;
+      const use = t.best ? [bands.reduce((a, b) => (b.mean > a.mean ? b : a))] : bands;
+      const parts: [number, number][] = [];
+      let from = 0;
+      for (const b of use) {
+        parts.push([from, b.start]);
+        from = b.end;
+      }
+      parts.push([from, l.count]);
+      const kept = parts.filter(([a, b]) => b - a > 2);
+      if (kept.length < 2) continue;
+      return kept.map(([a, b]) =>
+        axis === 'y'
+          ? { x0: box.x0, x1: box.x1, y0: box.y0 + a, y1: box.y0 + b }
+          : { y0: box.y0, y1: box.y1, x0: box.x0 + a, x1: box.x0 + b },
+      );
+    }
+  }
+  return null;
+}
+
+/** Runs of lines that are at least `share` gutter, away from the box's edges. */
+function gutterBands(l: Lines, share: number, margin: number) {
+  const bands: { start: number; end: number; mean: number }[] = [];
+  for (let i = 0; i < l.count;) {
+    if (l.light(i) < share) {
+      i++;
+      continue;
+    }
+    let j = i;
+    let sum = 0;
+    while (j < l.count && l.light(j) >= share) sum += l.light(j++);
+    if (i > margin && j < l.count - margin) bands.push({ start: i, end: j, mean: sum / (j - i) });
+    i = j;
+  }
+  return bands;
+}
+
+/** How many sides of the box have a frame (or the page edge) along them. */
+function framedSides(page: Page, b: Box, reach: number): number {
+  const edge = 3;
+  const rows = lines(page, b, 'y');
+  const cols = lines(page, b, 'x');
+  return (
+    (b.y0 <= edge || framedNear(rows, 0, 1, reach) ? 1 : 0) +
+    (b.y1 >= page.h - edge || framedNear(rows, rows.count - 1, -1, reach) ? 1 : 0) +
+    (b.x0 <= edge || framedNear(cols, 0, 1, reach) ? 1 : 0) +
+    (b.x1 >= page.w - edge || framedNear(cols, cols.count - 1, -1, reach) ? 1 : 0)
+  );
 }
 
 /**
@@ -209,169 +317,6 @@ function gutterLevel(gray: Uint8Array, w: number, h: number): number {
     }
   }
   return Math.min(255, best);
-}
-
-/** The box shrunk to what isn't gutter, or null when it's all gutter. */
-function trim(box: Box, outside: Uint8Array, w: number): Box | null {
-  let { x0, y0, x1, y1 } = box;
-  const rowEmpty = (y: number) => {
-    for (let x = x0; x < x1; x++) if (!outside[y * w + x]) return false;
-    return true;
-  };
-  const colEmpty = (x: number) => {
-    for (let y = y0; y < y1; y++) if (!outside[y * w + x]) return false;
-    return true;
-  };
-  while (y0 < y1 && rowEmpty(y0)) y0++;
-  while (y1 > y0 && rowEmpty(y1 - 1)) y1--;
-  while (x0 < x1 && colEmpty(x0)) x0++;
-  while (x1 > x0 && colEmpty(x1 - 1)) x1--;
-  return x1 - x0 > 2 && y1 - y0 > 2 ? { x0, y0, x1, y1 } : null;
-}
-
-/**
- * Splits the box along gutter lines: rows first, then columns; clean gutters first, then
- * thin bands that are mostly gutter. Null if there are none.
- */
-function cut(box: Box, outside: Uint8Array, w: number): Box[] | null {
-  const { x0, y0, x1, y1 } = box;
-  const rows = Array.from({ length: y1 - y0 }, (_, i) => {
-    let n = 0;
-    for (let x = x0; x < x1; x++) n += outside[(y0 + i) * w + x]!;
-    return n / (x1 - x0);
-  });
-  const cols = Array.from({ length: x1 - x0 }, (_, i) => {
-    let n = 0;
-    for (let y = y0; y < y1; y++) n += outside[y * w + x0 + i]!;
-    return n / (y1 - y0);
-  });
-  for (const [threshold, band] of [
-    [CUT_SHARE, 1],
-    [LOOSE_SHARE, LOOSE_BAND],
-  ] as const) {
-    const byRows = splitRuns(rows, y0, threshold, band);
-    if (byRows) return byRows.map(([a, b]) => ({ x0, y0: a, x1, y1: b }));
-    const byCols = splitRuns(cols, x0, threshold, band);
-    if (byCols) return byCols.map(([a, b]) => ({ x0: a, y0, x1: b, y1 }));
-  }
-  return null;
-}
-
-/**
- * Ranges between gutter lines: lines where `threshold` of the line is gutter. With
- * `maxBand` below 1 (the loose try), only the strongest band no thicker than `maxBand` of
- * the length is used: the pieces then get the strict try again, so a half-gutter line
- * beside a tall panel doesn't cut that panel in two.
- */
-function splitRuns(
-  share: number[],
-  offset: number,
-  threshold: number,
-  maxBand: number,
-): [number, number][] | null {
-  const gutter = share.map((s) => s >= threshold);
-  if (maxBand < 1) {
-    const limit = share.length * maxBand;
-    let best: [number, number] | null = null;
-    let bestShare = 0;
-    for (let i = 0; i < gutter.length;) {
-      if (!gutter[i]) {
-        i++;
-        continue;
-      }
-      let j = i;
-      let sum = 0;
-      while (j < gutter.length && gutter[j]) sum += share[j++]!;
-      const inner = i > 0 && j < gutter.length;
-      if (inner && j - i <= limit && sum / (j - i) > bestShare) {
-        bestShare = sum / (j - i);
-        best = [i, j];
-      }
-      i = j;
-    }
-    if (!best) return null;
-    gutter.fill(false);
-    gutter.fill(true, best[0], best[1]);
-  }
-  const parts: [number, number][] = [];
-  let start = -1;
-  gutter.forEach((isGutter, i) => {
-    if (!isGutter) {
-      if (start < 0) start = i;
-    } else if (start >= 0) {
-      parts.push([start + offset, i + offset]);
-      start = -1;
-    }
-  });
-  if (start >= 0) parts.push([start + offset, share.length + offset]);
-  // Thin slivers (a bubble's tail, a line of text) aren't parts of their own.
-  const minLength = Math.max(4, share.length * 0.04);
-  const kept = parts.filter(([a, b]) => b - a >= minLength);
-  return kept.length > 1 ? kept : null;
-}
-
-/** The separate not-gutter areas in the box: their bounds and size in pixels. */
-function components(box: Box, outside: Uint8Array, w: number): { box: Box; count: number }[] {
-  const { x0, y0, x1, y1 } = box;
-  const bw = x1 - x0;
-  const seen = new Uint8Array(bw * (y1 - y0));
-  const found: { box: Box; count: number }[] = [];
-  const stack: number[] = [];
-  for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) {
-      const local = (y - y0) * bw + (x - x0);
-      if (seen[local] || outside[y * w + x]) continue;
-      const c = { x0: x, y0: y, x1: x + 1, y1: y + 1 };
-      let count = 0;
-      seen[local] = 1;
-      stack.push(local);
-      while (stack.length) {
-        const l = stack.pop()!;
-        count++;
-        const lx = (l % bw) + x0;
-        const ly = Math.floor(l / bw) + y0;
-        if (lx < c.x0) c.x0 = lx;
-        if (lx + 1 > c.x1) c.x1 = lx + 1;
-        if (ly < c.y0) c.y0 = ly;
-        if (ly + 1 > c.y1) c.y1 = ly + 1;
-        const step = (nx: number, ny: number) => {
-          if (nx < x0 || ny < y0 || nx >= x1 || ny >= y1) return;
-          const nl = (ny - y0) * bw + (nx - x0);
-          if (!seen[nl] && !outside[ny * w + nx]) {
-            seen[nl] = 1;
-            stack.push(nl);
-          }
-        };
-        step(lx - 1, ly);
-        step(lx + 1, ly);
-        step(lx, ly - 1);
-        step(lx, ly + 1);
-      }
-      found.push({ box: c, count });
-    }
-  }
-  return found;
-}
-
-/** Drops boxes that sit mostly inside a bigger one (a bubble or effect over a panel). */
-function absorbInner(boxes: Box[]): Box[] {
-  const area = (b: Box) => (b.x1 - b.x0) * (b.y1 - b.y0);
-  const sorted = [...boxes].sort((a, b) => area(b) - area(a));
-  const kept: Box[] = [];
-  for (const b of sorted) {
-    const host = kept.find((k) => {
-      const ix = Math.max(0, Math.min(k.x1, b.x1) - Math.max(k.x0, b.x0));
-      const iy = Math.max(0, Math.min(k.y1, b.y1) - Math.max(k.y0, b.y0));
-      return ix * iy >= area(b) * 0.6;
-    });
-    if (host) {
-      host.x0 = Math.min(host.x0, b.x0);
-      host.y0 = Math.min(host.y0, b.y0);
-      host.x1 = Math.max(host.x1, b.x1);
-      host.y1 = Math.max(host.y1, b.y1);
-    } else kept.push({ ...b });
-  }
-  return kept;
 }
 
 /**
