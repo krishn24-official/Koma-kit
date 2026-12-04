@@ -8,6 +8,7 @@ import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
 import { useTemplatesStore } from '@/store/useTemplatesStore';
 import { useChartStore } from '@/store/useChartStore';
+import { useTierStore } from '@/store/useTierStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useUiStore } from '@/store/useUiStore';
 import { Logo } from './Logo';
@@ -19,8 +20,9 @@ export function Header() {
   const mosaicOpen = useMosaicStore((s) => s.active);
   const gifOpen = useGifStore((s) => s.active);
   const chartOpen = useChartStore((s) => s.active);
+  const tierOpen = useTierStore((s) => s.active);
   // The card sheet, mosaic and GIF maker have no Reset/Save (they save themselves or aren't designs).
-  const otherMode = sheetOpen || mosaicOpen || gifOpen || chartOpen;
+  const otherMode = sheetOpen || mosaicOpen || gifOpen || chartOpen || tierOpen;
   const canUndo = useCanUndo();
   const canRedo = useCanRedo();
   // Crops and frame drawing have their own Cancel/Undo; stepping the design under them would confuse them.

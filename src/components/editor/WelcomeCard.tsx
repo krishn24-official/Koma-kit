@@ -1,4 +1,12 @@
-import { CalendarDays, Clapperboard, ImagePlus, LayoutTemplate, Sparkles, X } from 'lucide-react';
+import {
+  ListOrdered,
+  CalendarDays,
+  Clapperboard,
+  ImagePlus,
+  LayoutTemplate,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Logo } from '@/components/layout/Logo';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
@@ -6,6 +14,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useChartStore } from '@/store/useChartStore';
+import { useTierStore } from '@/store/useTierStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useUiStore } from '@/store/useUiStore';
@@ -133,6 +142,15 @@ export function WelcomeCard() {
             onClick={() => {
               close();
               useChartStore.getState().open();
+            }}
+          />
+          <Choice
+            icon={<ListOrdered />}
+            title="Tier list"
+            text="Search shows or characters, drag them into S to D"
+            onClick={() => {
+              close();
+              void useTierStore.getState().open();
             }}
           />
         </div>

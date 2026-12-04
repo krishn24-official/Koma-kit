@@ -11,6 +11,8 @@ import { MobilePanel } from '@/components/layout/MobilePanel';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { ChartMobilePanel, ChartSidebar } from '@/components/chart/ChartPanels';
 import { ChartWorkspace } from '@/components/chart/ChartWorkspace';
+import { TierMobilePanel, TierSidebar } from '@/components/tier/TierPanels';
+import { TierWorkspace } from '@/components/tier/TierWorkspace';
 import { GifMobilePanel, GifSidebar } from '@/components/gif/GifPanels';
 import { GifWorkspace } from '@/components/gif/GifWorkspace';
 import { MosaicMobilePanel, MosaicSidebar } from '@/components/mosaic/MosaicPanels';
@@ -28,6 +30,7 @@ import { usePasteShortcut } from '@/hooks/usePaste';
 import { usePlaybackLoop } from '@/hooks/usePlaybackLoop';
 import { useVideoFormatDefault } from '@/hooks/useVideoFormatDefault';
 import { useChartStore } from '@/store/useChartStore';
+import { useTierStore } from '@/store/useTierStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
@@ -42,12 +45,21 @@ export default function App() {
   const mosaicOpen = useMosaicStore((s) => s.active);
   const gifOpen = useGifStore((s) => s.active);
   const chartOpen = useChartStore((s) => s.active);
+  const tierOpen = useTierStore((s) => s.active);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       <Header />
       <div className="flex min-h-0 flex-1">
-        {chartOpen ? (
+        {tierOpen ? (
+          <>
+            <TierSidebar />
+            <main className="flex min-w-0 flex-1 flex-col">
+              <TierWorkspace />
+              <TierMobilePanel />
+            </main>
+          </>
+        ) : chartOpen ? (
           <>
             <ChartSidebar />
             <main className="flex min-w-0 flex-1 flex-col">

@@ -1,4 +1,5 @@
 import { ChartEntrySection } from '@/components/chart/ChartPanels';
+import { TierEntrySection } from '@/components/tier/TierPanels';
 import { GifEntrySection } from '@/components/gif/GifPanels';
 import { MosaicEntrySection } from '@/components/mosaic/MosaicPanels';
 import { SheetEntrySection } from '@/components/sheet/SheetChrome';
@@ -15,6 +16,7 @@ export function TemplatesPanel() {
       <MosaicEntrySection />
       <GifEntrySection />
       <ChartEntrySection />
+      <TierEntrySection />
     </div>
   );
 }
