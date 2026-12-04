@@ -176,16 +176,6 @@ export type TemplateDesign = Partial<
   >
 >;
 
-/** Frees every object URL the design holds (media, stickers, background). */
-function freeAllPictures(s: EditorState): void {
-  allItems(s.cells).forEach(revokeMedia);
-  if (s.style.backgroundImage) URL.revokeObjectURL(s.style.backgroundImage.src);
-  s.elements.forEach((el) => {
-    if (el.type === 'sticker' && el.src) URL.revokeObjectURL(el.src);
-  });
-  if (s.voiceNote) URL.revokeObjectURL(s.voiceNote.src);
-}
-
 const createInitialState = (): EditorState => ({
   layoutRoot: getPreset(DEFAULT_LAYOUT_ID).root,
   presetId: DEFAULT_LAYOUT_ID,
@@ -203,12 +193,6 @@ const createInitialState = (): EditorState => ({
 
 const sortByStart = (items: CellMedia[]): CellMedia[] =>
   [...items].sort((a, b) => a.start - b.start);
-
-const allItems = (cells: Record<number, CellMedia[]>): CellMedia[] =>
-  Object.keys(cells)
-    .map(Number)
-    .sort((a, b) => a - b)
-    .flatMap((key) => cells[key] ?? []);
 
 /** Returns a copy of `cells` with `items` stored at `index` (removing the key if empty). */
 function withItems(
@@ -235,7 +219,6 @@ function growLayout(s: EditorState, layoutRoot: LayoutNode): Partial<EditorState
   const boxFades = { ...s.boxFades };
   const boxEffects = { ...s.boxEffects };
   for (let i = before; i < after; i++) {
-    (cells[i] ?? []).forEach(revokeMedia);
     delete cells[i];
     delete boxFades[i];
     delete boxEffects[i];
@@ -273,6 +256,11 @@ function keepSettings(old: CellMedia, media: CellMedia): CellMedia {
   };
 }
 
+/**
+ * Object URLs (pictures, clips, logos, background, voice note) are not freed here when
+ * they leave the design: undo can bring them back. `useHistoryStore` frees them once no
+ * undo/redo step uses them.
+ */
 export const useEditorStore = create<EditorStore>()((set, get) => ({
   ...createInitialState(),
 
@@ -290,11 +278,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
     }),
 
   applyCollage: (root, contents) =>
-    set((s) => {
-      const kept = new Set(contents.flat().map((item) => item.id));
-      allItems(s.cells).forEach((item) => {
-        if (!kept.has(item.id)) revokeMedia(item);
-      });
+    set(() => {
       const cells: Record<number, CellMedia[]> = {};
       contents.forEach((items, i) => {
         if (items.length > 0) cells[i] = items;
@@ -323,8 +307,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       const cells: Record<number, CellMedia[]> = {};
       for (const [key, items] of Object.entries(s.cells)) {
         const i = Number(key);
-        if (i === index) items.forEach(revokeMedia);
-        else cells[i > index ? i - 1 : i] = items;
+        if (i !== index) cells[i > index ? i - 1 : i] = items;
       }
 
       const boxFades: Record<number, BoxFade> = {};
@@ -394,36 +377,27 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
     })),
 
   setBackgroundImage: (image) =>
-    set((s) => {
-      const old = s.style.backgroundImage;
-      if (old && old.src !== image?.src) URL.revokeObjectURL(old.src);
-      return {
-        style: {
-          ...s.style,
-          backgroundImage: image,
-          backgroundType: image ? 'image' : s.style.backgroundType,
-        },
-      };
-    }),
+    set((s) => ({
+      style: {
+        ...s.style,
+        backgroundImage: image,
+        backgroundType: image ? 'image' : s.style.backgroundType,
+      },
+    })),
 
   updateStyle: (patch) => set((s) => ({ style: { ...s.style, ...patch } })),
 
   setCellMedia: (index, media) =>
-    set((s) => {
-      (s.cells[index] ?? []).forEach(revokeMedia);
-      const cells = withItems(s.cells, index, [{ ...media, start: 0 }]);
-      return {
-        cells,
-        selection: { kind: 'cell', index },
-      };
-    }),
+    set((s) => ({
+      cells: withItems(s.cells, index, [{ ...media, start: 0 }]),
+      selection: { kind: 'cell', index },
+    })),
 
   replaceItem: (index, itemId, media) =>
     set((s) => {
       const items = s.cells[index] ?? [];
       const old = items.find((item) => item.id === itemId);
       if (!old) return {};
-      revokeMedia(old);
       const cells = withItems(
         s.cells,
         index,
@@ -438,7 +412,6 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       const items = s.cells[index] ?? [];
       // Adding at a time that is already used replaces that item.
       const clash = items.find((item) => Math.abs(item.start - time) < SAME_TIME);
-      revokeMedia(clash);
       const rest = items.filter((item) => item !== clash);
       const cells = withItems(s.cells, index, sortByStart([...rest, { ...media, start: time }]));
       return {
@@ -460,6 +433,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       }
     }
 
+    // Files that didn't fit never became part of the design: free them now.
     newMedia.slice(placed).forEach(revokeMedia);
     set({
       cells: next,
@@ -470,7 +444,6 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
   removeItem: (index, itemId) =>
     set((s) => {
       const items = s.cells[index] ?? [];
-      revokeMedia(items.find((item) => item.id === itemId));
       const cells = withItems(
         s.cells,
         index,
@@ -479,11 +452,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       return { cells };
     }),
 
-  clearMedia: () =>
-    set((s) => {
-      allItems(s.cells).forEach(revokeMedia);
-      return { cells: {}, selection: null, swapSource: null };
-    }),
+  clearMedia: () => set({ cells: {}, selection: null, swapSource: null }),
 
   updateItemTransform: (index, itemId, transform) =>
     set((s) => {
@@ -617,25 +586,16 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
 
   updateElement: (id, patch) =>
     set((s) => ({
-      elements: s.elements.map((el) => {
-        if (el.id !== id) return el;
-        // Replacing a sticker's picture frees the old one.
-        if (el.type === 'sticker' && 'src' in patch && el.src && patch.src !== el.src) {
-          URL.revokeObjectURL(el.src);
-        }
-        return { ...el, ...patch } as CanvasElement;
-      }),
+      elements: s.elements.map((el) =>
+        el.id === id ? ({ ...el, ...patch } as CanvasElement) : el,
+      ),
     })),
 
   removeElement: (id) =>
-    set((s) => {
-      const el = s.elements.find((e) => e.id === id);
-      if (el?.type === 'sticker' && el.src) URL.revokeObjectURL(el.src);
-      return {
-        elements: s.elements.filter((e) => e.id !== id),
-        selection: s.selection?.kind === 'element' && s.selection.id === id ? null : s.selection,
-      };
-    }),
+    set((s) => ({
+      elements: s.elements.filter((e) => e.id !== id),
+      selection: s.selection?.kind === 'element' && s.selection.id === id ? null : s.selection,
+    })),
 
   duplicateElement: (id) =>
     set((s) => {
@@ -674,9 +634,6 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
   replaceElements: (elements) =>
     set((s) => {
       const kept = new Set(elements.map((el) => el.id));
-      s.elements.forEach((el) => {
-        if (!kept.has(el.id) && el.type === 'sticker' && el.src) URL.revokeObjectURL(el.src);
-      });
       const selection =
         s.selection?.kind === 'element' && !kept.has(s.selection.id) ? null : s.selection;
       return { elements, selection };
@@ -708,14 +665,9 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       return { boxFades };
     }),
 
-  setVoiceNote: (voiceNote) => {
-    const old = get().voiceNote;
-    if (old && old.src !== voiceNote?.src) URL.revokeObjectURL(old.src);
-    set({ voiceNote });
-  },
+  setVoiceNote: (voiceNote) => set({ voiceNote }),
 
   loadTemplate: (design) => {
-    freeAllPictures(get());
     const canvasSize = design.canvasSize ?? DEFAULT_CANVAS_SIZE;
     set({
       ...createInitialState(),
@@ -731,7 +683,6 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
 
   resetProject: () => {
     const { exportOptions } = get();
-    freeAllPictures(get());
     // Keep the user's export preferences, except an exact size tied to the old canvas.
     set({
       ...createInitialState(),

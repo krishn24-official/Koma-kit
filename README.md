@@ -45,7 +45,9 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 
 ### General
 - Works on phones (bottom tabs) and on tablets and desktops (sidebar). Touch, pinch, mouse and trackpad all work.
-- Keyboard: `Space` plays or pauses, `Delete` removes the selection, `Esc` clears the selection or cancels a crop.
+- **Undo and redo** (header buttons, or `Ctrl+Z` and `Ctrl+Shift+Z` / `Ctrl+Y`) for any change to the design, including *Reset*. A drag or a slider move counts as one step.
+- **Autosave:** the open design (with its pictures, videos and voice note) is kept in this browser and comes back after a reload or when a phone closes the tab.
+- Keyboard: `Space` plays or pauses, `Delete` removes the selection, `Esc` clears the selection or cancels a crop, `Ctrl+Z` undoes and `Ctrl+Shift+Z` or `Ctrl+Y` redoes (`⌘` on a Mac).
 
 ## Roadmap
 
@@ -91,6 +93,8 @@ src/
 ├── constants/                # layouts, canvas sizes, fonts, elements, templates, defaults
 ├── store/
 │   ├── useEditorStore.ts     # the design: layout, media, elements, style + actions (Zustand)
+│   ├── useHistoryStore.ts    # undo/redo, and freeing picture URLs no step uses
+│   ├── autosave.ts           # keeps the open design in IndexedDB and restores it
 │   ├── usePlaybackStore.ts   # timeline clock (play/pause/seek)
 │   ├── useUiStore.ts         # UI state: active panel, crop, dialogs, toasts
 │   └── selectors.ts          # derived-state hooks and the export snapshot

@@ -43,6 +43,25 @@ export async function runDb<T>(
   });
 }
 
+/**
+ * Runs several requests in one transaction: all of them happen, or none.
+ * `action` queues the requests (and may queue more from their callbacks).
+ */
+export async function runTx(
+  name: StoreName,
+  mode: IDBTransactionMode,
+  action: (store: IDBObjectStore) => void,
+): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(name, mode);
+    action(tx.objectStore(name));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Storage error'));
+    tx.onabort = () => reject(tx.error ?? new Error('Storage error'));
+  });
+}
+
 /** Asks the browser not to clear saved work when the device runs low on space. */
 export const requestPersistence = (): void => {
   void navigator.storage?.persist?.().catch(() => undefined);

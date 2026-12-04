@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
 import { useEditorStore } from '@/store/useEditorStore';
+import { redo, undo } from '@/store/useHistoryStore';
+import { useMosaicStore } from '@/store/useMosaicStore';
+import { useSheetStore } from '@/store/useSheetStore';
 import { getCurrentDuration, usePlaybackStore } from '@/store/usePlaybackStore';
 import { useUiStore } from '@/store/useUiStore';
 import { getActiveItem } from '@/utils/timeline';
@@ -10,7 +13,7 @@ const isTypingTarget = (target: EventTarget | null) =>
 
 /**
  * Space plays/pauses the timeline, Delete/Backspace removes the selected item,
- * Escape clears the selection.
+ * Escape clears the selection, Ctrl/⌘+Z undoes, Ctrl/⌘+Shift+Z or Ctrl/⌘+Y redoes.
  */
 export function useKeyboardShortcuts() {
   useEffect(() => {
@@ -28,6 +31,16 @@ export function useKeyboardShortcuts() {
         }
         return;
       }
+      const key = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === 'z' || key === 'y')) {
+        event.preventDefault();
+        // The card sheet and mosaic aren't the editor's design.
+        if (useSheetStore.getState().active || useMosaicStore.getState().active) return;
+        if (key === 'y' || event.shiftKey) redo();
+        else undo();
+        return;
+      }
+
       const { selection, cells, removeItem, removeElement, clearSelection } =
         useEditorStore.getState();
 

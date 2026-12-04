@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { lastDesignRestored } from '@/store/autosave';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
 import { useUiStore, type PanelId } from '@/store/useUiStore';
@@ -25,7 +26,8 @@ export function useDeepLink(): void {
     if (!open) return;
 
     if (open === 'mosaic') void useMosaicStore.getState().open();
-    else if (open === 'sheet') void useSheetStore.getState().open();
+    // The sheet starts with the open design: wait until the last one is back.
+    else if (open === 'sheet') void lastDesignRestored.then(() => useSheetStore.getState().open());
     else {
       const panel = PANELS[open];
       if (panel) useUiStore.setState({ activePanel: panel, mobilePanelOpen: true });

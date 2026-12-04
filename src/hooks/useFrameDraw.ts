@@ -225,19 +225,11 @@ export function undoLastDraw(): void {
   const s = useEditorStore.getState();
   if (s.elements !== undo.after.elements || s.cells !== undo.after.cells) return; // changed since
 
-  // Box pictures removed by it had their picture URLs freed: make new ones.
-  const kept = new Set(Object.values(undo.after.cells).flatMap((items) => items.map((i) => i.id)));
-  const cells = Object.fromEntries(
-    Object.entries(undo.before.cells).map(([key, items]) => [
-      key,
-      items.map((it) => (kept.has(it.id) ? it : { ...it, src: URL.createObjectURL(it.file) })),
-    ]),
-  );
-  // Pieces it added go away: free their pictures.
-  const existed = new Set(undo.before.elements.map((e) => e.id));
-  for (const el of undo.after.elements) {
-    if (!existed.has(el.id) && el.type === 'sticker' && el.src) URL.revokeObjectURL(el.src);
-  }
-  useEditorStore.setState({ elements: undo.before.elements, cells, selection: null });
+  // Picture URLs are kept while undo history uses them, so the earlier state still works.
+  useEditorStore.setState({
+    elements: undo.before.elements,
+    cells: undo.before.cells,
+    selection: null,
+  });
   ui.showToast('Undone', 'info');
 }
