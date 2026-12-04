@@ -8,7 +8,7 @@ import { clamp } from './math';
 /** Smallest share of its split a box can be dragged down to. */
 export const MIN_SPLIT_SIZE = 0.08;
 
-type Split = Extract<LayoutNode, { type: 'split' }>;
+export type Split = Extract<LayoutNode, { type: 'split' }>;
 
 const cell = (index: number): LayoutNode => ({ type: 'cell', cell: index });
 
@@ -213,7 +213,7 @@ export const MAX_TILT = 0.9;
  * Keeps every divider of a split from crossing its neighbours at either end (and from
  * the outer edges), by limiting the tilts. Returns the split with clamped tilts.
  */
-function clampTilts(node: Split): Split {
+export function clampTilts(node: Split): Split {
   if (!node.tilts) return node;
   const tilts = tiltsOf(node);
   const positions: number[] = [];

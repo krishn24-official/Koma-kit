@@ -40,6 +40,8 @@ interface UiStore {
   cropRect: CellRect | null;
   /** Logo/picture being cropped and its crop frame (fractions of the picture). */
   stickerCrop: { id: string; rect: CellRect } | null;
+  /** Picture whose image is being moved inside its frame (drag pans, pinch zooms). */
+  stickerPan: string | null;
   /**
    * Picture/clip in a box being cropped: its crop frame (fractions of the media) and
    * the detected picture area inside black bars, once known.
@@ -63,15 +65,27 @@ interface UiStore {
     before: { elements: CanvasElement[]; cells: Record<number, CellMedia[]> };
     after: { elements: CanvasElement[]; cells: Record<number, CellMedia[]> };
   } | null;
+  /**
+   * Eyedropper: waiting for a tap on the design. `onPick` gets the color; the phone
+   * panel is put back afterwards if it was open.
+   */
+  colorPick: { label: string; onPick: (color: string) => void; reopenPanel: boolean } | null;
+  /** Picture (on the canvas) open in the Remove background dialog. */
+  bgRemoveId: string | null;
 
   setActivePanel: (id: PanelId) => void;
   setDownloadDialogOpen: (open: boolean) => void;
   setCropRect: (rect: CellRect | null) => void;
   setStickerCrop: (crop: { id: string; rect: CellRect } | null) => void;
+  setStickerPan: (id: string | null) => void;
   setMediaCrop: (crop: MediaCrop | null) => void;
   setFrameDraw: (draw: UiStore['frameDraw']) => void;
   setDrawUndo: (undo: UiStore['drawUndo']) => void;
   setVideoExport: (state: VideoExportProgress | null) => void;
+  setBgRemoveId: (id: string | null) => void;
+  startColorPick: (label: string, onPick: (color: string) => void) => void;
+  /** Ends the eyedropper, using `color` if one was picked. */
+  endColorPick: (color: string | null) => void;
   toggleMobilePanel: (id: PanelId) => void;
   closeMobilePanel: () => void;
   showToast: (message: string, tone?: ToastTone) => void;
@@ -88,18 +102,35 @@ export const useUiStore = create<UiStore>()((set) => ({
   downloadDialogOpen: false,
   cropRect: null,
   stickerCrop: null,
+  stickerPan: null,
   mediaCrop: null,
   frameDraw: null,
   drawUndo: null,
+  colorPick: null,
+  bgRemoveId: null,
 
   setActivePanel: (activePanel) => set({ activePanel }),
   setDownloadDialogOpen: (downloadDialogOpen) => set({ downloadDialogOpen }),
   setCropRect: (cropRect) => set({ cropRect }),
   setStickerCrop: (stickerCrop) => set({ stickerCrop }),
+  setStickerPan: (stickerPan) => set({ stickerPan }),
   setMediaCrop: (mediaCrop) => set({ mediaCrop }),
   setFrameDraw: (frameDraw) => set({ frameDraw }),
   setDrawUndo: (drawUndo) => set({ drawUndo }),
   setVideoExport: (videoExport) => set({ videoExport }),
+  setBgRemoveId: (bgRemoveId) => set({ bgRemoveId }),
+  startColorPick: (label, onPick) =>
+    // The phone panel covers part of the design: hide it while picking.
+    set((s) => ({
+      colorPick: { label, onPick, reopenPanel: s.mobilePanelOpen },
+      mobilePanelOpen: false,
+    })),
+  endColorPick: (color) => {
+    const pick = useUiStore.getState().colorPick;
+    if (!pick) return;
+    set((s) => ({ colorPick: null, mobilePanelOpen: pick.reopenPanel || s.mobilePanelOpen }));
+    if (color) pick.onPick(color);
+  },
 
   toggleMobilePanel: (id) =>
     set((s) =>

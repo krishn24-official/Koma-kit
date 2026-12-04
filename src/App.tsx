@@ -1,6 +1,7 @@
 import { DownloadDialog } from '@/components/download/DownloadDialog';
 import { SaveTemplateDialog } from '@/components/templates/SaveTemplateDialog';
 import { CellToolbar } from '@/components/editor/CellToolbar';
+import { RemoveBackgroundDialog } from '@/components/editor/RemoveBackgroundDialog';
 import { Workspace } from '@/components/editor/Workspace';
 import { Header } from '@/components/layout/Header';
 import { MobilePanel } from '@/components/layout/MobilePanel';
@@ -11,6 +12,7 @@ import { EditingCardBar, SheetMobilePanel, SheetSidebar } from '@/components/she
 import { SheetToolbar } from '@/components/sheet/SheetToolbar';
 import { SheetWorkspace } from '@/components/sheet/SheetWorkspace';
 import { TimelineBar } from '@/components/timeline/TimelineBar';
+import { VoiceNotePlayer } from '@/components/timeline/VoiceNotePlayer';
 import { ExportProgress } from '@/components/ui/ExportProgress';
 import { Toast } from '@/components/ui/Toast';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
@@ -58,6 +60,7 @@ export default function App() {
               <EditingCardBar />
               <Workspace />
               <TimelineBar />
+              <VoiceNotePlayer />
               <CellToolbar />
               <MobilePanel />
             </main>
@@ -66,6 +69,7 @@ export default function App() {
       </div>
       <DownloadDialog />
       <SaveTemplateDialog />
+      <RemoveBackgroundDialog />
       <Toast />
       <ExportProgress />
     </div>

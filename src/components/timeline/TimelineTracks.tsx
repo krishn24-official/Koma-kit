@@ -1,4 +1,4 @@
-import { Film, Image, Type } from 'lucide-react';
+import { Film, Image, Mic, Type } from 'lucide-react';
 import { useCurrentLayout } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
@@ -23,6 +23,7 @@ export function TimelineTracks({ duration }: { duration: number }) {
   const seek = usePlaybackStore((s) => s.seek);
 
   const elements = useEditorStore((s) => s.elements);
+  const voiceNote = useEditorStore((s) => s.voiceNote);
   const selectedElement = useEditorStore((s) =>
     s.selection?.kind === 'element' ? s.selection.id : null,
   );
@@ -88,6 +89,32 @@ export function TimelineTracks({ duration }: { duration: number }) {
           </div>
         </div>
       ))}
+      {voiceNote && (
+        <div className="flex items-center gap-2">
+          <span
+            className="w-4 shrink-0 text-right text-[10px] text-emerald-300/80"
+            title="Voice note"
+          >
+            V
+          </span>
+          <div className="relative h-6 flex-1 rounded bg-neutral-800/60">
+            <button
+              type="button"
+              title={`${voiceNote.name} · ${formatTime(voiceNote.duration)}`}
+              onClick={() => seek(0)}
+              className="absolute inset-y-0.5 left-0 flex items-center gap-1 overflow-hidden rounded-sm border-l-2 border-emerald-300 bg-emerald-500/25 px-1 text-[10px] whitespace-nowrap text-emerald-100"
+              style={{ width: pct(Math.min(1, voiceNote.duration / duration)) }}
+            >
+              <Mic className="size-3 shrink-0" aria-hidden />
+              <span className="truncate">{voiceNote.name}</span>
+            </button>
+            <div
+              className="pointer-events-none absolute -inset-y-0.5 w-0.5 bg-white"
+              style={{ left: pct(Math.min(1, currentTime / duration)) }}
+            />
+          </div>
+        </div>
+      )}
       {lines.map((line) => (
         <div key={line.key} className="flex items-center gap-2">
           <span

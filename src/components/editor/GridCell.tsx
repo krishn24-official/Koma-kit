@@ -1,6 +1,7 @@
 import { ArrowLeftRight } from 'lucide-react';
 import { useRef, useState, type DragEvent } from 'react';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
+import { canReadClipboard, usePaste } from '@/hooks/usePaste';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { useActiveItem } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
@@ -69,6 +70,7 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
   const select = useEditorStore((s) => s.select);
   const swapCells = useEditorStore((s) => s.swapCells);
   const { uploadToCell } = useMediaUpload();
+  const { pasteFromClipboard } = usePaste();
 
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -144,11 +146,14 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
           <EmptyCell
             compact={rect.width < 90 || rect.height < 70}
             highlighted={isDragOver}
+            selected={isSelected}
             upcomingLabel={upcoming ? `Starts at ${formatTime(upcoming.start)}` : undefined}
-            onClick={() => {
-              // Cells with something scheduled later just get selected (pointer down).
-              if (!isSwapTarget && !upcoming) inputRef.current?.click();
-            }}
+            onChoose={() => inputRef.current?.click()}
+            onPaste={
+              canReadClipboard()
+                ? () => void pasteFromClipboard({ kind: 'cell', index })
+                : undefined
+            }
           />
         )}
 

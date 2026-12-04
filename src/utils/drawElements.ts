@@ -1,7 +1,11 @@
 import type { BadgeElement, CanvasElement, Size, StickerElement, TextElement } from '@/types';
+import { gradientLine, hexToRgba } from './background';
 import { getAppearance } from './elementTiming';
+import { drawManga } from './manga';
+import { cachedPostLayout, drawPost } from './post';
+import { anchorFraction } from './elements';
 import { renderStickerLayer } from './pictureEffects';
-import { getBadgeRenderStyle, getTextRenderStyle } from './textStyle';
+import { getBadgeRenderStyle, getTextRenderStyle, textBoxRadius } from './textStyle';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -23,13 +27,40 @@ function traceRoundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r:
 
 function drawText(ctx: Ctx, text: TextElement, unit: number) {
   const style = getTextRenderStyle(text, unit);
-  const top = -(style.lineHeight * style.lines.length) / 2;
+  const height = style.lineHeight * style.lines.length;
+  const top = -height / 2;
 
   ctx.font = style.cssFont;
-  ctx.textAlign = text.align;
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   setLetterSpacing(ctx, style.letterSpacing);
+
+  // The text block (widest line × all lines), placed like the preview: the anchor is the
+  // block's centre, or the left/right edge of its box (box padding included).
+  const width = Math.max(0, ...style.lines.map((line) => ctx.measureText(line).width));
+  const pad = style.boxPadding;
+  const a = anchorFraction(text);
+  const boxLeft = -a * (width + pad * 2);
+  const textLeft = boxLeft + pad;
+  const x = textLeft + a * width;
+  ctx.textAlign = text.align;
+
+  if (text.box) {
+    const boxW = width + pad * 2;
+    const boxH = height + pad * 2;
+    traceRoundRect(ctx, boxLeft, top - pad, boxW, boxH, textBoxRadius(text, boxW, boxH));
+    ctx.fillStyle = hexToRgba(text.box.color, text.box.opacity);
+    ctx.fill();
+  }
+
+  let fill: string | CanvasGradient = text.color;
+  if (text.gradient) {
+    const { x0, y0, x1, y1 } = gradientLine({ width, height }, text.gradient.angle);
+    const gradient = ctx.createLinearGradient(textLeft + x0, top + y0, textLeft + x1, top + y1);
+    gradient.addColorStop(0, text.gradient.from);
+    gradient.addColorStop(1, text.gradient.to);
+    fill = gradient;
+  }
 
   const applyShadow = () => {
     if (!style.shadow) return;
@@ -49,13 +80,13 @@ function drawText(ctx: Ctx, text: TextElement, unit: number) {
       applyShadow();
       ctx.lineWidth = style.outline * 2;
       ctx.strokeStyle = text.strokeColor;
-      ctx.strokeText(line, 0, y);
+      ctx.strokeText(line, x, y);
       clearShadow();
     } else {
       applyShadow();
     }
-    ctx.fillStyle = text.color;
-    ctx.fillText(line, 0, y);
+    ctx.fillStyle = fill;
+    ctx.fillText(line, x, y);
     clearShadow();
   });
 }
@@ -109,6 +140,9 @@ function drawBadge(ctx: Ctx, badge: BadgeElement, unit: number) {
   ctx.fillText(badge.text, s.letterSpacing / 2, 0);
 }
 
+/** Key of a post card's picture in the loaded pictures map. */
+export const postImageKey = (id: string, which: 'avatar' | 'media'): string => `${id}:${which}`;
+
 /**
  * Draws every element in order (later ones on top), as it looks at timeline time `time`
  * (timed elements may be hidden, fading, sliding…). `timelineEnd` is the timeline length.
@@ -135,7 +169,19 @@ export function drawElements(
     if (look.blur > 0 && 'filter' in ctx) ctx.filter = `blur(${look.blur * unit}px)`;
     if (el.type === 'text') drawText(ctx, el, unit);
     else if (el.type === 'sticker') drawSticker(ctx, el, unit, stickers.get(el.id));
-    else drawBadge(ctx, el, unit);
+    else if (el.type === 'manga') drawManga(ctx, el, unit);
+    else if (el.type === 'post') {
+      drawPost(
+        ctx,
+        el,
+        unit,
+        {
+          avatar: stickers.get(postImageKey(el.id, 'avatar')),
+          media: stickers.get(postImageKey(el.id, 'media')),
+        },
+        cachedPostLayout(el),
+      );
+    } else drawBadge(ctx, el, unit);
     ctx.restore();
   }
 }

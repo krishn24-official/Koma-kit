@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { useUiStore } from '@/store/useUiStore';
 import { Button } from './Button';
 
-/** Blocking overlay while an MP4 is being created. */
+/** Blocking overlay while a video or GIF is being created. */
 export function ExportProgress() {
   const videoExport = useUiStore((s) => s.videoExport);
   if (!videoExport) return null;

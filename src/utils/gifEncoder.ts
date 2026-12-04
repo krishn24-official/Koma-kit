@@ -1,0 +1,266 @@
+/**
+ * A small animated GIF encoder (no dependencies).
+ *
+ * Each frame gets its own 256-color palette (median cut over a sample of its pixels), so
+ * colorful art keeps its colors. Pixels are mapped to the nearest palette color through
+ * a 15-bit color cache, then LZW-compressed as GIF requires. The GIF loops forever.
+ */
+
+/** Growable byte buffer. */
+class Bytes {
+  private buf = new Uint8Array(1 << 16);
+  length = 0;
+
+  private reserve(extra: number) {
+    if (this.length + extra <= this.buf.length) return;
+    let size = this.buf.length * 2;
+    while (size < this.length + extra) size *= 2;
+    const next = new Uint8Array(size);
+    next.set(this.buf.subarray(0, this.length));
+    this.buf = next;
+  }
+
+  byte(b: number) {
+    this.reserve(1);
+    this.buf[this.length++] = b;
+  }
+
+  word(w: number) {
+    this.byte(w & 0xff);
+    this.byte((w >> 8) & 0xff);
+  }
+
+  bytes(data: ArrayLike<number>) {
+    this.reserve(data.length);
+    this.buf.set(data, this.length);
+    this.length += data.length;
+  }
+
+  text(s: string) {
+    for (let i = 0; i < s.length; i++) this.byte(s.charCodeAt(i));
+  }
+
+  result(): Uint8Array {
+    return this.buf.slice(0, this.length);
+  }
+}
+
+// ─── Palette ─────────────────────────────────────────────────────────────────
+
+/** Up to 256 colors for an RGBA frame, as r,g,b triplets (always 256 entries). */
+export function buildPalette(rgba: Uint8ClampedArray): Uint8Array {
+  const pixels = rgba.length / 4;
+  // About 40k samples is plenty to find the main colors.
+  const step = Math.max(1, Math.floor(pixels / 40000));
+  const samples: number[] = [];
+  for (let p = 0; p < pixels; p += step) {
+    const i = p * 4;
+    samples.push((rgba[i]! << 16) | (rgba[i + 1]! << 8) | rgba[i + 2]!);
+  }
+
+  type Box = number[];
+  const channel = (c: number, ch: number) => (c >> (16 - ch * 8)) & 0xff;
+  const widest = (box: Box): { ch: number; range: number } => {
+    let best = { ch: 0, range: -1 };
+    for (let ch = 0; ch < 3; ch++) {
+      let lo = 255;
+      let hi = 0;
+      for (const c of box) {
+        const v = channel(c, ch);
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+      if (hi - lo > best.range) best = { ch, range: hi - lo };
+    }
+    return best;
+  };
+
+  // Median cut: keep splitting the box with the most spread (weighted by its size).
+  const boxes: Box[] = [samples];
+  while (boxes.length < 256) {
+    let pick = -1;
+    let score = 0;
+    for (let i = 0; i < boxes.length; i++) {
+      const box = boxes[i]!;
+      if (box.length < 2) continue;
+      const s = widest(box).range * Math.sqrt(box.length);
+      if (s > score) {
+        score = s;
+        pick = i;
+      }
+    }
+    if (pick < 0) break;
+    const box = boxes[pick]!;
+    const { ch } = widest(box);
+    box.sort((a, b) => channel(a, ch) - channel(b, ch));
+    const mid = box.length >> 1;
+    boxes.splice(pick, 1, box.slice(0, mid), box.slice(mid));
+  }
+
+  const palette = new Uint8Array(256 * 3);
+  boxes.forEach((box, i) => {
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    for (const c of box) {
+      r += (c >> 16) & 0xff;
+      g += (c >> 8) & 0xff;
+      b += c & 0xff;
+    }
+    const n = Math.max(1, box.length);
+    palette[i * 3] = Math.round(r / n);
+    palette[i * 3 + 1] = Math.round(g / n);
+    palette[i * 3 + 2] = Math.round(b / n);
+  });
+  return palette;
+}
+
+/** Palette index of every pixel (nearest color; colors cached at 5 bits per channel). */
+export function mapToPalette(rgba: Uint8ClampedArray, palette: Uint8Array): Uint8Array {
+  const pixels = rgba.length / 4;
+  const out = new Uint8Array(pixels);
+  const cache = new Int16Array(32768).fill(-1);
+  for (let p = 0; p < pixels; p++) {
+    const i = p * 4;
+    const r = rgba[i]!;
+    const g = rgba[i + 1]!;
+    const b = rgba[i + 2]!;
+    const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+    let index = cache[key]!;
+    if (index < 0) {
+      let best = Infinity;
+      for (let k = 0; k < 256; k++) {
+        const dr = palette[k * 3]! - r;
+        const dg = palette[k * 3 + 1]! - g;
+        const db = palette[k * 3 + 2]! - b;
+        // Weighted for how the eye sees differences.
+        const d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+        if (d < best) {
+          best = d;
+          index = k;
+        }
+      }
+      cache[key] = index;
+    }
+    out[p] = index;
+  }
+  return out;
+}
+
+// ─── LZW ─────────────────────────────────────────────────────────────────────
+
+const MIN_CODE_SIZE = 8;
+
+/** GIF's LZW compression of 8-bit indices, written as length-prefixed sub-blocks. */
+function writeLzw(out: Bytes, indices: Uint8Array): void {
+  const clearCode = 1 << MIN_CODE_SIZE;
+  const endCode = clearCode + 1;
+  const table = new Int16Array(4096 * 256);
+  table.fill(-1);
+  let codeSize = MIN_CODE_SIZE + 1;
+  let nextCode = endCode + 1;
+
+  const block = new Uint8Array(255);
+  let blockLength = 0;
+  let bits = 0;
+  let bitCount = 0;
+  const flushByte = (b: number) => {
+    block[blockLength++] = b;
+    if (blockLength === 255) {
+      out.byte(255);
+      out.bytes(block);
+      blockLength = 0;
+    }
+  };
+  const emit = (code: number) => {
+    bits |= code << bitCount;
+    bitCount += codeSize;
+    while (bitCount >= 8) {
+      flushByte(bits & 0xff);
+      bits >>>= 8;
+      bitCount -= 8;
+    }
+  };
+
+  out.byte(MIN_CODE_SIZE);
+  emit(clearCode);
+  let prefix = indices[0] ?? 0;
+  for (let i = 1; i < indices.length; i++) {
+    const k = indices[i]!;
+    const key = prefix * 256 + k;
+    const code = table[key]!;
+    if (code >= 0) {
+      prefix = code;
+      continue;
+    }
+    emit(prefix);
+    if (nextCode === 4096) {
+      // Table full: start over.
+      emit(clearCode);
+      table.fill(-1);
+      codeSize = MIN_CODE_SIZE + 1;
+      nextCode = endCode + 1;
+    } else {
+      if (nextCode >= 1 << codeSize) codeSize++;
+      table[key] = nextCode++;
+    }
+    prefix = k;
+  }
+  emit(prefix);
+  emit(endCode);
+  if (bitCount > 0) flushByte(bits & 0xff);
+  if (blockLength > 0) {
+    out.byte(blockLength);
+    out.bytes(block.subarray(0, blockLength));
+  }
+  out.byte(0); // end of image data
+}
+
+// ─── File ────────────────────────────────────────────────────────────────────
+
+export class GifEncoder {
+  private out = new Bytes();
+
+  constructor(
+    private width: number,
+    private height: number,
+  ) {
+    const out = this.out;
+    out.text('GIF89a');
+    out.word(width);
+    out.word(height);
+    out.byte(0x70); // no global color table, 8-bit color resolution
+    out.byte(0); // background color index
+    out.byte(0); // pixel aspect ratio
+    // Loop forever (NETSCAPE2.0 extension).
+    out.bytes([0x21, 0xff, 0x0b]);
+    out.text('NETSCAPE2.0');
+    out.bytes([0x03, 0x01, 0x00, 0x00, 0x00]);
+  }
+
+  /** Adds an RGBA frame shown for `delay` hundredths of a second. */
+  addFrame(rgba: Uint8ClampedArray, delay: number): void {
+    const palette = buildPalette(rgba);
+    const indices = mapToPalette(rgba, palette);
+    const out = this.out;
+    // Graphic control: delay, no transparency.
+    out.bytes([0x21, 0xf9, 0x04, 0x00]);
+    out.word(Math.max(2, Math.round(delay)));
+    out.bytes([0x00, 0x00]);
+    // Image descriptor with a 256-color local palette.
+    out.byte(0x2c);
+    out.word(0);
+    out.word(0);
+    out.word(this.width);
+    out.word(this.height);
+    out.byte(0x87);
+    out.bytes(palette);
+    writeLzw(out, indices);
+  }
+
+  finish(): Blob {
+    this.out.byte(0x3b);
+    const bytes = this.out.result();
+    return new Blob([bytes.buffer as ArrayBuffer], { type: 'image/gif' });
+  }
+}

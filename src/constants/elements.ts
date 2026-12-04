@@ -1,6 +1,9 @@
 import type {
   BadgeElement,
   BoxFade,
+  MangaElement,
+  MangaKind,
+  PostElement,
   PictureBorder,
   PictureEffects,
   StickerAdjust,
@@ -8,9 +11,12 @@ import type {
   StickerGlow,
   StickerShadow,
   StickerElement,
+  TextBox,
   TextElement,
+  TextGradient,
 } from '@/types';
 import { createId } from '@/utils/id';
+import { newSeed } from '@/utils/manga';
 import { DEFAULT_FONT_ID } from './fonts';
 
 export const ELEMENT_LIMITS = {
@@ -106,8 +112,105 @@ export const createBadge = (patch: Partial<BadgeElement> = {}): BadgeElement => 
   ...patch,
 });
 
+/** A post card, ready to fill in or to import from a link. */
+export const createPost = (patch: Partial<PostElement> = {}): PostElement => ({
+  ...base(),
+  type: 'post',
+  name: 'Your name',
+  handle: 'yourhandle',
+  verified: 'blue',
+  text: 'Type the post here. #anime',
+  avatar: null,
+  media: null,
+  date: '',
+  views: '',
+  showStats: false,
+  replies: '',
+  reposts: '',
+  likes: '',
+  theme: 'light',
+  width: 900,
+  fontSize: 38,
+  radius: 28,
+  shadow: 0.5,
+  sourceUrl: '',
+  ...patch,
+});
+
 /** Placeholder shape for an empty sticker (width : height). */
 export const PLACEHOLDER_ASPECT = 2.5;
+
+/**
+ * A new bubble or effect. `canvasHeight` (design units) lets focus lines cover the whole
+ * canvas.
+ */
+export function createManga(kind: MangaKind, canvasHeight = 1350): MangaElement {
+  const bubble = {
+    ...base(),
+    type: 'manga' as const,
+    kind,
+    fill: '#ffffff',
+    strokeColor: '#000000',
+    strokeWidth: 5,
+    fontId: 'bangers',
+    fontSize: 64,
+    textColor: '#000000',
+    density: 18,
+    inner: 0.5,
+    seed: newSeed(),
+  };
+  switch (kind) {
+    case 'speech':
+      return { ...bubble, width: 520, height: 340, tail: { x: -0.2, y: 0.75 }, text: 'Huh?!' };
+    case 'thought':
+      return { ...bubble, width: 540, height: 360, tail: { x: 0.3, y: 0.8 }, text: 'Hmm…' };
+    case 'shout':
+      return {
+        ...bubble,
+        width: 620,
+        height: 440,
+        tail: { x: 0.25, y: 0.75 },
+        text: 'WHAT?!',
+        fontSize: 84,
+        strokeWidth: 6,
+      };
+    case 'caption':
+      return {
+        ...bubble,
+        width: 560,
+        height: 180,
+        tail: null,
+        text: 'Meanwhile…',
+        fontId: 'inter',
+        fontSize: 48,
+        strokeWidth: 4,
+      };
+    case 'speed':
+      return { ...bubble, width: 1080, height: 600, tail: null, text: '', density: 40 };
+    case 'focus':
+      return {
+        ...bubble,
+        width: 1080,
+        height: canvasHeight,
+        tail: null,
+        text: '',
+        fill: '#ffffff',
+        density: 90,
+        inner: 0.55,
+      };
+  }
+}
+
+/** A new box behind a text: dark, see-through, slightly rounded. */
+export const DEFAULT_TEXT_BOX: TextBox = {
+  color: '#000000',
+  opacity: 0.7,
+  padding: 0.3,
+  roundness: 0.3,
+};
+
+/** A new gradient fill: yellow to orange, top to bottom. */
+export const DEFAULT_TEXT_GRADIENT: TextGradient = { from: '#facc15', to: '#f97316', angle: 180 };
 
 export const DEFAULT_BOX_FADE: BoxFade = {
   color: '#0a0f1e',

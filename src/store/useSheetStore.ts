@@ -11,6 +11,7 @@ import {
   type SheetCard,
   type SheetSettings,
 } from '@/utils/sheet';
+import { clearHistory } from './useHistoryStore';
 import { useEditorStore, type TemplateDesign } from './useEditorStore';
 import { usePlaybackStore } from './usePlaybackStore';
 import { useTemplatesStore } from './useTemplatesStore';
@@ -66,6 +67,8 @@ function loadIntoEditor(design: TemplateDesign) {
   usePlaybackStore.getState().seek(0);
   useEditorStore.getState().loadTemplate(restoreDesign(design));
   useTemplatesStore.getState().clearCurrent();
+  // Undo shouldn't step from a card back into another design (or the other way).
+  clearHistory();
 }
 
 async function designCard(design: TemplateDesign, id = createId()): Promise<SheetCard> {

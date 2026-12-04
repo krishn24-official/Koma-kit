@@ -9,7 +9,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 ## Features
 
 ### Layout
-- **Starter templates:** one tap sets up a full design. Includes a *News banner* (1600×500 card with character art, anime/event logo slots, a NEW INFO badge, date, subtitle and watermark).
+- **Starter templates:** one tap sets up a full design: *News banner* (1600×500 card with character art, anime/event logo slots, a NEW INFO badge, date, subtitle and watermark), *Group poster*, *Honeycomb*, *Bubbles*, *Polaroid scatter*, *Tier list*, *Episode preview*, *Character profile*, *Top 5 ranking* and *This week's anime*.
 - **16 layout presets:** single, columns, rows, 2×2 up to 4×4, and mixed layouts such as 1-top-2-bottom or a big box with 3 small ones.
 - **Layers:** *Add layer* grows the layout in the natural direction (a new row under rows, a new column beside columns or grids). There are also *Add row*, *Add column*, *Remove box* and *Equal sizes*.
 - **Resizable boxes:** drag the handles between boxes. Each divider moves on its own, so one box can be large and the others small.
@@ -28,10 +28,13 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - Gap, outer border and corner radius.
 
 ### Elements (on top of the canvas)
-- **Text:** anime-style fonts (Bangers, Anton, Montserrat, Cinzel and more), left/center/right alignment, letter spacing, optional outline and shadow.
-- **Logos and pictures:** upload any PNG/JPG (transparent PNGs work best). Templates include empty slots you tap to fill. **Crop** a logo to cut off unwanted edges.
+- **Text:** anime-style and display fonts (Bangers, Anton, Luckiest Guy, Bungee and more) and Japanese fonts (Noto Sans JP, Dela Gothic One, Reggae One, Potta One and more), left/center/right alignment, letter spacing, outline, shadow, a **gradient fill** and a colored **box behind the text**.
+- **Logos and pictures:** upload any PNG/JPG (transparent PNGs work best). Templates include empty slots you tap to fill. **Crop** a logo to cut off unwanted edges. **Remove background:** *Auto* keeps the anime character and removes everything else, using an anime cut-out model that runs on the device (a 176 MB download the first time, then kept in the browser; the picture is never uploaded). Or tap the background color to make it transparent (only the tapped area or that color everywhere, with a tolerance slider); taps also clean up what Auto leaves.
+- **Manga bubbles and effects:** speech, thought and shout bubbles and caption boxes with text (drag the blue dot to point the tail), plus speed lines and focus lines. *Shuffle* gives the spikes and lines a new random shape.
+- **Post cards:** a post on X as a card (name, check mark, handle, text with blue hashtags, mentions and links, a picture, date, views, and replies/reposts/likes). Paste a post's link to import it, or type it in. Light, dim or dark, with width, text size, corners and shadow. Put it over a picture, a gradient or a video for "post to Reels" clips.
 - **Badges:** pill or box labels such as "NEW INFO", outlined or filled.
 - Every element can be dragged, resized with its corner dot, rotated, faded, reordered, duplicated and deleted.
+- **Colors:** every color picker has an **eyedropper** (tap the design to take a color; works on phones too) and **my colors**, a saved palette kept in this browser for every design.
 
 ### Video
 - Videos can go in any box, next to images or other videos.
@@ -40,19 +43,14 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - The original sound of a chosen video is used in the preview and the export.
 
 ### Download
-- **Download** opens a dialog: PNG or JPG at 1×, 1.5×, 2× or the exact platform size, or **MP4** (H.264, 30 fps, 720p or 1080p) when there is a video. You can also set the file name, copy to the clipboard or share (on phones).
-- MP4s are encoded on the device with WebCodecs, frame by frame, so pictures change exactly on time.
+- **Download** opens a dialog: PNG or JPG at 1×, 1.5×, 2× or the exact platform size, or, when there is a timeline, **MP4** (H.264) or **WebM** (VP9) at 30 fps in 720p or 1080p, or an animated **GIF** (360p or 480p, 15 fps, no sound). Videos and GIFs can cover the whole timeline or just a part (*From*/*To*, or set from the playhead). You can also set the file name, copy to the clipboard or share (on phones).
+- Videos are encoded on the device with WebCodecs, frame by frame, so pictures change exactly on time. GIFs use a small built-in encoder.
 
 ### General
 - Works on phones (bottom tabs) and on tablets and desktops (sidebar). Touch, pinch, mouse and trackpad all work.
-- Keyboard: `Space` plays or pauses, `Delete` removes the selection, `Esc` clears the selection or cancels a crop.
-
-## Roadmap
-
-- Mixing sound from several videos
-- Remove background from logos
-- Save your own designs as reusable templates
-- Several cards in one image (e.g. a grid of news banners)
+- **Undo and redo** (header buttons, or `Ctrl+Z` and `Ctrl+Shift+Z` / `Ctrl+Y`) for any change to the design, including *Reset*. A drag or a slider move counts as one step.
+- **Autosave:** the open design (with its pictures, videos and voice note) is kept in this browser and comes back after a reload or when a phone closes the tab.
+- Keyboard: `Space` plays or pauses, `Delete` removes the selection, `Esc` clears the selection or cancels a crop, `Ctrl+Z` undoes and `Ctrl+Shift+Z` or `Ctrl+Y` redoes (`⌘` on a Mac).
 
 ## Getting started
 
@@ -84,6 +82,8 @@ React 18 · TypeScript (strict) · Vite · Tailwind CSS v4 · Zustand · @use-ge
 ## Project structure
 
 ```
+api/
+└── post.ts                   # Vercel function: reads a public post on X for the post card
 src/
 ├── App.tsx                   # app shell
 ├── main.tsx
@@ -91,6 +91,8 @@ src/
 ├── constants/                # layouts, canvas sizes, fonts, elements, templates, defaults
 ├── store/
 │   ├── useEditorStore.ts     # the design: layout, media, elements, style + actions (Zustand)
+│   ├── useHistoryStore.ts    # undo/redo, and freeing picture URLs no step uses
+│   ├── autosave.ts           # keeps the open design in IndexedDB and restores it
 │   ├── usePlaybackStore.ts   # timeline clock (play/pause/seek)
 │   ├── useUiStore.ts         # UI state: active panel, crop, dialogs, toasts
 │   └── selectors.ts          # derived-state hooks and the export snapshot
@@ -105,6 +107,7 @@ src/
 │   ├── cropCanvas.ts         # canvas crop that keeps content in place
 │   ├── timeline.ts           # which item shows when, trim math
 │   ├── videoExport.ts        # MP4 encoder (lazy-loaded)
+│   ├── animeCutout.ts        # on-device anime cut-out model (lazy-loaded)
 │   └── …
 ├── components/
 │   ├── ui/                   # reusable primitives (Button, Slider, ColorPicker, …)
@@ -123,4 +126,6 @@ src/
 - **Image transforms** are stored relative to the box (`scale` relative to "cover", offsets as a fraction of the box size). They keep working after the layout, canvas size or gap changes.
 - **Export** draws everything onto an HTML canvas with the same math as the preview (`utils/renderToCanvas.ts`). It does not screenshot the page, so the output is sharp and correctly placed.
 - **Timeline.** Each box holds a list of items sorted by start time and shows the latest one that has started (`utils/timeline.ts`). In the preview, the video providing the sound is the playback clock, so pictures stay in sync with the audio.
+- **Automatic cut-out** (`utils/animeCutout.ts`) runs [skytnt/anime-seg](https://huggingface.co/skytnt/anime-seg) (ISNet, Apache-2.0) with onnxruntime-web, on WebGPU when the browser has it and WebAssembly otherwise. The runtime and the model load only when someone taps *Auto*; the model is kept in Cache Storage and can be deleted from the same dialog.
+- **Post cards** (`utils/post.ts`) are laid out and drawn on a canvas by one function, used for the preview as well as the download, so line breaks match exactly. *Import* calls `/api/post` (`api/post.ts`, a Vercel function that `npm run dev` also serves), which reads X's public embed data for the post; the pictures then load straight from X's image server.
 - **Video export** (`utils/videoExport.ts`) decodes exactly the frame each video needs for every output frame, draws it with the same `drawTemplate` function, encodes H.264 with WebCodecs and adds the original audio. The result is frame-accurate, unlike a screen recording.

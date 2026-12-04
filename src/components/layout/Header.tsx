@@ -1,6 +1,8 @@
-import { Download, RotateCcw, Save } from 'lucide-react';
+import { Download, Redo2, RotateCcw, Save, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { IconButton } from '@/components/ui/IconButton';
 import { useEditorStore } from '@/store/useEditorStore';
+import { redo, undo, useCanRedo, useCanUndo } from '@/store/useHistoryStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
@@ -15,9 +17,20 @@ export function Header() {
   const mosaicOpen = useMosaicStore((s) => s.active);
   // The card sheet and mosaic have no Reset/Save (they save themselves or aren't designs).
   const otherMode = sheetOpen || mosaicOpen;
+  const canUndo = useCanUndo();
+  const canRedo = useCanRedo();
+  // Crops and frame drawing have their own Cancel/Undo; stepping the design under them would confuse them.
+  const busy = useUiStore((s) =>
+    Boolean(s.cropRect || s.stickerCrop || s.mediaCrop || s.frameDraw),
+  );
 
   const handleReset = () => {
-    if (!window.confirm('Start over? All images, videos and text will be removed.')) return;
+    if (
+      !window.confirm(
+        'Start over? All images, videos and text will be removed. (Undo brings them back.)',
+      )
+    )
+      return;
     usePlaybackStore.getState().pause();
     usePlaybackStore.getState().seek(0);
     resetProject();
@@ -27,9 +40,21 @@ export function Header() {
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-neutral-800 px-3 sm:px-5">
       <Logo />
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1 sm:gap-2">
         {!otherMode && (
           <>
+            <IconButton
+              label="Undo (Ctrl+Z)"
+              icon={<Undo2 />}
+              disabled={!canUndo || busy}
+              onClick={() => undo()}
+            />
+            <IconButton
+              label="Redo (Ctrl+Shift+Z)"
+              icon={<Redo2 />}
+              disabled={!canRedo || busy}
+              onClick={() => redo()}
+            />
             <Button variant="ghost" size="sm" icon={<RotateCcw />} onClick={handleReset}>
               <span className="hidden sm:inline">Reset</span>
               <span className="sr-only sm:hidden">Reset</span>

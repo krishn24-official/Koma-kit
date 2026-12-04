@@ -1,4 +1,10 @@
-import type { CanvasStyle, ExportFormat, ExportOptions, ImageTransform } from '@/types';
+import type {
+  CanvasStyle,
+  ExportFormat,
+  ExportOptions,
+  ImageTransform,
+  VideoFormat,
+} from '@/types';
 
 /** Maximum zoom, relative to "cover" (image exactly filling its cell). */
 export const MAX_ZOOM = 5;
@@ -72,13 +78,20 @@ export const EXPORT_MIME: Record<ExportFormat, string> = {
   png: 'image/png',
   jpeg: 'image/jpeg',
   mp4: 'video/mp4',
+  webm: 'video/webm',
+  gif: 'image/gif',
 };
 
 export const EXPORT_EXTENSION: Record<ExportFormat, string> = {
   png: 'png',
   jpeg: 'jpg',
   mp4: 'mp4',
+  webm: 'webm',
+  gif: 'gif',
 };
+
+export const isVideoFormat = (format: ExportFormat): format is VideoFormat =>
+  format === 'mp4' || format === 'webm' || format === 'gif';
 
 export const VIDEO_WIDTHS = [
   { value: 720, label: '720p' },
@@ -86,6 +99,13 @@ export const VIDEO_WIDTHS = [
 ] as const;
 
 export const VIDEO_FPS = 30;
+
+/** GIFs are smaller: lower resolution and frame rate (and no sound). */
+export const GIF_WIDTHS = [
+  { value: 360, label: '360p' },
+  { value: 480, label: '480p' },
+] as const;
+export const GIF_FPS = 15;
 export const FRAME_DURATION = 1 / VIDEO_FPS;
 
 /** X rejects longer videos for most accounts. */
@@ -99,5 +119,7 @@ export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   scale: 2,
   quality: 0.92,
   videoWidth: 1080,
+  gifWidth: 480,
+  clip: null,
   fileName: 'koma-kit-template',
 };

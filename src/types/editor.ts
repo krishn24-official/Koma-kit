@@ -106,6 +106,8 @@ export interface FontOption {
   label: string;
   family: string;
   weight: number;
+  /** Has Japanese characters (kana and kanji). */
+  japanese?: boolean;
 }
 
 import type { CellRect } from './layout';
@@ -173,6 +175,29 @@ export interface TextElement extends ElementBase {
   /** Visible outline thickness as a percentage of the font size (0 = none). */
   strokeWidth: number;
   shadow: boolean;
+  /** Colored box behind the text. Missing (older designs) or null = none. */
+  box?: TextBox | null;
+  /** Two-color fill instead of `color`. Missing or null = plain color. */
+  gradient?: TextGradient | null;
+}
+
+/** A colored box behind a text, around all its lines. */
+export interface TextBox {
+  color: string;
+  /** 0–1 */
+  opacity: number;
+  /** Space around the text, as a share of the font size. */
+  padding: number;
+  /** Corner roundness: 0 = square, 1 = fully rounded ends. */
+  roundness: number;
+}
+
+/** Linear gradient over the letters, across the whole text block. */
+export interface TextGradient {
+  from: string;
+  to: string;
+  /** CSS-style angle in degrees: 90 = left → right, 180 = top → bottom. */
+  angle: number;
 }
 
 /** An uploaded picture (logo, sticker). `src` is null for an empty placeholder. */
@@ -293,7 +318,85 @@ export interface BadgeElement extends ElementBase {
   roundness: number;
 }
 
-export type CanvasElement = TextElement | StickerElement | BadgeElement;
+export type MangaKind = 'speech' | 'thought' | 'shout' | 'caption' | 'speed' | 'focus';
+
+/** A manga speech bubble (speech, thought, shout, caption) or effect (speed/focus lines). */
+export interface MangaElement extends ElementBase {
+  type: 'manga';
+  kind: MangaKind;
+  /** Box size in design units (a tail may reach outside it). */
+  width: number;
+  height: number;
+  /** Where the tail points, from the centre, as a share of width / height. Null = none. */
+  tail: { x: number; y: number } | null;
+  /** Bubble fill, or the line color of effects. */
+  fill: string;
+  strokeColor: string;
+  /** Visible outline thickness in design units (bubbles). */
+  strokeWidth: number;
+  /** Text inside a bubble. */
+  text: string;
+  fontId: string;
+  fontSize: number;
+  textColor: string;
+  /** Number of spikes (shout) or lines (speed, focus). */
+  density: number;
+  /** Focus lines: size of the clear middle, 0–1. */
+  inner: number;
+  /** Picks the random spikes and lines; the same seed always gives the same shape. */
+  seed: number;
+}
+
+/** A picture inside a post card (profile picture, attached picture). */
+export interface PostPicture {
+  src: string;
+  file: Blob;
+  width: number;
+  height: number;
+}
+
+export type PostTheme = 'light' | 'dim' | 'dark';
+export type PostVerified = 'none' | 'blue' | 'gold' | 'gray';
+
+/** A social post card (name, handle, text, picture, date, counts), e.g. a post on X. */
+export interface PostElement extends ElementBase {
+  type: 'post';
+  name: string;
+  /** Without the @. */
+  handle: string;
+  verified: PostVerified;
+  text: string;
+  avatar: PostPicture | null;
+  /** Picture attached to the post (for a video post, its cover). */
+  media: PostPicture | null;
+  /** Shown as typed, e.g. "10:14 AM · Mar 22, 2026"; empty hides it. */
+  date: string;
+  /** Shown as typed after the date, e.g. "110.9M"; empty hides it. */
+  views: string;
+  /** Reply, repost and like counts row. */
+  showStats: boolean;
+  replies: string;
+  reposts: string;
+  likes: string;
+  theme: PostTheme;
+  /** Card width in design units; the height follows the content. */
+  width: number;
+  /** Size of the post text in design units; everything else is sized from it. */
+  fontSize: number;
+  /** Corner radius in design units. */
+  radius: number;
+  /** 0 = no shadow, up to 1. */
+  shadow: number;
+  /** The post's address, when it was imported from a link. */
+  sourceUrl: string;
+}
+
+export type CanvasElement =
+  | TextElement
+  | StickerElement
+  | BadgeElement
+  | MangaElement
+  | PostElement;
 export type ElementType = CanvasElement['type'];
 
 /**
@@ -314,7 +417,10 @@ export interface BoxFade {
 
 export type Selection = { kind: 'cell'; index: number } | { kind: 'element'; id: string } | null;
 
-export type ExportFormat = 'png' | 'jpeg' | 'mp4';
+export type ExportFormat = 'png' | 'jpeg' | 'mp4' | 'webm' | 'gif';
+
+/** Formats made from the timeline (the others are still images). */
+export type VideoFormat = Extract<ExportFormat, 'mp4' | 'webm' | 'gif'>;
 
 export interface ExportOptions {
   format: ExportFormat;
@@ -322,7 +428,25 @@ export interface ExportOptions {
   scale: number;
   /** JPEG quality, 0–1. */
   quality: number;
-  /** Output width in pixels for MP4 export. */
+  /** MP4/WebM resolution, the "p" number (720, 1080): the video's short side in pixels. */
   videoWidth: number;
+  /** GIF resolution, the "p" number (360, 480). */
+  gifWidth: number;
+  /** Part of the timeline a video or GIF covers, in seconds; null for all of it. */
+  clip: { from: number; to: number } | null;
   fileName: string;
+}
+
+/**
+ * A voice note (or any sound) for the whole video. It plays from the start, and the
+ * video lasts at least as long as it, so a single picture plus a voice note is an MP4.
+ */
+export interface VoiceNote {
+  id: string;
+  file: File;
+  /** Object URL used to hear it in the editor. */
+  src: string;
+  name: string;
+  /** Length in seconds. */
+  duration: number;
 }

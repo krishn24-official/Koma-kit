@@ -26,16 +26,17 @@ export function getActiveItem(
 }
 
 /**
- * Total timeline length. It is 0 (no timeline) until the template has a video or an
- * image scheduled after the start.
+ * Total timeline length. It is 0 (no timeline) until the template has a video, an
+ * image scheduled after the start, or a voice note (`soundLength`, in seconds).
  */
 export function getTimelineDuration(
   cells: Record<number, CellMedia[]>,
   cellCount: number,
   elements: readonly CanvasElement[] = [],
+  soundLength = 0,
 ): number {
-  let duration = 0;
-  let timed = false;
+  let duration = Math.max(0, soundLength);
+  let timed = duration > 0;
 
   // Pictures/text shown at certain times also make a timeline.
   for (const el of elements) {

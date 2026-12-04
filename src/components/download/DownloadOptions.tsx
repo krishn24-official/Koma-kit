@@ -6,21 +6,35 @@ import { PanelSection } from '@/components/ui/PanelSection';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
 import { getExactScale } from '@/constants/canvasSizes';
-import { EXPORT_SCALES, VIDEO_FPS, VIDEO_WIDTHS, X_MAX_VIDEO_SECONDS } from '@/constants/editor';
+import {
+  EXPORT_SCALES,
+  GIF_FPS,
+  GIF_WIDTHS,
+  isVideoFormat,
+  VIDEO_FPS,
+  VIDEO_WIDTHS,
+  X_MAX_VIDEO_SECONDS,
+} from '@/constants/editor';
+import { TimeInput } from '@/components/ui/TimeInput';
 import { canCopyImage, canShareFiles, useExport } from '@/hooks/useExport';
 import {
   useCurrentAspectRatio,
   useCurrentLayout,
   useFilledCellCount,
   useHasAudibleVideo,
+  useHasVideo,
   useTimelineDuration,
 } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import type { ExportFormat } from '@/types';
 import { formatTime } from '@/utils/timeline';
+import { videoSize } from '@/utils/videoSize';
 
-const even = (n: number) => Math.round(n / 2) * 2;
+const LENGTH_OPTIONS = [
+  { value: 'all', label: 'Whole video' },
+  { value: 'part', label: 'Part' },
+] as const;
 
 function Note({ tone = 'info', children }: { tone?: 'info' | 'warn'; children: React.ReactNode }) {
   return (
@@ -45,7 +59,10 @@ interface DownloadOptionsProps {
 export function DownloadOptions({ onDone }: DownloadOptionsProps) {
   const options = useEditorStore((s) => s.exportOptions);
   const updateOptions = useEditorStore((s) => s.updateExportOptions);
-  const hasAudio = useHasAudibleVideo();
+  const hasClipSound = useHasAudibleVideo();
+  const hasVoice = useEditorStore((s) => s.voiceNote !== null);
+  const hasVideo = useHasVideo();
+  const hasAudio = hasClipSound || hasVoice;
   const aspectRatio = useCurrentAspectRatio();
   const canvasSize = useEditorStore((s) => s.canvasSize);
   const emptyCells = useCurrentLayout().cells.length - useFilledCellCount();
@@ -55,13 +72,31 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
   const { download, copy, share, busy } = useExport();
   const [capabilities] = useState(() => ({ copy: canCopyImage(), share: canShareFiles() }));
 
-  const format: ExportFormat = options.format === 'mp4' && !hasTimeline ? 'png' : options.format;
-  const isVideo = format === 'mp4';
+  const format: ExportFormat =
+    isVideoFormat(options.format) && !hasTimeline ? 'png' : options.format;
+  const isVideo = isVideoFormat(format);
+  const isGif = format === 'gif';
+
+  // The part of the timeline a video covers (the whole of it unless a part is set).
+  const clip = options.clip;
+  const clipFrom = clip ? Math.min(clip.from, duration) : 0;
+  const clipTo = clip ? Math.min(Math.max(clip.to, clipFrom), duration) : duration;
+  const length = clipTo - clipFrom;
+  const setClip = (from: number, to: number) => {
+    const start = Math.min(Math.max(0, from), duration);
+    updateOptions({ clip: { from: start, to: Math.min(Math.max(to, start), duration) } });
+  };
 
   const formatOptions = [
     { value: 'png' as const, label: 'PNG', hint: 'Image' },
     { value: 'jpeg' as const, label: 'JPG', hint: 'Smaller' },
-    ...(hasTimeline ? [{ value: 'mp4' as const, label: 'MP4', hint: 'Video' }] : []),
+    ...(hasTimeline
+      ? [
+          { value: 'mp4' as const, label: 'MP4', hint: 'Video' },
+          { value: 'webm' as const, label: 'WebM', hint: 'Video' },
+          { value: 'gif' as const, label: 'GIF', hint: 'No sound' },
+        ]
+      : []),
   ];
 
   const pixels = (scale: number) =>
@@ -75,11 +110,10 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
     ...EXPORT_SCALES.map((s) => ({ value: s.value, label: s.label, hint: pixels(s.value) })),
   ];
 
-  const videoOptions = VIDEO_WIDTHS.map((w) => ({
-    value: w.value,
-    label: w.label,
-    hint: `${even(w.value)}×${even((w.value * aspectRatio.height) / aspectRatio.width)}`,
-  }));
+  const videoOptions = (isGif ? GIF_WIDTHS : VIDEO_WIDTHS).map((w) => {
+    const size = videoSize(w.value, aspectRatio);
+    return { value: w.value, label: w.label, hint: `${size.width}×${size.height}` };
+  });
 
   return (
     <div className="space-y-6">
@@ -97,8 +131,8 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
           <SegmentedControl
             ariaLabel="Video resolution"
             options={videoOptions}
-            value={options.videoWidth}
-            onChange={(videoWidth) => updateOptions({ videoWidth })}
+            value={isGif ? options.gifWidth : options.videoWidth}
+            onChange={(value) => updateOptions(isGif ? { gifWidth: value } : { videoWidth: value })}
           />
         ) : (
           <SegmentedControl
@@ -109,6 +143,51 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
           />
         )}
       </PanelSection>
+
+      {isVideo && (
+        <PanelSection title="Length">
+          <div className="space-y-3">
+            <SegmentedControl
+              ariaLabel="Length"
+              options={LENGTH_OPTIONS}
+              value={clip ? 'part' : 'all'}
+              onChange={(next) =>
+                next === 'part'
+                  ? setClip(
+                      // Start from the playhead when it isn't at the end.
+                      currentTime < duration - 0.5 ? currentTime : 0,
+                      Math.min(duration, (currentTime < duration - 0.5 ? currentTime : 0) + 5),
+                    )
+                  : updateOptions({ clip: null })
+              }
+            />
+            {clip && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <TimeInput
+                    label="From"
+                    value={clipFrom}
+                    onChange={(v) => setClip(v ?? 0, clipTo)}
+                  />
+                  <Button size="sm" fullWidth onClick={() => setClip(currentTime, clipTo)}>
+                    From playhead
+                  </Button>
+                </div>
+                <div className="space-y-1.5">
+                  <TimeInput
+                    label="To"
+                    value={clipTo}
+                    onChange={(v) => setClip(clipFrom, v ?? duration)}
+                  />
+                  <Button size="sm" fullWidth onClick={() => setClip(clipFrom, currentTime)}>
+                    To playhead
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </PanelSection>
+      )}
 
       {format === 'jpeg' && (
         <Slider
@@ -133,24 +212,37 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
       </Field>
 
       <div className="space-y-2">
-        {isVideo && (
+        {isVideo && isGif && (
           <Note>
-            {formatTime(duration)} · {VIDEO_FPS} fps · H.264
-            {hasAudio ? ' with original sound' : ' · no sound'}
+            {formatTime(length)} · {GIF_FPS} fps · GIF, loops, no sound
           </Note>
         )}
-        {isVideo && !hasAudio && (
+        {isVideo && !isGif && (
+          <Note>
+            {formatTime(length)} · {VIDEO_FPS} fps · {format === 'webm' ? 'VP9' : 'H.264'}
+            {hasVoice && hasClipSound
+              ? ' with voice note and clip sound'
+              : hasVoice
+                ? ' with voice note'
+                : hasClipSound
+                  ? ' with original sound'
+                  : ' · no sound'}
+          </Note>
+        )}
+        {isVideo && !isGif && !hasAudio && hasVideo && (
           <Note tone="warn">
             All clips are muted. Select a clip and tap its speaker button to turn its sound on.
           </Note>
         )}
-        {isVideo && duration > X_MAX_VIDEO_SECONDS && (
+        {isVideo && length > X_MAX_VIDEO_SECONDS && (
           <Note tone="warn">
             Longer than {formatTime(X_MAX_VIDEO_SECONDS)}. X may reject it for most accounts.
           </Note>
         )}
         {!isVideo && hasTimeline && (
-          <Note>Saves the frame at {formatTime(currentTime)}. Pick MP4 for the full video.</Note>
+          <Note>
+            Saves the frame at {formatTime(currentTime)}. Pick MP4, WebM or GIF for the video.
+          </Note>
         )}
         {emptyCells > 0 && (
           <Note tone="warn">
@@ -169,7 +261,11 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
           loading={busy === 'download'}
           onClick={() => void download().then(onDone)}
         >
-          {isVideo ? 'Create & download video' : `Download ${format === 'jpeg' ? 'JPG' : 'PNG'}`}
+          {isGif
+            ? 'Create & download GIF'
+            : isVideo
+              ? 'Create & download video'
+              : `Download ${format === 'jpeg' ? 'JPG' : 'PNG'}`}
         </Button>
         {((capabilities.copy && !isVideo) || capabilities.share) && (
           <div className="grid grid-cols-2 gap-2">

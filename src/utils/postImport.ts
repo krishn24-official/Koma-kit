@@ -1,0 +1,87 @@
+/**
+ * Filling a post card: from a link to a post on X (through the app's /api/post
+ * function), or with pictures picked on the device.
+ */
+import type { PostElement, PostPicture } from '@/types';
+import { compactNumber, formatPostDate } from './post';
+
+/** What /api/post returns (see api/post.ts). */
+interface PostData {
+  url: string;
+  name: string;
+  handle: string;
+  verified: PostElement['verified'];
+  avatar: string | null;
+  text: string;
+  createdAt: string;
+  likes: number;
+  replies: number;
+  media: { url: string; width: number; height: number; video: boolean } | null;
+}
+
+/** True if `text` looks like a link to a post on X (or a post number). */
+export const isPostLink = (text: string): boolean =>
+  /^\d{5,25}$/.test(text.trim()) ||
+  /^(https?:\/\/)?([\w-]+\.)*(x|twitter|fxtwitter|vxtwitter|fixupx)\.com\/[^/]+\/status(es)?\/\d{5,25}/i.test(
+    text.trim(),
+  );
+
+/** A card picture from a file or blob (its own URL, and its size). */
+export async function pictureFromBlob(blob: Blob): Promise<PostPicture> {
+  const src = URL.createObjectURL(blob);
+  const image = new Image();
+  image.src = src;
+  try {
+    await image.decode();
+  } catch (error) {
+    URL.revokeObjectURL(src);
+    throw error;
+  }
+  return { src, file: blob, width: image.naturalWidth, height: image.naturalHeight };
+}
+
+/** Downloads a picture from the post (null if it can't be loaded). */
+async function downloadPicture(url: string | null | undefined): Promise<PostPicture | null> {
+  if (!url) return null;
+  try {
+    const response = await fetch(url, { mode: 'cors' });
+    if (!response.ok) return null;
+    return await pictureFromBlob(await response.blob());
+  } catch {
+    return null;
+  }
+}
+
+/** The card's content for the post at `link`. Throws an Error with a message to show. */
+export async function importPost(link: string): Promise<Partial<PostElement>> {
+  if (!isPostLink(link)) throw new Error("That doesn't look like a link to a post on X");
+  let response: Response;
+  try {
+    response = await fetch(`/api/post?url=${encodeURIComponent(link.trim())}`);
+  } catch {
+    throw new Error('No connection. Check the internet and try again.');
+  }
+  const body = (await response.json().catch(() => null)) as
+    (PostData & { error?: undefined }) | { error: string } | null;
+  if (!response.ok || !body || body.error !== undefined) {
+    throw new Error(body?.error ?? "Couldn't import that post");
+  }
+  const post = body as PostData;
+  const [avatar, media] = await Promise.all([
+    downloadPicture(post.avatar),
+    downloadPicture(post.media?.url),
+  ]);
+  const created = new Date(post.createdAt);
+  return {
+    name: post.name,
+    handle: post.handle,
+    verified: post.verified,
+    text: post.text,
+    avatar,
+    media,
+    date: Number.isNaN(created.getTime()) ? '' : formatPostDate(created),
+    replies: compactNumber(post.replies),
+    likes: compactNumber(post.likes),
+    sourceUrl: post.url,
+  };
+}

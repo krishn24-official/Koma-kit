@@ -24,6 +24,7 @@ import {
   Undo2,
   Volume2,
   VolumeX,
+  Move,
   ZoomIn,
   X,
   ZoomOut,
@@ -468,6 +469,7 @@ export function CellToolbar() {
   const frameDrawing = useFrameDraw();
   const canRemoveBars = useUiStore((s) => Boolean(s.mediaCrop?.bars && hasBars(s.mediaCrop.bars)));
   const stickerCropping = useUiStore((s) => s.stickerCrop !== null);
+  const stickerPan = useUiStore((s) => s.stickerPan);
   const selectedIsPicture = useEditorStore((s) => {
     const sel = s.selection;
     if (sel?.kind !== 'element') return false;
@@ -498,8 +500,8 @@ export function CellToolbar() {
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
         <Hint>
           {frameDraw.target
-            ? 'Draw around the part to keep: drag to trace, or tap corners, then Done'
-            : 'Draw on a picture to take that part out, or on empty space for a frame · drag to trace, or tap corners, then Done'}
+            ? 'Draw around the part to keep and lift your finger (or tap corners, then Done)'
+            : 'Draw a shape and lift your finger: on a picture it takes that part out, on empty space it makes a frame'}
         </Hint>
         <div className="flex flex-wrap justify-center gap-2">
           <Button
@@ -593,6 +595,32 @@ export function CellToolbar() {
     );
   } else if (selection?.kind === 'cell') {
     content = <CellControls key={selection.index} index={selection.index} />;
+  } else if (selection?.kind === 'element' && stickerPan === selection.id) {
+    content = (
+      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+        <Hint>Drag to move the picture inside its shape · pinch or zoom to resize it</Hint>
+        <div className="flex items-center gap-2">
+          <IconButton
+            label="Zoom out"
+            icon={<ZoomOut />}
+            onClick={() => zoomSelectedSticker(selection.id, 1 / 1.15)}
+          />
+          <IconButton
+            label="Zoom in"
+            icon={<ZoomIn />}
+            onClick={() => zoomSelectedSticker(selection.id, 1.15)}
+          />
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<Check />}
+            onClick={() => useUiStore.getState().setStickerPan(null)}
+          >
+            Done
+          </Button>
+        </div>
+      </div>
+    );
   } else if (selection?.kind === 'element') {
     content = (
       <div className="flex items-center gap-3">
@@ -635,6 +663,11 @@ export function CellToolbar() {
         {selectedIsPicture && (
           <>
             <IconButton
+              label="Move the picture inside its shape"
+              icon={<Move />}
+              onClick={() => useUiStore.getState().setStickerPan(selection.id)}
+            />
+            <IconButton
               label="Zoom out"
               icon={<ZoomOut />}
               onClick={() => zoomSelectedSticker(selection.id, 1 / 1.15)}
@@ -660,7 +693,7 @@ export function CellToolbar() {
   } else {
     content = (
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-        <Hint>Tap a box to add a picture · Drag a line to resize, tap it to tilt</Hint>
+        <Hint>Tap a box to choose or paste a picture · Drag a line to resize</Hint>
         <div className="flex flex-wrap justify-center gap-2">
           <Button size="sm" icon={<Plus />} onClick={addLayer}>
             Add layer

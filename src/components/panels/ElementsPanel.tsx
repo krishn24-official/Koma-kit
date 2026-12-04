@@ -1,14 +1,16 @@
 import {
   Eye,
-  GalleryHorizontalEnd,
   EyeOff,
+  GalleryHorizontalEnd,
   ImagePlus,
   Images,
-  Triangle,
   Lock,
   LockOpen,
+  MessageCircle,
+  MessageSquareQuote,
   RectangleHorizontal,
   Timer,
+  Triangle,
   Type,
   type LucideIcon,
 } from 'lucide-react';
@@ -30,11 +32,16 @@ import { isCharacter, MAX_CHARACTERS, setCharacterCount } from '@/utils/characte
 import { describeElement } from '@/utils/elements';
 import { ElementEditor } from './ElementEditor';
 import { TimedImageDialog } from './TimedImageDialog';
+import { MangaAddButtons } from './MangaSection';
+import { PostAddButton } from './PostSection';
+import { VoiceNoteSection } from './VoiceNoteSection';
 
 const TYPE_ICON: Record<ElementType, LucideIcon> = {
   text: Type,
   sticker: ImagePlus,
   badge: RectangleHorizontal,
+  manga: MessageCircle,
+  post: MessageSquareQuote,
 };
 
 /** Add and edit text, pictures (logos) and badges placed on top of the canvas. */
@@ -95,9 +102,14 @@ export function ElementsPanel() {
         >
           Characters
         </Button>
+        <PostAddButton />
         <div className="mt-2 grid grid-cols-2 gap-2">
           <FrameButtons />
         </div>
+        <p className="mt-4 mb-2 text-xs font-medium tracking-wide text-neutral-400 uppercase">
+          Manga
+        </p>
+        <MangaAddButtons />
         <Button
           size="sm"
           fullWidth
@@ -147,6 +159,8 @@ export function ElementsPanel() {
           )}
         </div>
       </PanelSection>
+
+      <VoiceNoteSection />
 
       {elements.length > 0 && (
         <PanelSection title={`On the canvas (${elements.length})`}>

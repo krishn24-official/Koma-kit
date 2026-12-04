@@ -247,6 +247,31 @@ export function zoomSticker(sticker: StickerElement, factor: number): Partial<St
   return { crop: fitCrop({ x: cx - w / 2, y: cy - h / 2, w, h }) };
 }
 
+/**
+ * Moves the picture inside its frame by a drag of (dx, dy) screen pixels: the frame stays
+ * put and the picture slides under it, so a face can be centred in a circle. `unit` is
+ * screen pixels per design unit. Rotation and flip are taken into account.
+ */
+export function panSticker(
+  sticker: StickerElement,
+  dx: number,
+  dy: number,
+  unit: number,
+): Partial<StickerElement> {
+  const { crop } = sticker;
+  if (!sticker.naturalWidth || !sticker.naturalHeight) return {};
+  // Whole picture size on screen.
+  const fullW = (sticker.width * unit) / crop.w;
+  const fullH = (fullW * sticker.naturalHeight) / sticker.naturalWidth;
+  // The drag in the picture's own (unrotated, unflipped) directions.
+  const a = (-sticker.rotation * Math.PI) / 180;
+  let lx = dx * Math.cos(a) - dy * Math.sin(a);
+  const ly = dx * Math.sin(a) + dy * Math.cos(a);
+  if (sticker.flipX) lx = -lx;
+  // Dragging the picture right shows more of its left side.
+  return { crop: fitCrop({ ...crop, x: crop.x - lx / fullW, y: crop.y - ly / fullH }) };
+}
+
 // ─── Frames ──────────────────────────────────────────────────────────────────
 
 /** Frames are shaped picture slots: a new picture fills the frame's shape. */

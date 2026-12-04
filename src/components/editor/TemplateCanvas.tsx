@@ -7,6 +7,7 @@ import { gradientCss } from '@/utils/background';
 import { getCellShapes } from '@/utils/layoutMath';
 import { CanvasBackground } from './CanvasBackground';
 import { CanvasResizeHandles } from './CanvasResizeHandles';
+import { ColorPickOverlay } from './ColorPickOverlay';
 import { CropOverlay } from './CropOverlay';
 import { GridCell } from './GridCell';
 import { LayoutDividers } from './LayoutDividers';
@@ -103,6 +104,7 @@ export function TemplateCanvas() {
           ) : (
             <CanvasResizeHandles size={canvasSize} />
           )}
+          <ColorPickOverlay unit={unit} canvasSize={canvasSize} />
         </div>
       )}
     </div>

@@ -135,7 +135,12 @@ export function useSlideshow() {
 
       const store = useEditorStore.getState();
       const design = toDesignSize(store.canvasSize);
-      const videoLength = getTimelineDuration(store.cells, countCells(store.layoutRoot));
+      const videoLength = getTimelineDuration(
+        store.cells,
+        countCells(store.layoutRoot),
+        [],
+        store.voiceNote?.duration,
+      );
       const total = videoLength > 0 ? videoLength : n * SLIDE_SECONDS;
       const slot = total / n;
 

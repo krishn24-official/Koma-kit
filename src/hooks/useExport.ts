@@ -1,25 +1,31 @@
 import { useCallback, useState } from 'react';
-import { EXPORT_EXTENSION, EXPORT_MIME, VIDEO_FPS } from '@/constants/editor';
+import {
+  EXPORT_EXTENSION,
+  EXPORT_MIME,
+  GIF_FPS,
+  isVideoFormat,
+  VIDEO_FPS,
+} from '@/constants/editor';
 import { getTemplateSnapshot } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { getCurrentDuration, usePlaybackStore } from '@/store/usePlaybackStore';
 import { useUiStore } from '@/store/useUiStore';
-import type { ExportFormat } from '@/types';
+import type { ExportFormat, VideoFormat } from '@/types';
 import { canvasToBlob, downloadBlob, sanitizeFileName } from '@/utils/download';
 import { renderStill } from '@/utils/renderToCanvas';
 
 export type ExportAction = 'download' | 'copy' | 'share';
 
-/** MP4 only makes sense with a timeline. Otherwise fall back to PNG. */
+/** Videos and GIFs only make sense with a timeline. Otherwise fall back to PNG. */
 export const getEffectiveFormat = (): ExportFormat => {
   const { format } = useEditorStore.getState().exportOptions;
-  return format === 'mp4' && getCurrentDuration() <= 0 ? 'png' : format;
+  return isVideoFormat(format) && getCurrentDuration() <= 0 ? 'png' : format;
 };
 
 const getFileName = (format: ExportFormat) =>
   `${sanitizeFileName(useEditorStore.getState().exportOptions.fileName)}.${EXPORT_EXTENSION[format]}`;
 
-async function createStillBlob(format: Exclude<ExportFormat, 'mp4'>): Promise<Blob> {
+async function createStillBlob(format: 'png' | 'jpeg'): Promise<Blob> {
   const { scale, quality } = useEditorStore.getState().exportOptions;
   const time = usePlaybackStore.getState().currentTime;
   const canvas = await renderStill(getTemplateSnapshot(), scale, time);
@@ -36,8 +42,10 @@ async function keepScreenOn(): Promise<() => void> {
   }
 }
 
-/** Creates the MP4, showing a progress overlay that can cancel it. */
-async function createVideoBlob(): Promise<{ blob: Blob; warning: string | null }> {
+/** Creates the video or GIF, showing a progress overlay that can cancel it. */
+async function createVideoBlob(
+  format: VideoFormat,
+): Promise<{ blob: Blob; warning: string | null }> {
   const { setVideoExport } = useUiStore.getState();
   const controller = new AbortController();
   setVideoExport({ progress: 0, cancel: () => controller.abort() });
@@ -47,10 +55,13 @@ async function createVideoBlob(): Promise<{ blob: Blob; warning: string | null }
   try {
     // Loaded on demand so the encoder isn't part of the initial download.
     const { exportVideo } = await import('@/utils/videoExport');
+    const { videoWidth, gifWidth, clip } = useEditorStore.getState().exportOptions;
     let lastPercent = 0;
     return await exportVideo(getTemplateSnapshot(), {
-      width: useEditorStore.getState().exportOptions.videoWidth,
-      fps: VIDEO_FPS,
+      container: format,
+      resolution: format === 'gif' ? gifWidth : videoWidth,
+      fps: format === 'gif' ? GIF_FPS : VIDEO_FPS,
+      range: clip,
       signal: controller.signal,
       onProgress: (fraction) => {
         const percent = Math.floor(fraction * 100);
@@ -113,10 +124,9 @@ export function useExport() {
   /** Builds the file in the current format. */
   const createFile = useCallback(async (): Promise<{ file: File; warning: string | null }> => {
     const format = getEffectiveFormat();
-    const result =
-      format === 'mp4'
-        ? await createVideoBlob()
-        : { blob: await createStillBlob(format), warning: null };
+    const result = isVideoFormat(format)
+      ? await createVideoBlob(format)
+      : { blob: await createStillBlob(format), warning: null };
     const file = new File([result.blob], getFileName(format), { type: EXPORT_MIME[format] });
     return { file, warning: result.warning };
   }, []);
@@ -127,7 +137,12 @@ export function useExport() {
         const { file, warning } = await createFile();
         downloadBlob(file, file.name);
         showToast(
-          warning ?? (file.type === 'video/mp4' ? 'Video downloaded' : 'Image downloaded'),
+          warning ??
+            (file.type.startsWith('video/')
+              ? 'Video downloaded'
+              : file.type === 'image/gif'
+                ? 'GIF downloaded'
+                : 'Image downloaded'),
           warning ? 'info' : 'success',
         );
       }),
