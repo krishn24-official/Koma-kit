@@ -20,7 +20,8 @@ export function downloadBlob(blob: Blob, fileName: string): void {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Kept a while: phones can take a moment to start saving a big file.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export const sanitizeFileName = (name: string): string =>

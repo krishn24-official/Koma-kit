@@ -1,19 +1,38 @@
-import { Download, Share2, X } from 'lucide-react';
-import { useEffect } from 'react';
+import { Check, Download, Share2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
+import { canShareFiles } from '@/hooks/useExport';
 import { useUiStore } from '@/store/useUiStore';
 import { downloadBlob } from '@/utils/download';
 
+/** Small previews of the files, freed when the files change. */
+function usePreviews(files: File[]): string[] {
+  const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
+  useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
+  return urls;
+}
+
 /**
- * Shown when a file took too long to make for the share sheet to open by itself (phones
- * only allow it right after a tap): one more tap on Share opens it.
+ * Files that are ready, waiting for a tap. Used when a file took too long to make for
+ * the share sheet to open by itself (phones only allow it right after a tap), and for
+ * the slides of a carousel: browsers block several downloads at once, so each slide gets
+ * its own Save button (a tap is always allowed).
  */
 export function ShareReadyDialog() {
   const ready = useUiStore((s) => s.readyToShare);
   const setFile = useUiStore((s) => s.setReadyToShare);
-  const files = ready === null ? [] : Array.isArray(ready) ? ready : [ready];
+  const files = useMemo(
+    () => (ready === null ? [] : Array.isArray(ready) ? ready : [ready]),
+    [ready],
+  );
   const file = files[0] ?? null;
+  const many = files.length > 1;
+  const previews = usePreviews(many ? files : []);
+  const [saved, setSaved] = useState<Set<number>>(new Set());
+  const [canShare] = useState(canShareFiles);
+
+  useEffect(() => setSaved(new Set()), [files]);
 
   useEffect(() => {
     if (!file) return;
@@ -24,19 +43,18 @@ export function ShareReadyDialog() {
 
   if (!file) return null;
   const close = () => setFile(null);
-  const kind =
-    files.length > 1
-      ? `${files.length} pictures`
-      : file.type.startsWith('video/')
-        ? 'video'
-        : file.type === 'image/gif'
-          ? 'GIF'
-          : 'picture';
-  const downloadAll = async () => {
-    for (const [i, f] of files.entries()) {
-      if (i > 0) await new Promise((resolve) => setTimeout(resolve, 300));
-      downloadBlob(f, f.name);
-    }
+  const kind = many
+    ? `${files.length} pictures`
+    : file.type.startsWith('video/')
+      ? 'video'
+      : file.type === 'image/gif'
+        ? 'GIF'
+        : 'picture';
+
+  const save = (i: number) => {
+    const f = files[i]!;
+    downloadBlob(f, f.name);
+    setSaved((s) => new Set(s).add(i));
   };
 
   const share = async () => {
@@ -46,7 +64,11 @@ export function ShareReadyDialog() {
     } catch (error) {
       // Closing the share sheet without picking an app is fine: keep the box open.
       if (error instanceof DOMException && error.name === 'AbortError') return;
-      void downloadAll();
+      if (many) {
+        useUiStore.getState().showToast("Couldn't share. Save them one by one instead", 'info');
+        return;
+      }
+      downloadBlob(file, file.name);
       useUiStore.getState().showToast("Couldn't share, so the file was downloaded", 'info');
       close();
     }
@@ -63,31 +85,72 @@ export function ShareReadyDialog() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="share-ready-title"
-        className="w-full rounded-t-2xl border border-neutral-800 bg-neutral-900 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-sm sm:rounded-2xl"
+        className="flex max-h-[88dvh] w-full flex-col rounded-t-2xl border border-neutral-800 bg-neutral-900 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-sm sm:rounded-2xl"
       >
         <div className="mb-1 flex items-center justify-between">
           <h2 id="share-ready-title" className="font-semibold">
-            Your {kind} {files.length > 1 ? 'are' : 'is'} ready
+            Your {kind} {many ? 'are' : 'is'} ready
           </h2>
           <IconButton label="Close" icon={<X />} onClick={close} />
         </div>
         <p className="mb-4 text-sm text-neutral-400">
-          Tap Share to send it to X, Instagram or any app.
+          {many
+            ? 'Save each one, then post them in this order. Or share them all at once.'
+            : 'Tap Share to send it to X, Instagram or any app.'}
         </p>
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            icon={<Download />}
-            onClick={() => {
-              void downloadAll();
-              close();
-            }}
-          >
-            Download
-          </Button>
-          <Button variant="primary" icon={<Share2 />} onClick={() => void share()}>
-            Share
-          </Button>
-        </div>
+
+        {many ? (
+          <>
+            <ul className="mb-4 min-h-0 space-y-2 overflow-y-auto" aria-label="Pictures">
+              {files.map((f, i) => (
+                <li key={f.name} className="flex items-center gap-3">
+                  <span className="w-5 shrink-0 text-center text-sm font-semibold text-neutral-400 tabular-nums">
+                    {i + 1}
+                  </span>
+                  <img
+                    src={previews[i]}
+                    alt=""
+                    className="h-12 w-16 shrink-0 rounded border border-neutral-700 bg-neutral-800 object-contain"
+                  />
+                  <span className="min-w-0 flex-1 truncate text-sm text-neutral-300">{f.name}</span>
+                  <Button
+                    size="sm"
+                    icon={saved.has(i) ? <Check /> : <Download />}
+                    onClick={() => save(i)}
+                    aria-label={`Save picture ${i + 1}`}
+                  >
+                    {saved.has(i) ? 'Saved' : 'Save'}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <div className={canShare ? 'grid grid-cols-2 gap-2' : undefined}>
+              <Button fullWidth onClick={close}>
+                Done
+              </Button>
+              {canShare && (
+                <Button variant="primary" icon={<Share2 />} onClick={() => void share()}>
+                  Share all
+                </Button>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              icon={<Download />}
+              onClick={() => {
+                downloadBlob(file, file.name);
+                close();
+              }}
+            >
+              Download
+            </Button>
+            <Button variant="primary" icon={<Share2 />} onClick={() => void share()}>
+              Share
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

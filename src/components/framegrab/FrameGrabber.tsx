@@ -251,11 +251,9 @@ function Tray({ seek }: { seek: (t: number) => void }) {
       }
       return;
     }
-    for (const file of files) {
-      downloadBlob(file, file.name);
-      // Browsers drop downloads that start in the same instant.
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
+    if (files.length === 1) downloadBlob(files[0]!, files[0]!.name);
+    // Several at once get blocked by browsers: each gets its own Save button.
+    else useUiStore.getState().setReadyToShare(files);
   };
 
   return (

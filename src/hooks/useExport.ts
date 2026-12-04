@@ -208,21 +208,21 @@ export function useExport() {
     () =>
       run('download', 'Export failed. Please try again', async () => {
         const { files, warning } = await createFiles();
-        for (const [i, file] of files.entries()) {
-          // Browsers drop downloads that start in the same instant.
-          if (i > 0) await new Promise((resolve) => setTimeout(resolve, 300));
-          downloadBlob(file, file.name);
+        if (files.length > 1) {
+          // Browsers block several downloads started by a page (Chrome asks once, then
+          // blocks quietly), so each picture gets its own Save button: a tap is allowed.
+          useUiStore.getState().setReadyToShare(files);
+          return;
         }
         const file = files[0]!;
+        downloadBlob(file, file.name);
         showToast(
           warning ??
-            (files.length > 1
-              ? `${files.length} pictures downloaded, in posting order`
-              : file.type.startsWith('video/')
-                ? 'Video downloaded'
-                : file.type === 'image/gif'
-                  ? 'GIF downloaded'
-                  : 'Image downloaded'),
+            (file.type.startsWith('video/')
+              ? 'Video downloaded'
+              : file.type === 'image/gif'
+                ? 'GIF downloaded'
+                : 'Image downloaded'),
           warning ? 'info' : 'success',
         );
       }),
@@ -250,7 +250,11 @@ export function useExport() {
         if (warning) showToast(warning, 'info');
         if (!navigator.canShare?.({ files })) {
           // e.g. MP4 sharing unsupported: download instead.
-          for (const f of files) downloadBlob(f, f.name);
+          if (files.length > 1) {
+            useUiStore.getState().setReadyToShare(files);
+            return;
+          }
+          downloadBlob(file, file.name);
           showToast('Sharing not supported here, so the file was downloaded', 'info');
           return;
         }
