@@ -11,7 +11,9 @@ import { createPost } from '@/constants/elements';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
 import type { PostElement, PostPicture, PostTheme, PostVerified } from '@/types';
-import { importPost, pictureFromBlob } from '@/utils/postImport';
+import { isVideoFile } from '@/utils/media';
+import { clipFromBlob, importPost, pictureFromBlob } from '@/utils/postImport';
+import { formatTime } from '@/utils/timeline';
 
 type Update = (patch: Partial<PostElement>) => void;
 
@@ -95,6 +97,92 @@ function PictureField({
   );
 }
 
+/** The post's picture or clip: upload either, replace or remove it, clip settings. */
+function MediaField({ post, update }: { post: PostElement; update: Update }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [opening, setOpening] = useState(false);
+  const { clip, media } = post;
+  const pick = async (file: File) => {
+    setOpening(true);
+    try {
+      if (isVideoFile(file)) update({ clip: await clipFromBlob(file), media: null });
+      else update({ media: await pictureFromBlob(file), clip: null });
+    } catch {
+      showError(`Couldn't open that ${isVideoFile(file) ? 'video' : 'picture'}`);
+    } finally {
+      setOpening(false);
+    }
+  };
+  return (
+    <div className="space-y-3">
+      <div>
+        <p className="mb-1.5 text-sm text-neutral-300">Picture or clip in the post</p>
+        <div className="flex items-center gap-2">
+          {clip ? (
+            <video
+              src={clip.src}
+              muted
+              playsInline
+              preload="metadata"
+              className="size-10 shrink-0 rounded-md bg-neutral-800 object-cover"
+            />
+          ) : (
+            media && (
+              <img
+                src={media.src}
+                alt=""
+                draggable={false}
+                className="size-10 shrink-0 rounded-md bg-neutral-800 object-cover"
+              />
+            )
+          )}
+          <Button
+            size="sm"
+            icon={<ImagePlus />}
+            loading={opening}
+            onClick={() => inputRef.current?.click()}
+          >
+            {clip || media ? 'Replace' : 'Upload'}
+          </Button>
+          {(clip || media) && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Trash2 />}
+              onClick={() => update({ clip: null, media: null })}
+            >
+              Remove
+            </Button>
+          )}
+        </div>
+        <HiddenFileInput
+          ref={inputRef}
+          accept="image/*,video/*"
+          onFiles={(files) => files[0] && void pick(files[0])}
+        />
+      </div>
+      {clip && (
+        <>
+          <p className="text-xs text-neutral-400">
+            Clip, {formatTime(clip.duration)} long. It plays from when the card appears; press play
+            to watch it.
+          </p>
+          <Toggle
+            label="Sound"
+            checked={!clip.muted}
+            onChange={(on) => update({ clip: { ...clip, muted: !on } })}
+          />
+          <Toggle
+            label="Repeat until the end"
+            checked={clip.loop}
+            onChange={(loop) => update({ clip: { ...clip, loop } })}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Settings of a selected post card. */
 export function PostFields({ post, update }: { post: PostElement; update: Update }) {
   const [link, setLink] = useState(post.sourceUrl);
@@ -103,8 +191,15 @@ export function PostFields({ post, update }: { post: PostElement; update: Update
   const runImport = async () => {
     setImporting(true);
     try {
-      update(await importPost(link));
-      useUiStore.getState().showToast('Post imported', 'success');
+      const { patch, warning } = await importPost(link);
+      // A new import replaces the picture or clip of the previous one.
+      update({ media: null, clip: null, ...patch });
+      if (warning) useUiStore.getState().showToast(warning, 'info');
+      else {
+        useUiStore
+          .getState()
+          .showToast(patch.clip ? 'Post imported with its clip' : 'Post imported', 'success');
+      }
     } catch (error) {
       showError(error instanceof Error ? error.message : "Couldn't import that post");
     } finally {
@@ -193,11 +288,7 @@ export function PostFields({ post, update }: { post: PostElement; update: Update
             picture={post.avatar}
             onChange={(avatar) => update({ avatar })}
           />
-          <PictureField
-            label="Picture in the post"
-            picture={post.media}
-            onChange={(media) => update({ media })}
-          />
+          <MediaField post={post} update={update} />
           <Field label="Date">
             {(id) => (
               <TextInput

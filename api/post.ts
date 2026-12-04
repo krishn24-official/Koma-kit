@@ -21,7 +21,17 @@ export interface PostData {
   likes: number;
   replies: number;
   /** First picture, or a video's cover. */
-  media: { url: string; width: number; height: number; video: boolean } | null;
+  media: {
+    /** The picture, or the clip's cover. */
+    url: string;
+    width: number;
+    height: number;
+    video: boolean;
+    /** For a clip or GIF: an MP4 of it, at most 720p. */
+    videoUrl: string | null;
+    /** GIFs loop and have no sound. */
+    gif: boolean;
+  } | null;
 }
 
 /** The post number in a link (x.com, twitter.com, fxtwitter…) or on its own. */
@@ -64,6 +74,9 @@ interface RawPost {
     type?: string;
     media_url_https?: string;
     original_info?: { width?: number; height?: number };
+    video_info?: {
+      variants?: Array<{ content_type?: string; url?: string; bitrate?: number }>;
+    };
   }>;
 }
 
@@ -99,6 +112,23 @@ function verifiedOf(user: NonNullable<RawPost['user']>): PostData['verified'] {
   return user.is_blue_verified || user.verified ? 'blue' : 'none';
 }
 
+/** Short side of an MP4 variant, read from its address (".../vid/1280x720/..."). */
+const variantSize = (url: string) => {
+  const match = /\/(\d+)x(\d+)\//.exec(url);
+  return match ? Math.min(Number(match[1]), Number(match[2])) : 0;
+};
+
+/** The best MP4 of a clip that's at most 720p (light enough for phones). */
+function pickVideo(
+  variants: NonNullable<NonNullable<RawPost['mediaDetails']>[number]['video_info']>['variants'],
+): string | null {
+  const mp4s = (variants ?? [])
+    .filter((v) => v.content_type === 'video/mp4' && v.url)
+    .sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
+  const fits = mp4s.find((v) => variantSize(v.url!) <= 720);
+  return (fits ?? mp4s[mp4s.length - 1])?.url ?? null;
+}
+
 /** The post, or null if it doesn't exist or isn't public. */
 export async function fetchPost(id: string): Promise<PostData | null> {
   const response = await fetch(
@@ -132,6 +162,11 @@ export async function fetchPost(id: string): Promise<PostData | null> {
           width: first.original_info?.width ?? 0,
           height: first.original_info?.height ?? 0,
           video: first.type === 'video' || first.type === 'animated_gif',
+          videoUrl:
+            first.type === 'video' || first.type === 'animated_gif'
+              ? pickVideo(first.video_info?.variants)
+              : null,
+          gif: first.type === 'animated_gif',
         }
       : null,
   };

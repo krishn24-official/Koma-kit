@@ -139,6 +139,7 @@ function addUrls(doc: EditorDoc, into: Set<string>): void {
     if (el.type === 'post') {
       if (el.avatar) into.add(el.avatar.src);
       if (el.media) into.add(el.media.src);
+      if (el.clip) into.add(el.clip.src);
     }
   }
   if (doc.voiceNote) into.add(doc.voiceNote.src);

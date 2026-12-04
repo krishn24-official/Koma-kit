@@ -27,7 +27,8 @@ import {
   type InputAudioTrack,
   type WrappedCanvas,
 } from 'mediabunny';
-import type { CellMedia } from '@/types';
+import type { PostElement } from '@/types';
+import { postImageKey } from './drawElements';
 import { AUDIO_SAMPLE_RATE, decodeAudioFile } from './audio';
 import { GifEncoder } from './gifEncoder';
 import { loadImage } from './media';
@@ -38,6 +39,8 @@ import {
   getPlayStart,
   getTimelineDuration,
   getVideoLocalTime,
+  postClipTiming,
+  type Timing,
 } from './timeline';
 import { videoSize } from './videoSize';
 
@@ -119,9 +122,14 @@ export async function exportVideo(
 
   const visibleCells = Array.from({ length: cellCount }, (_, i) => cells[i] ?? []);
   const visibleItems = visibleCells.flat();
+  // Post cards with a clip: each clip is decoded like a video in a box.
+  const clipPosts = snapshot.elements.filter(
+    (el): el is PostElement & { clip: NonNullable<PostElement['clip']> } =>
+      el.type === 'post' && el.clip !== null && !el.hidden,
+  );
 
   const inputs: Input[] = [];
-  const openInput = (file: File) => {
+  const openInput = (file: Blob) => {
     const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
     inputs.push(input);
     return input;
@@ -181,6 +189,28 @@ export async function exportVideo(
         readers.set(item.id, { frames: sink.canvasesAtTimestamps(times), current: null });
       }
     }
+    for (const post of clipPosts) {
+      const timing = postClipTiming(post)!;
+      const track = await openInput(post.clip.file).getPrimaryVideoTrack();
+      if (!track) continue;
+      const firstTimestamp = await track.getFirstTimestamp();
+      const times = Array.from({ length: frameCount }, (_, f) =>
+        Math.max(firstTimestamp, getVideoLocalTime(timing, from + f / fps)),
+      );
+      // The card shows the clip much smaller than the frame: no bigger than that.
+      const shown = (post.width / aspectRatio.width) * width;
+      const shrink = Math.min(1, (shown * 1.5) / track.displayWidth);
+      const sink = new CanvasSink(track, {
+        width: Math.max(2, Math.round(track.displayWidth * shrink)),
+        height: Math.max(2, Math.round(track.displayHeight * shrink)),
+        fit: 'fill',
+        poolSize: 2,
+      });
+      readers.set(postReaderKey(post.id), {
+        frames: sink.canvasesAtTimestamps(times),
+        current: null,
+      });
+    }
 
     const videoSource = gif
       ? null
@@ -199,8 +229,21 @@ export async function exportVideo(
           warning = "This browser can't read some clips' sound, so they are silent";
           continue;
         }
-        audioClips.push({ item, track, cellItems: items });
+        // Its sound stops when the next item replaces it in its box.
+        const next = items[items.indexOf(item) + 1];
+        audioClips.push({ timing: item, track, until: next?.start ?? null });
       }
+    }
+    for (const post of gif ? [] : clipPosts) {
+      if (post.clip.muted) continue;
+      const track = await openInput(post.clip.file).getPrimaryAudioTrack();
+      if (!track) continue;
+      if (!(await track.canDecode())) {
+        warning = "This browser can't read some clips' sound, so they are silent";
+        continue;
+      }
+      // Its sound stops when the card disappears.
+      audioClips.push({ timing: postClipTiming(post)!, track, until: post.timing?.until ?? null });
     }
     // The voice note plays from the start, over everything else.
     let voice: AudioBuffer | null = null;
@@ -247,6 +290,14 @@ export async function exportVideo(
           if (!reader) continue;
           const next = await reader.frames.next();
           if (!next.done && next.value) reader.current = next.value.canvas;
+        }
+        // Each card shows its clip's current frame in place of its picture.
+        for (const post of clipPosts) {
+          const reader = readers.get(postReaderKey(post.id));
+          if (!reader) continue;
+          const next = await reader.frames.next();
+          if (!next.done && next.value) reader.current = next.value.canvas;
+          if (reader.current) assets.stickers.set(postImageKey(post.id, 'media'), reader.current);
         }
 
         drawTemplate(
@@ -297,12 +348,15 @@ export async function exportVideo(
   }
 }
 
+/** Key of a post card's clip among the frame readers. */
+const postReaderKey = (id: string) => `post:${id}`;
+
 /** A video whose sound goes into the mix. */
 interface AudioClip {
-  item: CellMedia;
+  timing: Timing;
   track: InputAudioTrack;
-  /** All items of its box, to know when the next one replaces it. */
-  cellItems: CellMedia[];
+  /** Timeline time when it's replaced or hidden (its sound stops), or null. */
+  until: number | null;
 }
 
 /** The mixed soundtrack is stereo at 48 kHz, whatever the clips use. */
@@ -317,13 +371,13 @@ const MIX_CHUNK = MIX_SAMPLE_RATE;
  * item replaces it in its box, or until the timeline ends.
  */
 function clipSegment(clip: AudioClip, duration: number) {
-  const { item, cellItems } = clip;
+  const { timing: item } = clip;
   const playStart = getPlayStart(item);
-  const next = cellItems[cellItems.indexOf(item) + 1];
+  const until = clip.until ?? Infinity;
   // A looping clip repeats until the next item in its box or the end of the video.
   const end = item.loop
-    ? Math.min(duration, next?.start ?? Infinity)
-    : Math.min(duration, playStart + getPlayLength(item), next?.start ?? Infinity);
+    ? Math.min(duration, until)
+    : Math.min(duration, playStart + getPlayLength(item), until);
   const to = item.loop ? item.trimEnd : item.trimStart + Math.max(0, end - playStart);
   return { playStart, end, from: item.trimStart, to };
 }
@@ -385,7 +439,7 @@ async function writeMixedAudio(
     const node = mixer.createBufferSource();
     node.buffer = buffer;
     node.connect(mixer.destination);
-    if (clip.item.loop) {
+    if (clip.timing.loop) {
       // One pass of the trimmed sound, repeated until the clip's end.
       node.loop = true;
       node.loopStart = 0;

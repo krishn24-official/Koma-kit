@@ -16,7 +16,13 @@ const SEEK_TOLERANCE = 0.02;
  * Each playing video also offers itself as the timeline's clock, so pictures follow
  * the sound rather than the other way round.
  */
-export function useVideoSync(ref: RefObject<HTMLVideoElement>, item: CellMedia) {
+/** What syncing needs: a box's video, or a post card's clip described the same way. */
+export type SyncedVideo = Pick<
+  CellMedia,
+  'id' | 'start' | 'delay' | 'trimStart' | 'trimEnd' | 'muted' | 'loop' | 'duration'
+>;
+
+export function useVideoSync(ref: RefObject<HTMLVideoElement>, item: SyncedVideo) {
   // Only timing and mute matter here. Depending on the whole item would restart
   // playback on every pan/zoom change.
   const { id, start, delay, trimStart, trimEnd, muted, loop, duration } = item;

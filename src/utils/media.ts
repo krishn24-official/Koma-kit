@@ -56,7 +56,7 @@ export function releaseVideo(video: HTMLVideoElement): void {
   video.load();
 }
 
-async function readVideoInfo(src: string) {
+export async function readVideoInfo(src: string) {
   const video = createVideo(src, 'metadata');
   try {
     await waitForEvent(video, 'loadedmetadata');
