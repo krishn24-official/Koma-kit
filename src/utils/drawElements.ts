@@ -1,6 +1,7 @@
 import type { BadgeElement, CanvasElement, Size, StickerElement, TextElement } from '@/types';
 import { gradientLine, hexToRgba } from './background';
 import { getAppearance } from './elementTiming';
+import { drawManga } from './manga';
 import { anchorFraction } from './elements';
 import { renderStickerLayer } from './pictureEffects';
 import { getBadgeRenderStyle, getTextRenderStyle, textBoxRadius } from './textStyle';
@@ -164,6 +165,7 @@ export function drawElements(
     if (look.blur > 0 && 'filter' in ctx) ctx.filter = `blur(${look.blur * unit}px)`;
     if (el.type === 'text') drawText(ctx, el, unit);
     else if (el.type === 'sticker') drawSticker(ctx, el, unit, stickers.get(el.id));
+    else if (el.type === 'manga') drawManga(ctx, el, unit);
     else drawBadge(ctx, el, unit);
     ctx.restore();
   }

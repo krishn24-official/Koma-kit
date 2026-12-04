@@ -63,6 +63,20 @@ export function scaleElement(el: CanvasElement, factor: number): Partial<CanvasE
     return { width: clamp(el.width * factor, min, max) };
   }
   if (el.type === 'badge') return resizeBadge(el, factor);
+  if (el.type === 'manga') {
+    // Everything grows together; keep the box between 40 and 2700 units.
+    const k = clamp(
+      factor,
+      40 / Math.min(el.width, el.height),
+      2700 / Math.max(el.width, el.height),
+    );
+    return {
+      width: el.width * k,
+      height: el.height * k,
+      fontSize: el.fontSize * k,
+      strokeWidth: el.strokeWidth * k,
+    };
+  }
   const { min, max } = ELEMENT_LIMITS.fontSize;
   return { fontSize: clamp(el.fontSize * factor, min, max) };
 }
@@ -70,6 +84,9 @@ export function scaleElement(el: CanvasElement, factor: number): Partial<CanvasE
 /** Short name for lists. */
 export function describeElement(el: CanvasElement): string {
   if (el.type === 'sticker') return el.src ? (el.file?.name ?? 'Picture') : `${el.label} (empty)`;
+  if (el.type === 'manga' && !el.text.trim()) {
+    return el.kind === 'speed' ? 'Speed lines' : el.kind === 'focus' ? 'Focus lines' : 'Bubble';
+  }
   return el.text.split('\n')[0]?.trim() || 'Empty text';
 }
 

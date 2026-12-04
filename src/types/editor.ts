@@ -318,7 +318,36 @@ export interface BadgeElement extends ElementBase {
   roundness: number;
 }
 
-export type CanvasElement = TextElement | StickerElement | BadgeElement;
+export type MangaKind = 'speech' | 'thought' | 'shout' | 'caption' | 'speed' | 'focus';
+
+/** A manga speech bubble (speech, thought, shout, caption) or effect (speed/focus lines). */
+export interface MangaElement extends ElementBase {
+  type: 'manga';
+  kind: MangaKind;
+  /** Box size in design units (a tail may reach outside it). */
+  width: number;
+  height: number;
+  /** Where the tail points, from the centre, as a share of width / height. Null = none. */
+  tail: { x: number; y: number } | null;
+  /** Bubble fill, or the line color of effects. */
+  fill: string;
+  strokeColor: string;
+  /** Visible outline thickness in design units (bubbles). */
+  strokeWidth: number;
+  /** Text inside a bubble. */
+  text: string;
+  fontId: string;
+  fontSize: number;
+  textColor: string;
+  /** Number of spikes (shout) or lines (speed, focus). */
+  density: number;
+  /** Focus lines: size of the clear middle, 0–1. */
+  inner: number;
+  /** Picks the random spikes and lines; the same seed always gives the same shape. */
+  seed: number;
+}
+
+export type CanvasElement = TextElement | StickerElement | BadgeElement | MangaElement;
 export type ElementType = CanvasElement['type'];
 
 /**

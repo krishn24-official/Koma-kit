@@ -28,6 +28,7 @@ import {
   textGradientCss,
 } from '@/utils/textStyle';
 import { CropFrame } from './CropFrame';
+import { MangaContent, TailHandle } from './MangaView';
 
 function TextContent({ text, unit }: { text: TextElement; unit: number }) {
   const s = getTextRenderStyle(text, unit);
@@ -476,6 +477,10 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
         <StickerContent sticker={element} unit={unit} plain={isCropping} selected={isSelected} />
       )}
       {element.type === 'badge' && <BadgeContent badge={element} unit={unit} />}
+      {element.type === 'manga' && <MangaContent manga={element} unit={unit} />}
+      {element.type === 'manga' && isSelected && !element.locked && (
+        <TailHandle manga={element} unit={unit} />
+      )}
       {isCropping && element.type === 'sticker' && <StickerCropper sticker={element} unit={unit} />}
 
       {isSelected &&

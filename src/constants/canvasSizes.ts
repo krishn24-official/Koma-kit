@@ -90,8 +90,7 @@ const SNAP = 0.025;
  */
 export function sizeForRatio(shape: number, baseWidth: number, snap = true): CanvasSize {
   const r = clamp(shape, 1 / MAX_RATIO, MAX_RATIO);
-  const snapped =
-    snap && RATIO_PRESETS.find((p) => Math.abs(p.width / p.height / r - 1) < SNAP);
+  const snapped = snap && RATIO_PRESETS.find((p) => Math.abs(p.width / p.height / r - 1) < SNAP);
   if (snapped) return fromPreset(snapped);
 
   let width = baseWidth;

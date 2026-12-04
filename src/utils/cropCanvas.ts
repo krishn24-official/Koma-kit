@@ -95,6 +95,15 @@ export function cropCanvas(input: CropInput, crop: CellRect): CropResult {
       y: (el.y * old.height - y0) / cropH,
     };
     if (moved.type === 'sticker') return { ...moved, width: moved.width * k };
+    if (moved.type === 'manga') {
+      return {
+        ...moved,
+        width: moved.width * k,
+        height: moved.height * k,
+        fontSize: moved.fontSize * k,
+        strokeWidth: moved.strokeWidth * k,
+      };
+    }
     if (moved.type === 'badge') {
       return { ...moved, fontSize: moved.fontSize * k, borderWidth: moved.borderWidth * k };
     }
