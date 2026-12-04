@@ -1,10 +1,11 @@
-import { Clapperboard, ImagePlus, LayoutTemplate, Sparkles, X } from 'lucide-react';
+import { CalendarDays, Clapperboard, ImagePlus, LayoutTemplate, Sparkles, X } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Logo } from '@/components/layout/Logo';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { IconButton } from '@/components/ui/IconButton';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { useEditorStore } from '@/store/useEditorStore';
+import { useChartStore } from '@/store/useChartStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useUiStore } from '@/store/useUiStore';
@@ -123,6 +124,15 @@ export function WelcomeCard() {
             onClick={() => {
               close();
               void useGifStore.getState().open();
+            }}
+          />
+          <Choice
+            icon={<CalendarDays />}
+            title="Season anime chart"
+            text="This season's shows by airing day, covers filled in"
+            onClick={() => {
+              close();
+              useChartStore.getState().open();
             }}
           />
         </div>

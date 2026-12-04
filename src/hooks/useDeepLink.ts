@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { lastDesignRestored } from '@/store/autosave';
 import { addPostFromText } from '@/store/postActions';
+import { useChartStore } from '@/store/useChartStore';
+import { useFrameGrabStore } from '@/store/useFrameGrabStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
@@ -56,6 +58,8 @@ export function useDeepLink(): void {
 
     if (open === 'mosaic') void useMosaicStore.getState().open();
     else if (open === 'gif') void useGifStore.getState().open();
+    else if (open === 'chart') useChartStore.getState().open();
+    else if (open === 'frames') void useFrameGrabStore.getState().show();
     // The sheet starts with the open design: wait until the last one is back.
     else if (open === 'sheet') void lastDesignRestored.then(() => useSheetStore.getState().open());
     else {

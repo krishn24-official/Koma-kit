@@ -1,4 +1,4 @@
-import { ImagePlus } from 'lucide-react';
+import { Camera, ImagePlus } from 'lucide-react';
 import { useRef } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
@@ -6,6 +6,7 @@ import { PanelSection } from '@/components/ui/PanelSection';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { useCurrentLayout, useFilledCellCount } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
+import { useFrameGrabStore } from '@/store/useFrameGrabStore';
 
 export function ImagesSection() {
   const cellCount = useCurrentLayout().cells.length;
@@ -34,6 +35,14 @@ export function ImagesSection() {
         onClick={() => inputRef.current?.click()}
       >
         {filled >= cellCount ? 'All cells filled' : 'Add images or videos'}
+      </Button>
+      <Button
+        fullWidth
+        icon={<Camera />}
+        className="mt-2"
+        onClick={() => void useFrameGrabStore.getState().show()}
+      >
+        Grab frames from a video
       </Button>
       <HiddenFileInput ref={inputRef} multiple onFiles={uploadMany} />
     </PanelSection>

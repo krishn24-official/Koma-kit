@@ -44,6 +44,18 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - **Trim** a video's start or end at the playhead.
 - The original sound of a chosen video is used in the preview and the export.
 
+### Frame grabber
+- *Grab frames from a video* (Layout tab, or `?open=frames`) opens a clip or an episode over the editor. Videos already in the design are one tap away.
+- Find the moment with the long bar, then drag the picture strip sideways to move slowly, or step one frame at a time (the video's real frame rate is read from the file). Keys: `,` and `.` step a frame, arrows jump 1 s (Shift: 10 s), `G` grabs, Space plays.
+- Grabbed frames (full size, JPG) collect in a tray. *Add to design* puts them into the empty boxes in order; or save them, or share them straight to X (up to 4 pictures in a post).
+
+### Season chart
+- *Season anime chart* (welcome screen, Templates tab, or `?open=chart`) loads a season's shows from AniList (free, no account) with their covers.
+- **By weekday:** shows grouped by the day they air, in order, with the time on each cover, in Japan time or your own time zone. **Grid:** all shows ordered by popularity, start date or title, with the start date on each cover.
+- Pick the season and year, which kinds of show (TV, web, shorts, movies, specials), top 20/30/50 or all, and untick shows to leave them out. Titles in English, romaji or Japanese.
+- Heading, the line under it, heading font, covers per row, studio names, colors and ready-made themes. The look is remembered.
+- Download as JPG or PNG up to 2048 px wide, share it, or use it in a design.
+
 ### GIF maker
 - *Make a GIF* (welcome screen, Templates tab, `?open=gif`, or the clapperboard button on a video box) opens a clip or a whole episode on its own.
 - Find the moment on the full-length bar, then set the start and end on the filmstrip by dragging its two handles (arrow keys nudge them by 0.1 s, Shift+arrow by 1 s) or with *Start here* / *End here*. The moment loops in the preview (Space plays/pauses). Up to 30 seconds.

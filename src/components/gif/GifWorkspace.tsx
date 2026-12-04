@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { IconButton } from '@/components/ui/IconButton';
 import { useContainerSize } from '@/hooks/useContainerSize';
+import { useVideoThumbnails } from '@/hooks/useVideoThumbnails';
 import { MAX_GIF_SECONDS, useGifStore, type GifSource } from '@/store/useGifStore';
 import { cn } from '@/utils/cn';
 import { drawGifCaption } from '@/utils/gifCaption';
@@ -93,51 +94,6 @@ function Preview({
   );
 }
 
-/** Small pictures of the video between `start` and `end` seconds (null while loading). */
-function useThumbnails(source: GifSource, start: number, end: number): string[] | null {
-  const [thumbs, setThumbs] = useState<{ key: string; urls: string[] } | null>(null);
-  const key = `${source.src}|${start.toFixed(2)}|${end.toFixed(2)}`;
-  useEffect(() => {
-    let alive = true;
-    const timer = setTimeout(async () => {
-      const video = document.createElement('video');
-      video.muted = true;
-      video.preload = 'auto';
-      video.src = source.src;
-      try {
-        await new Promise((resolve, reject) => {
-          video.onloadeddata = resolve;
-          video.onerror = reject;
-        });
-        const h = 56;
-        const w = Math.round((h * source.width) / source.height);
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d')!;
-        const urls: string[] = [];
-        for (let i = 0; i < THUMBS && alive; i++) {
-          video.currentTime = start + ((i + 0.5) / THUMBS) * (end - start);
-          await new Promise((resolve) => (video.onseeked = resolve));
-          ctx.drawImage(video, 0, 0, w, h);
-          urls.push(canvas.toDataURL('image/jpeg', 0.6));
-        }
-        if (alive) setThumbs({ key, urls });
-      } catch {
-        // No thumbnails: the strip stays plain.
-      } finally {
-        video.removeAttribute('src');
-        video.load();
-      }
-    }, 250);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [key, source, start, end]);
-  return thumbs && thumbs.key === key ? thumbs.urls : null;
-}
-
 /**
  * A zoomed filmstrip around the moment, with a handle at each end: drag them to pick
  * the exact start and end. The strip keeps still while a handle is dragged.
@@ -164,7 +120,8 @@ function Filmstrip({ source, seek }: { source: GifSource; seek: (t: number) => v
     if (!dragging) setView(windowFor(from, to));
   }, [from, to, dragging, windowFor]);
 
-  const thumbs = useThumbnails(source, view.start, view.end);
+  const strip = useVideoThumbnails(source, view.start, view.end, THUMBS);
+  const thumbs = strip?.current ? strip.urls : null;
   const span = view.end - view.start;
   const pos = (t: number) => ((t - view.start) / span) * 100;
 
