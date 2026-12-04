@@ -11,7 +11,7 @@ import type {
   VoiceNote,
 } from '@/types';
 import { drawBackground, drawBoxFade } from './background';
-import { drawElements } from './drawElements';
+import { drawElements, postImageKey } from './drawElements';
 import { elementFonts } from './elements';
 import { getImageRect, getImageSize } from './imageTransform';
 import { cellOutlinePath, getCellShapes } from './layoutMath';
@@ -126,11 +126,20 @@ export async function loadDrawAssets(snapshot: TemplateSnapshot): Promise<DrawAs
       : Promise.resolve(null);
 
   const stickers = Promise.all(
-    elements.flatMap((el) =>
-      el.type === 'sticker' && el.src
-        ? [loadImage(el.src).then((img) => [el.id, img] as const)]
-        : [],
-    ),
+    elements.flatMap((el) => {
+      if (el.type === 'sticker' && el.src) {
+        return [loadImage(el.src).then((img) => [el.id, img] as const)];
+      }
+      if (el.type === 'post') {
+        return (['avatar', 'media'] as const).flatMap((which) => {
+          const picture = el[which];
+          return picture
+            ? [loadImage(picture.src).then((img) => [postImageKey(el.id, which), img] as const)]
+            : [];
+        });
+      }
+      return [];
+    }),
   ).then((entries) => new Map<string, CanvasImageSource>(entries));
 
   const [bg, stickerMap] = await Promise.all([background, stickers, fonts]);

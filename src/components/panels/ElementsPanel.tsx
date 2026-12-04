@@ -7,6 +7,7 @@ import {
   Lock,
   LockOpen,
   MessageCircle,
+  MessageSquareQuote,
   RectangleHorizontal,
   Timer,
   Triangle,
@@ -32,6 +33,7 @@ import { describeElement } from '@/utils/elements';
 import { ElementEditor } from './ElementEditor';
 import { TimedImageDialog } from './TimedImageDialog';
 import { MangaAddButtons } from './MangaSection';
+import { PostAddButton } from './PostSection';
 import { VoiceNoteSection } from './VoiceNoteSection';
 
 const TYPE_ICON: Record<ElementType, LucideIcon> = {
@@ -39,6 +41,7 @@ const TYPE_ICON: Record<ElementType, LucideIcon> = {
   sticker: ImagePlus,
   badge: RectangleHorizontal,
   manga: MessageCircle,
+  post: MessageSquareQuote,
 };
 
 /** Add and edit text, pictures (logos) and badges placed on top of the canvas. */
@@ -99,6 +102,7 @@ export function ElementsPanel() {
         >
           Characters
         </Button>
+        <PostAddButton />
         <div className="mt-2 grid grid-cols-2 gap-2">
           <FrameButtons />
         </div>

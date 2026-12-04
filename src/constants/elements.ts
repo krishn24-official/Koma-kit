@@ -3,6 +3,7 @@ import type {
   BoxFade,
   MangaElement,
   MangaKind,
+  PostElement,
   PictureBorder,
   PictureEffects,
   StickerAdjust,
@@ -108,6 +109,31 @@ export const createBadge = (patch: Partial<BadgeElement> = {}): BadgeElement => 
   paddingX: 1.6,
   paddingY: 0.45,
   roundness: 1,
+  ...patch,
+});
+
+/** A post card, ready to fill in or to import from a link. */
+export const createPost = (patch: Partial<PostElement> = {}): PostElement => ({
+  ...base(),
+  type: 'post',
+  name: 'Your name',
+  handle: 'yourhandle',
+  verified: 'blue',
+  text: 'Type the post here. #anime',
+  avatar: null,
+  media: null,
+  date: '',
+  views: '',
+  showStats: false,
+  replies: '',
+  reposts: '',
+  likes: '',
+  theme: 'light',
+  width: 900,
+  fontSize: 38,
+  radius: 28,
+  shadow: 0.5,
+  sourceUrl: '',
   ...patch,
 });
 

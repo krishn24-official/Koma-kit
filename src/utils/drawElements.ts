@@ -2,6 +2,7 @@ import type { BadgeElement, CanvasElement, Size, StickerElement, TextElement } f
 import { gradientLine, hexToRgba } from './background';
 import { getAppearance } from './elementTiming';
 import { drawManga } from './manga';
+import { cachedPostLayout, drawPost } from './post';
 import { anchorFraction } from './elements';
 import { renderStickerLayer } from './pictureEffects';
 import { getBadgeRenderStyle, getTextRenderStyle, textBoxRadius } from './textStyle';
@@ -139,6 +140,9 @@ function drawBadge(ctx: Ctx, badge: BadgeElement, unit: number) {
   ctx.fillText(badge.text, s.letterSpacing / 2, 0);
 }
 
+/** Key of a post card's picture in the loaded pictures map. */
+export const postImageKey = (id: string, which: 'avatar' | 'media'): string => `${id}:${which}`;
+
 /**
  * Draws every element in order (later ones on top), as it looks at timeline time `time`
  * (timed elements may be hidden, fading, sliding…). `timelineEnd` is the timeline length.
@@ -166,7 +170,18 @@ export function drawElements(
     if (el.type === 'text') drawText(ctx, el, unit);
     else if (el.type === 'sticker') drawSticker(ctx, el, unit, stickers.get(el.id));
     else if (el.type === 'manga') drawManga(ctx, el, unit);
-    else drawBadge(ctx, el, unit);
+    else if (el.type === 'post') {
+      drawPost(
+        ctx,
+        el,
+        unit,
+        {
+          avatar: stickers.get(postImageKey(el.id, 'avatar')),
+          media: stickers.get(postImageKey(el.id, 'media')),
+        },
+        cachedPostLayout(el),
+      );
+    } else drawBadge(ctx, el, unit);
     ctx.restore();
   }
 }

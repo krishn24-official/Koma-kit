@@ -10,6 +10,7 @@ import type {
   TextAlign,
 } from '@/types';
 import { clamp } from './math';
+import { POST_FONTS, postText } from './post';
 
 /** Sticker height for a given width, using the placeholder shape until a picture is set. */
 export const stickerHeight = (sticker: StickerElement, width = sticker.width): number =>
@@ -63,6 +64,11 @@ export function scaleElement(el: CanvasElement, factor: number): Partial<CanvasE
     return { width: clamp(el.width * factor, min, max) };
   }
   if (el.type === 'badge') return resizeBadge(el, factor);
+  if (el.type === 'post') {
+    // The whole card grows together; keep it between 200 and 2700 units wide.
+    const k = clamp(factor, 200 / el.width, 2700 / el.width);
+    return { width: el.width * k, fontSize: el.fontSize * k, radius: el.radius * k };
+  }
   if (el.type === 'manga') {
     // Everything grows together; keep the box between 40 and 2700 units.
     const k = clamp(
@@ -84,6 +90,7 @@ export function scaleElement(el: CanvasElement, factor: number): Partial<CanvasE
 /** Short name for lists. */
 export function describeElement(el: CanvasElement): string {
   if (el.type === 'sticker') return el.src ? (el.file?.name ?? 'Picture') : `${el.label} (empty)`;
+  if (el.type === 'post') return `Post: ${el.name || el.text.split('\n')[0] || 'empty'}`;
   if (el.type === 'manga' && !el.text.trim()) {
     return el.kind === 'speed' ? 'Speed lines' : el.kind === 'focus' ? 'Focus lines' : 'Bubble';
   }
@@ -99,6 +106,10 @@ export const elementFonts = (elements: CanvasElement[]): Array<{ font: string; t
   const byFont = new Map<string, string>();
   for (const el of elements) {
     if (el.type === 'sticker') continue;
+    if (el.type === 'post') {
+      for (const font of POST_FONTS) byFont.set(font, (byFont.get(font) ?? '') + postText(el));
+      continue;
+    }
     const font = toCssFont(getFont(el.fontId), 64);
     byFont.set(font, (byFont.get(font) ?? '') + el.text);
   }

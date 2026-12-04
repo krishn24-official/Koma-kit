@@ -31,6 +31,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - **Text:** anime-style and display fonts (Bangers, Anton, Luckiest Guy, Bungee and more) and Japanese fonts (Noto Sans JP, Dela Gothic One, Reggae One, Potta One and more), left/center/right alignment, letter spacing, outline, shadow, a **gradient fill** and a colored **box behind the text**.
 - **Logos and pictures:** upload any PNG/JPG (transparent PNGs work best). Templates include empty slots you tap to fill. **Crop** a logo to cut off unwanted edges. **Remove background:** *Auto* keeps the anime character and removes everything else, using an anime cut-out model that runs on the device (a 176 MB download the first time, then kept in the browser; the picture is never uploaded). Or tap the background color to make it transparent (only the tapped area or that color everywhere, with a tolerance slider); taps also clean up what Auto leaves.
 - **Manga bubbles and effects:** speech, thought and shout bubbles and caption boxes with text (drag the blue dot to point the tail), plus speed lines and focus lines. *Shuffle* gives the spikes and lines a new random shape.
+- **Post cards:** a post on X as a card (name, check mark, handle, text with blue hashtags, mentions and links, a picture, date, views, and replies/reposts/likes). Paste a post's link to import it, or type it in. Light, dim or dark, with width, text size, corners and shadow. Put it over a picture, a gradient or a video for "post to Reels" clips.
 - **Badges:** pill or box labels such as "NEW INFO", outlined or filled.
 - Every element can be dragged, resized with its corner dot, rotated, faded, reordered, duplicated and deleted.
 - **Colors:** every color picker has an **eyedropper** (tap the design to take a color; works on phones too) and **my colors**, a saved palette kept in this browser for every design.
@@ -81,6 +82,8 @@ React 18 · TypeScript (strict) · Vite · Tailwind CSS v4 · Zustand · @use-ge
 ## Project structure
 
 ```
+api/
+└── post.ts                   # Vercel function: reads a public post on X for the post card
 src/
 ├── App.tsx                   # app shell
 ├── main.tsx
@@ -124,4 +127,5 @@ src/
 - **Export** draws everything onto an HTML canvas with the same math as the preview (`utils/renderToCanvas.ts`). It does not screenshot the page, so the output is sharp and correctly placed.
 - **Timeline.** Each box holds a list of items sorted by start time and shows the latest one that has started (`utils/timeline.ts`). In the preview, the video providing the sound is the playback clock, so pictures stay in sync with the audio.
 - **Automatic cut-out** (`utils/animeCutout.ts`) runs [skytnt/anime-seg](https://huggingface.co/skytnt/anime-seg) (ISNet, Apache-2.0) with onnxruntime-web, on WebGPU when the browser has it and WebAssembly otherwise. The runtime and the model load only when someone taps *Auto*; the model is kept in Cache Storage and can be deleted from the same dialog.
+- **Post cards** (`utils/post.ts`) are laid out and drawn on a canvas by one function, used for the preview as well as the download, so line breaks match exactly. *Import* calls `/api/post` (`api/post.ts`, a Vercel function that `npm run dev` also serves), which reads X's public embed data for the post; the pictures then load straight from X's image server.
 - **Video export** (`utils/videoExport.ts`) decodes exactly the frame each video needs for every output frame, draws it with the same `drawTemplate` function, encodes H.264 with WebCodecs and adds the original audio. The result is frame-accurate, unlike a screen recording.

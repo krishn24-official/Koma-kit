@@ -29,6 +29,7 @@ import {
 } from '@/utils/textStyle';
 import { CropFrame } from './CropFrame';
 import { MangaContent, TailHandle } from './MangaView';
+import { PostContent } from './PostView';
 
 function TextContent({ text, unit }: { text: TextElement; unit: number }) {
   const s = getTextRenderStyle(text, unit);
@@ -478,6 +479,7 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
       )}
       {element.type === 'badge' && <BadgeContent badge={element} unit={unit} />}
       {element.type === 'manga' && <MangaContent manga={element} unit={unit} />}
+      {element.type === 'post' && <PostContent post={element} unit={unit} />}
       {element.type === 'manga' && isSelected && !element.locked && (
         <TailHandle manga={element} unit={unit} />
       )}

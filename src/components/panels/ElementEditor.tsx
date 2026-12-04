@@ -43,6 +43,7 @@ import { isPiece, useCutoutActions } from '@/hooks/useCutoutActions';
 import { EffectsSections } from './EffectsSections';
 import { FontPicker } from './FontPicker';
 import { MangaFields } from './MangaSection';
+import { PostFields } from './PostSection';
 import { TimingSection } from './TimingSection';
 
 type Update<T> = (patch: Partial<T>) => void;
@@ -515,12 +516,15 @@ export function ElementEditor({ element }: { element: CanvasElement }) {
       {element.type === 'sticker' && <StickerFields sticker={element} update={update} />}
       {element.type === 'badge' && <BadgeFields badge={element} update={update} />}
       {element.type === 'manga' && <MangaFields manga={element} update={update} />}
+      {element.type === 'post' && <PostFields post={element} update={update} />}
 
       {!element.timing && <TimingSection element={element} />}
 
       <PanelSection
         title={
-          element.type === 'badge' || element.type === 'manga' ? 'Position' : 'Size & position'
+          element.type === 'badge' || element.type === 'manga' || element.type === 'post'
+            ? 'Position'
+            : 'Size & position'
         }
       >
         <div className="space-y-4">

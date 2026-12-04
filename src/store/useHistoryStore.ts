@@ -134,7 +134,13 @@ let freeTimer: ReturnType<typeof setTimeout> | undefined;
 function addUrls(doc: EditorDoc, into: Set<string>): void {
   for (const items of Object.values(doc.cells)) for (const item of items) into.add(item.src);
   if (doc.style.backgroundImage) into.add(doc.style.backgroundImage.src);
-  for (const el of doc.elements) if (el.type === 'sticker' && el.src) into.add(el.src);
+  for (const el of doc.elements) {
+    if (el.type === 'sticker' && el.src) into.add(el.src);
+    if (el.type === 'post') {
+      if (el.avatar) into.add(el.avatar.src);
+      if (el.media) into.add(el.media.src);
+    }
+  }
   if (doc.voiceNote) into.add(doc.voiceNote.src);
 }
 

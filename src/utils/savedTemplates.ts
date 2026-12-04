@@ -10,7 +10,7 @@ import { DESIGN_WIDTH } from '@/constants/canvasSizes';
 import type { EditorState, TemplateDesign } from '@/store/useEditorStore';
 import type { CanvasElement, CellMedia, CanvasStyle } from '@/types';
 import { requestPersistence, runDb } from './db';
-import { createEffects, createSticker } from '@/constants/elements';
+import { createEffects, createPost, createSticker } from '@/constants/elements';
 import { canvasToBlob } from './download';
 import { createId } from './id';
 import { resolveLayout } from './layoutTree';
@@ -36,8 +36,16 @@ const stripStyle = (style: CanvasStyle): CanvasStyle =>
     ? { ...style, backgroundImage: { ...style.backgroundImage, src: '' } }
     : style;
 
-const stripElement = (el: CanvasElement): CanvasElement =>
-  el.type === 'sticker' && el.src ? { ...el, src: el.file ? '' : null } : el;
+const stripPicture = <T extends { src: string }>(picture: T | null): T | null =>
+  picture && { ...picture, src: '' };
+
+const stripElement = (el: CanvasElement): CanvasElement => {
+  if (el.type === 'sticker' && el.src) return { ...el, src: el.file ? '' : null };
+  if (el.type === 'post') {
+    return { ...el, avatar: stripPicture(el.avatar), media: stripPicture(el.media) };
+  }
+  return el;
+};
 
 /** The parts of the current design a template keeps, without page-only URLs. */
 export function captureDesign(s: EditorState, withMedia: boolean): TemplateDesign {
@@ -82,6 +90,14 @@ export function restoreDesign(design: TemplateDesign): TemplateDesign {
           ? { ...createSticker(), ...el, id: createId() }
           : { ...el, hidden: el.hidden ?? false, locked: el.locked ?? false, id: createId() };
       if (copy.type === 'sticker' && copy.file) copy.src = url(copy.file);
+      if (copy.type === 'post') {
+        return {
+          ...createPost(),
+          ...copy,
+          avatar: copy.avatar && { ...copy.avatar, src: url(copy.avatar.file) },
+          media: copy.media && { ...copy.media, src: url(copy.media.file) },
+        };
+      }
       return copy;
     }),
     boxEffects: Object.fromEntries(

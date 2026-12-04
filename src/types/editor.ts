@@ -347,7 +347,56 @@ export interface MangaElement extends ElementBase {
   seed: number;
 }
 
-export type CanvasElement = TextElement | StickerElement | BadgeElement | MangaElement;
+/** A picture inside a post card (profile picture, attached picture). */
+export interface PostPicture {
+  src: string;
+  file: Blob;
+  width: number;
+  height: number;
+}
+
+export type PostTheme = 'light' | 'dim' | 'dark';
+export type PostVerified = 'none' | 'blue' | 'gold' | 'gray';
+
+/** A social post card (name, handle, text, picture, date, counts), e.g. a post on X. */
+export interface PostElement extends ElementBase {
+  type: 'post';
+  name: string;
+  /** Without the @. */
+  handle: string;
+  verified: PostVerified;
+  text: string;
+  avatar: PostPicture | null;
+  /** Picture attached to the post (for a video post, its cover). */
+  media: PostPicture | null;
+  /** Shown as typed, e.g. "10:14 AM · Mar 22, 2026"; empty hides it. */
+  date: string;
+  /** Shown as typed after the date, e.g. "110.9M"; empty hides it. */
+  views: string;
+  /** Reply, repost and like counts row. */
+  showStats: boolean;
+  replies: string;
+  reposts: string;
+  likes: string;
+  theme: PostTheme;
+  /** Card width in design units; the height follows the content. */
+  width: number;
+  /** Size of the post text in design units; everything else is sized from it. */
+  fontSize: number;
+  /** Corner radius in design units. */
+  radius: number;
+  /** 0 = no shadow, up to 1. */
+  shadow: number;
+  /** The post's address, when it was imported from a link. */
+  sourceUrl: string;
+}
+
+export type CanvasElement =
+  | TextElement
+  | StickerElement
+  | BadgeElement
+  | MangaElement
+  | PostElement;
 export type ElementType = CanvasElement['type'];
 
 /**
