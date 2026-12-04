@@ -368,7 +368,10 @@ export interface BoxFade {
 
 export type Selection = { kind: 'cell'; index: number } | { kind: 'element'; id: string } | null;
 
-export type ExportFormat = 'png' | 'jpeg' | 'mp4';
+export type ExportFormat = 'png' | 'jpeg' | 'mp4' | 'webm' | 'gif';
+
+/** Formats made from the timeline (the others are still images). */
+export type VideoFormat = Extract<ExportFormat, 'mp4' | 'webm' | 'gif'>;
 
 export interface ExportOptions {
   format: ExportFormat;
@@ -376,8 +379,12 @@ export interface ExportOptions {
   scale: number;
   /** JPEG quality, 0–1. */
   quality: number;
-  /** MP4 resolution, the "p" number (720, 1080): the video's short side in pixels. */
+  /** MP4/WebM resolution, the "p" number (720, 1080): the video's short side in pixels. */
   videoWidth: number;
+  /** GIF resolution, the "p" number (360, 480). */
+  gifWidth: number;
+  /** Part of the timeline a video or GIF covers, in seconds; null for all of it. */
+  clip: { from: number; to: number } | null;
   fileName: string;
 }
 

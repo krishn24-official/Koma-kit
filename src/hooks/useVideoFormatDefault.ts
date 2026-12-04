@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { isVideoFormat } from '@/constants/editor';
 import { useTimelineDuration } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 
@@ -16,7 +17,8 @@ export function useVideoFormatDefault() {
     previous.current = hasTimeline;
 
     const { exportOptions, updateExportOptions } = useEditorStore.getState();
-    if (hasTimeline && exportOptions.format !== 'mp4') updateExportOptions({ format: 'mp4' });
-    if (!hasTimeline && exportOptions.format === 'mp4') updateExportOptions({ format: 'png' });
+    const video = isVideoFormat(exportOptions.format);
+    if (hasTimeline && !video) updateExportOptions({ format: 'mp4' });
+    if (!hasTimeline && video) updateExportOptions({ format: 'png', clip: null });
   }, [hasTimeline]);
 }

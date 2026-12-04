@@ -1,11 +1,12 @@
 /**
- * MP4 export. Loaded on demand (dynamic import), so Mediabunny is only downloaded when
- * someone exports a video.
+ * Video export: MP4 (H.264), WebM (VP9) or animated GIF, of the whole timeline or a part
+ * of it. Loaded on demand (dynamic import), so Mediabunny is only downloaded when someone
+ * exports a video.
  *
- * Every frame is drawn with the same `drawTemplate` used for still images. Frames are
- * encoded to H.264 with WebCodecs. The original sound of every unmuted video and the
- * voice note are mixed into one soundtrack, re-encoded (AAC when available) and muxed
- * alongside.
+ * Every frame is drawn with the same `drawTemplate` used for still images. MP4 and WebM
+ * frames are encoded with WebCodecs; the original sound of every unmuted video and the
+ * voice note are mixed into one soundtrack, re-encoded (AAC in MP4 when available, Opus
+ * in WebM) and muxed alongside. GIFs have no sound.
  */
 import {
   ALL_FORMATS,
@@ -20,6 +21,7 @@ import {
   Input,
   Mp4OutputFormat,
   Output,
+  WebMOutputFormat,
   QUALITY_HIGH,
   QUALITY_MEDIUM,
   type InputAudioTrack,
@@ -27,6 +29,7 @@ import {
 } from 'mediabunny';
 import type { CellMedia } from '@/types';
 import { AUDIO_SAMPLE_RATE, decodeAudioFile } from './audio';
+import { GifEncoder } from './gifEncoder';
 import { loadImage } from './media';
 import { drawTemplate, loadDrawAssets, type TemplateSnapshot } from './renderToCanvas';
 import {
@@ -38,10 +41,15 @@ import {
 } from './timeline';
 import { videoSize } from './videoSize';
 
+export type VideoContainer = 'mp4' | 'webm' | 'gif';
+
 export interface VideoExportOptions {
+  container: VideoContainer;
   /** The "p" number (720, 1080): the video's short side in pixels. */
   resolution: number;
   fps: number;
+  /** Part of the timeline to export, in seconds; null for all of it. */
+  range: { from: number; to: number } | null;
   signal: AbortSignal;
   /** Called with 0–1 as frames are encoded. */
   onProgress: (fraction: number) => void;
@@ -76,26 +84,37 @@ export async function exportVideo(
     snapshot.elements,
     snapshot.voiceNote?.duration,
   );
-  if (duration <= 0) throw new Error('Add a video or a voice note to export an MP4');
+  if (duration <= 0) throw new Error('Add a video or a voice note to export a video');
 
-  const frameCount = Math.max(1, Math.ceil(duration * fps));
+  const { container } = options;
+  const gif = container === 'gif';
+  const from = Math.min(Math.max(0, options.range?.from ?? 0), duration);
+  const to = options.range ? Math.min(Math.max(options.range.to, from), duration) : duration;
+  if (to - from < 1 / fps) throw new Error('The part to export is too short');
+  const frameCount = Math.max(1, Math.ceil((to - from) * fps));
 
   // Some phones can't encode large or very wide videos: step the size down until the
   // encoder accepts it (e.g. a 1080p banner becomes 720p) before giving up.
+  const videoCodec = container === 'webm' ? 'vp9' : 'avc';
   let width = 0;
   let height = 0;
   for (let resolution = options.resolution; ; resolution = Math.round(resolution * 0.8)) {
     ({ width, height } = videoSize(resolution, aspectRatio));
-    if (await canEncodeVideo('avc', { width, height, bitrate: QUALITY_HIGH })) break;
+    if (gif || (await canEncodeVideo(videoCodec, { width, height, bitrate: QUALITY_HIGH }))) {
+      break;
+    }
     if (resolution <= 360) {
-      throw new Error("This browser can't create MP4 videos. Try the latest Chrome.");
+      throw new Error(
+        `This browser can't create ${container === 'webm' ? 'WebM' : 'MP4'} videos. Try the latest Chrome.`,
+      );
     }
   }
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d');
+  // GIF frames are read back from the canvas.
+  const ctx = canvas.getContext('2d', { willReadFrequently: gif });
   if (!ctx) throw new Error('Canvas is not supported in this browser');
 
   const visibleCells = Array.from({ length: cellCount }, (_, i) => cells[i] ?? []);
@@ -111,9 +130,13 @@ export async function exportVideo(
   let warning: string | null = null;
 
   const output = new Output({
-    format: new Mp4OutputFormat({ fastStart: 'in-memory' }),
+    format:
+      container === 'webm'
+        ? new WebMOutputFormat()
+        : new Mp4OutputFormat({ fastStart: 'in-memory' }),
     target: new BufferTarget(),
   });
+  const gifEncoder = gif ? new GifEncoder(width, height) : null;
 
   try {
     // Pictures, fonts and stickers are loaded once up front.
@@ -137,7 +160,7 @@ export async function exportVideo(
         const firstTimestamp = await track.getFirstTimestamp();
         const times: number[] = [];
         for (let f = 0; f < frameCount; f++) {
-          const t = f / fps;
+          const t = from + f / fps;
           if (getActiveItem(items, t)?.id === item.id) {
             times.push(Math.max(firstTimestamp, getVideoLocalTime(item, t)));
           }
@@ -159,13 +182,15 @@ export async function exportVideo(
       }
     }
 
-    const videoSource = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH });
-    output.addVideoTrack(videoSource, { frameRate: fps });
+    const videoSource = gif
+      ? null
+      : new CanvasSource(canvas, { codec: videoCodec, bitrate: QUALITY_HIGH });
+    if (videoSource) output.addVideoTrack(videoSource, { frameRate: fps });
 
     // Audio: the sound of every unmuted video, each placed where it plays, mixed together.
     let writeAudio: (() => Promise<void>) | null = null;
     const audioClips: AudioClip[] = [];
-    for (const items of visibleCells) {
+    for (const items of gif ? [] : visibleCells) {
       for (const item of items) {
         if (item.kind !== 'video' || item.muted) continue;
         const track = await openInput(item.file).getPrimaryAudioTrack();
@@ -179,7 +204,7 @@ export async function exportVideo(
     }
     // The voice note plays from the start, over everything else.
     let voice: AudioBuffer | null = null;
-    if (snapshot.voiceNote) {
+    if (snapshot.voiceNote && !gif) {
       try {
         voice = await decodeAudioFile(snapshot.voiceNote.file);
       } catch {
@@ -187,28 +212,34 @@ export async function exportVideo(
       }
     }
     if (audioClips.length > 0 || voice) {
-      const codec = await getFirstEncodableAudioCodec(['aac', 'opus'], {
-        numberOfChannels: MIX_CHANNELS,
-        sampleRate: MIX_SAMPLE_RATE,
-        bitrate: QUALITY_MEDIUM,
-      });
+      const codec = await getFirstEncodableAudioCodec(
+        container === 'webm' ? ['opus'] : ['aac', 'opus'],
+        {
+          numberOfChannels: MIX_CHANNELS,
+          sampleRate: MIX_SAMPLE_RATE,
+          bitrate: QUALITY_MEDIUM,
+        },
+      );
       if (!codec) {
         warning = "This browser can't encode sound, so the MP4 is silent";
       } else {
-        if (codec !== 'aac') warning = 'Sound was saved as Opus; some apps may not play it';
+        if (codec !== 'aac' && container === 'mp4') {
+          warning = 'Sound was saved as Opus; some apps may not play it';
+        }
         const audioSource = new AudioBufferSource({ codec, bitrate: QUALITY_MEDIUM });
         output.addAudioTrack(audioSource);
-        writeAudio = () => writeMixedAudio(audioSource, audioClips, voice, duration, signal);
+        writeAudio = () =>
+          writeMixedAudio(audioSource, audioClips, voice, duration, { from, to }, signal);
       }
     }
 
-    await output.start();
+    if (!gif) await output.start();
 
     const writeVideo = async () => {
       const size = { width, height };
       for (let f = 0; f < frameCount; f++) {
         throwIfAborted(signal);
-        const t = f / fps;
+        const t = from + f / fps;
 
         for (const items of visibleCells) {
           const item = getActiveItem(items, t);
@@ -229,7 +260,16 @@ export async function exportVideo(
               : (readers.get(item.id)?.current ?? null),
           assets,
         );
-        await videoSource.add(t, 1 / fps);
+        if (videoSource) {
+          await videoSource.add(f / fps, 1 / fps);
+        } else if (gifEncoder) {
+          // GIF delays are whole hundredths of a second: spread the rounding so the total
+          // length stays right.
+          const delay = Math.round(((f + 1) * 100) / fps) - Math.round((f * 100) / fps);
+          gifEncoder.addFrame(ctx.getImageData(0, 0, width, height).data, delay);
+          // Let the progress bar (and Cancel) update between frames.
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
         options.onProgress((f + 1) / frameCount);
       }
     };
@@ -237,11 +277,13 @@ export async function exportVideo(
     // Audio and video are written in parallel, so Mediabunny can interleave them.
     await Promise.all([writeVideo(), writeAudio?.()]);
     throwIfAborted(signal);
+    if (gifEncoder) return { blob: gifEncoder.finish(), warning };
     await output.finalize();
 
     const buffer = output.target.buffer;
     if (!buffer) throw new Error('Video encoding produced no data');
-    return { blob: new Blob([buffer], { type: 'video/mp4' }), warning };
+    const type = container === 'webm' ? 'video/webm' : 'video/mp4';
+    return { blob: new Blob([buffer], { type }), warning };
   } catch (error) {
     if (output.state === 'started' || output.state === 'pending') {
       await output.cancel().catch(() => undefined);
@@ -319,8 +361,8 @@ async function readAudioRange(
 }
 
 /**
- * Mixes every clip's sound and the voice note into one soundtrack for the whole video
- * and writes it. The browser's offline audio engine places each clip at its start time
+ * Mixes every clip's sound and the voice note into one soundtrack and writes the part
+ * `range` covers. The browser's offline audio engine places each clip at its start time
  * and converts sample rates and mono/stereo as needed.
  */
 async function writeMixedAudio(
@@ -328,9 +370,11 @@ async function writeMixedAudio(
   clips: AudioClip[],
   voice: AudioBuffer | null,
   duration: number,
+  range: { from: number; to: number },
   signal: AbortSignal,
 ): Promise<void> {
-  const length = Math.max(1, Math.ceil(duration * MIX_SAMPLE_RATE));
+  // Mixed up to the end of the part; the beginning is cut off below.
+  const length = Math.max(1, Math.ceil(range.to * MIX_SAMPLE_RATE));
   const mixer = new OfflineAudioContext(MIX_CHANNELS, length, MIX_SAMPLE_RATE);
 
   for (const clip of clips) {
@@ -363,7 +407,11 @@ async function writeMixedAudio(
   const mixed = await mixer.startRendering();
   preventClipping(mixed);
 
-  for (let offset = 0; offset < mixed.length; offset += MIX_CHUNK) {
+  for (
+    let offset = Math.round(range.from * MIX_SAMPLE_RATE);
+    offset < mixed.length;
+    offset += MIX_CHUNK
+  ) {
     throwIfAborted(signal);
     await source.add(sliceAudioBuffer(mixed, offset, Math.min(MIX_CHUNK, mixed.length - offset)));
   }
