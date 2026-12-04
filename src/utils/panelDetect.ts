@@ -3,15 +3,17 @@
  *
  * How it works:
  * 1. The page is shrunk (about 700 px tall) and made grayscale.
- * 2. The gutter color is read from the page's outer edge (white on most pages, black on
- *    some).
+ * 2. The gutter color is read from the page's outer edge: white unless the edge is almost
+ *    all dark (pages with black gutters). Dark art running off the page doesn't count.
  * 3. Starting from the edge, every gutter-colored pixel that touches it is filled in, like
  *    a paint bucket. Panel borders stop the fill, so what is left unfilled is the panels.
  * 4. The page is cut along lines that are (almost) all gutter, top to bottom and side to
  *    side, again and again, until a piece has no such line. A speech bubble that crosses
  *    a gutter only blocks part of the line, so the cut still happens.
- * 5. In each piece, the unfilled areas are the panels; tiny ones (stray marks, sound
- *    effects in the gutter) are left out.
+ * 5. In each piece, the unfilled areas are panel candidates. Tiny ones are dropped, and so
+ *    are ones that aren't panel-shaped: big sound effects or titles drawn on the gutter
+ *    are loose shapes (gutter reaches in between the letters) that barely touch the edges
+ *    of their box, while a panel is solid and framed.
  *
  * Panels are rectangles as fractions of the page (0–1), so they don't depend on the
  * picture's size.
@@ -128,10 +130,11 @@ export function findPanelBoxes(gray: Uint8Array, w: number, h: number): Box[] {
       pieces.forEach((p) => visit(p, depth + 1));
       return;
     }
-    for (const c of components(tight, outside, w)) {
+    for (const { box: c, count } of components(tight, outside, w)) {
       const bw = c.x1 - c.x0;
       const bh = c.y1 - c.y0;
-      if (bw * bh >= minArea && bw >= minSide && bh >= minSide) panels.push(c);
+      if (bw * bh < minArea || bw < minSide || bh < minSide) continue;
+      if (looksLikePanel(c, count, outside, w)) panels.push(c);
     }
   };
   visit({ x0: 0, y0: 0, x1: w, y1: h }, 0);
@@ -139,19 +142,65 @@ export function findPanelBoxes(gray: Uint8Array, w: number, h: number): Box[] {
   return absorbInner(panels);
 }
 
-/** The most common brightness on the page's outer edge (the gutter color). */
+/**
+ * A panel is a near-solid area, mostly framed along the edges of its box. Big sound
+ * effects or title lettering drawn on the gutter aren't: gutter reaches in between the
+ * letters, and the lettering only touches its box here and there.
+ */
+function looksLikePanel(box: Box, count: number, outside: Uint8Array, w: number): boolean {
+  const { x0, y0, x1, y1 } = box;
+  const fill = count / ((x1 - x0) * (y1 - y0));
+  if (fill >= 0.9) return true;
+  // Share of each edge (3 px deep) that isn't gutter: a frame line makes it close to 1.
+  const depth = 3;
+  const covered = (n: number, at: (i: number, d: number) => number) => {
+    let hit = 0;
+    for (let i = 0; i < n; i++) {
+      for (let d = 0; d < depth; d++) {
+        if (!outside[at(i, d)]) {
+          hit++;
+          break;
+        }
+      }
+    }
+    return hit / n;
+  };
+  const bw = x1 - x0;
+  const bh = y1 - y0;
+  const frame =
+    (covered(bw, (i, d) => (y0 + d) * w + x0 + i) +
+      covered(bw, (i, d) => (y1 - 1 - d) * w + x0 + i) +
+      covered(bh, (i, d) => (y0 + i) * w + x0 + d) +
+      covered(bh, (i, d) => (y0 + i) * w + x1 - 1 - d)) /
+    4;
+  // Slanted panels fill less of their box but still touch most of its edges.
+  return fill >= 0.5 && frame >= 0.6;
+}
+
+/**
+ * The gutter color, read from the page's outer edge. Light gutters win unless the edge is
+ * almost all dark (a page with black gutters): dark art that runs off the page (a night
+ * scene, a loud sound effect) shouldn't turn the gutters black.
+ */
 function gutterLevel(gray: Uint8Array, w: number, h: number): number {
   const counts = new Uint32Array(256);
   const ring = Math.max(1, Math.round(Math.min(w, h) * 0.015));
+  let total = 0;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      if (x < ring || y < ring || x >= w - ring || y >= h - ring) counts[gray[y * w + x]!]! += 1;
+      if (x < ring || y < ring || x >= w - ring || y >= h - ring) {
+        counts[gray[y * w + x]!]! += 1;
+        total++;
+      }
     }
   }
+  let light = 0;
+  for (let v = 170; v < 256; v++) light += counts[v]!;
+  const from = light >= total * 0.2 ? 160 : 0;
   // Counted in bands of 16, so slightly uneven scans still agree.
   let best = 0;
   let bestCount = -1;
-  for (let v = 0; v < 256; v += 8) {
+  for (let v = from; v < 256; v += 8) {
     let n = 0;
     for (let d = 0; d < 16 && v + d < 256; d++) n += counts[v + d]!;
     if (n > bestCount) {
@@ -261,22 +310,24 @@ function splitRuns(
   return kept.length > 1 ? kept : null;
 }
 
-/** Bounding boxes of the separate not-gutter areas in the box. */
-function components(box: Box, outside: Uint8Array, w: number): Box[] {
+/** The separate not-gutter areas in the box: their bounds and size in pixels. */
+function components(box: Box, outside: Uint8Array, w: number): { box: Box; count: number }[] {
   const { x0, y0, x1, y1 } = box;
   const bw = x1 - x0;
   const seen = new Uint8Array(bw * (y1 - y0));
-  const found: Box[] = [];
+  const found: { box: Box; count: number }[] = [];
   const stack: number[] = [];
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       const local = (y - y0) * bw + (x - x0);
       if (seen[local] || outside[y * w + x]) continue;
       const c = { x0: x, y0: y, x1: x + 1, y1: y + 1 };
+      let count = 0;
       seen[local] = 1;
       stack.push(local);
       while (stack.length) {
         const l = stack.pop()!;
+        count++;
         const lx = (l % bw) + x0;
         const ly = Math.floor(l / bw) + y0;
         if (lx < c.x0) c.x0 = lx;
@@ -296,7 +347,7 @@ function components(box: Box, outside: Uint8Array, w: number): Box[] {
         step(lx, ly - 1);
         step(lx, ly + 1);
       }
-      found.push(c);
+      found.push({ box: c, count });
     }
   }
   return found;
