@@ -8,6 +8,7 @@ import {
   ChevronsUp,
   Copy,
   Crop,
+  Eraser,
   FlipHorizontal2,
   ImagePlus,
   Move,
@@ -269,6 +270,13 @@ function StickerFields({
                 onClick={() => drawFrame({ kind: 'element', id: sticker.id })}
               >
                 Cut out
+              </Button>
+              <Button
+                icon={<Eraser />}
+                className="col-span-2"
+                onClick={() => useUiStore.getState().setBgRemoveId(sticker.id)}
+              >
+                Remove background
               </Button>
             </>
           )}

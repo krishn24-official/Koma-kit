@@ -70,6 +70,8 @@ interface UiStore {
    * panel is put back afterwards if it was open.
    */
   colorPick: { label: string; onPick: (color: string) => void; reopenPanel: boolean } | null;
+  /** Picture (on the canvas) open in the Remove background dialog. */
+  bgRemoveId: string | null;
 
   setActivePanel: (id: PanelId) => void;
   setDownloadDialogOpen: (open: boolean) => void;
@@ -80,6 +82,7 @@ interface UiStore {
   setFrameDraw: (draw: UiStore['frameDraw']) => void;
   setDrawUndo: (undo: UiStore['drawUndo']) => void;
   setVideoExport: (state: VideoExportProgress | null) => void;
+  setBgRemoveId: (id: string | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
   /** Ends the eyedropper, using `color` if one was picked. */
   endColorPick: (color: string | null) => void;
@@ -104,6 +107,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   frameDraw: null,
   drawUndo: null,
   colorPick: null,
+  bgRemoveId: null,
 
   setActivePanel: (activePanel) => set({ activePanel }),
   setDownloadDialogOpen: (downloadDialogOpen) => set({ downloadDialogOpen }),
@@ -114,6 +118,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setFrameDraw: (frameDraw) => set({ frameDraw }),
   setDrawUndo: (drawUndo) => set({ drawUndo }),
   setVideoExport: (videoExport) => set({ videoExport }),
+  setBgRemoveId: (bgRemoveId) => set({ bgRemoveId }),
   startColorPick: (label, onPick) =>
     // The phone panel covers part of the design: hide it while picking.
     set((s) => ({

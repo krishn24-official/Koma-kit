@@ -1,6 +1,7 @@
 import { DownloadDialog } from '@/components/download/DownloadDialog';
 import { SaveTemplateDialog } from '@/components/templates/SaveTemplateDialog';
 import { CellToolbar } from '@/components/editor/CellToolbar';
+import { RemoveBackgroundDialog } from '@/components/editor/RemoveBackgroundDialog';
 import { Workspace } from '@/components/editor/Workspace';
 import { Header } from '@/components/layout/Header';
 import { MobilePanel } from '@/components/layout/MobilePanel';
@@ -68,6 +69,7 @@ export default function App() {
       </div>
       <DownloadDialog />
       <SaveTemplateDialog />
+      <RemoveBackgroundDialog />
       <Toast />
       <ExportProgress />
     </div>

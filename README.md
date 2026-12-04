@@ -9,7 +9,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 ## Features
 
 ### Layout
-- **Starter templates:** one tap sets up a full design. Includes a *News banner* (1600×500 card with character art, anime/event logo slots, a NEW INFO badge, date, subtitle and watermark).
+- **Starter templates:** one tap sets up a full design: *News banner* (1600×500 card with character art, anime/event logo slots, a NEW INFO badge, date, subtitle and watermark), *Group poster*, *Honeycomb*, *Bubbles*, *Polaroid scatter*, *Tier list*, *Episode preview*, *Character profile*, *Top 5 ranking* and *This week's anime*.
 - **16 layout presets:** single, columns, rows, 2×2 up to 4×4, and mixed layouts such as 1-top-2-bottom or a big box with 3 small ones.
 - **Layers:** *Add layer* grows the layout in the natural direction (a new row under rows, a new column beside columns or grids). There are also *Add row*, *Add column*, *Remove box* and *Equal sizes*.
 - **Resizable boxes:** drag the handles between boxes. Each divider moves on its own, so one box can be large and the others small.
@@ -28,10 +28,12 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - Gap, outer border and corner radius.
 
 ### Elements (on top of the canvas)
-- **Text:** anime-style fonts (Bangers, Anton, Montserrat, Cinzel and more), left/center/right alignment, letter spacing, optional outline and shadow.
-- **Logos and pictures:** upload any PNG/JPG (transparent PNGs work best). Templates include empty slots you tap to fill. **Crop** a logo to cut off unwanted edges.
+- **Text:** anime-style and display fonts (Bangers, Anton, Luckiest Guy, Bungee and more) and Japanese fonts (Noto Sans JP, Dela Gothic One, Reggae One, Potta One and more), left/center/right alignment, letter spacing, outline, shadow, a **gradient fill** and a colored **box behind the text**.
+- **Logos and pictures:** upload any PNG/JPG (transparent PNGs work best). Templates include empty slots you tap to fill. **Crop** a logo to cut off unwanted edges. **Remove background:** tap the background color to make it transparent (only the tapped area or that color everywhere, with a tolerance slider).
+- **Manga bubbles and effects:** speech, thought and shout bubbles and caption boxes with text (drag the blue dot to point the tail), plus speed lines and focus lines. *Shuffle* gives the spikes and lines a new random shape.
 - **Badges:** pill or box labels such as "NEW INFO", outlined or filled.
 - Every element can be dragged, resized with its corner dot, rotated, faded, reordered, duplicated and deleted.
+- **Colors:** every color picker has an **eyedropper** (tap the design to take a color; works on phones too) and **my colors**, a saved palette kept in this browser for every design.
 
 ### Video
 - Videos can go in any box, next to images or other videos.
@@ -40,8 +42,8 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - The original sound of a chosen video is used in the preview and the export.
 
 ### Download
-- **Download** opens a dialog: PNG or JPG at 1×, 1.5×, 2× or the exact platform size, or **MP4** (H.264, 30 fps, 720p or 1080p) when there is a video. You can also set the file name, copy to the clipboard or share (on phones).
-- MP4s are encoded on the device with WebCodecs, frame by frame, so pictures change exactly on time.
+- **Download** opens a dialog: PNG or JPG at 1×, 1.5×, 2× or the exact platform size, or, when there is a timeline, **MP4** (H.264) or **WebM** (VP9) at 30 fps in 720p or 1080p, or an animated **GIF** (360p or 480p, 15 fps, no sound). Videos and GIFs can cover the whole timeline or just a part (*From*/*To*, or set from the playhead). You can also set the file name, copy to the clipboard or share (on phones).
+- Videos are encoded on the device with WebCodecs, frame by frame, so pictures change exactly on time. GIFs use a small built-in encoder.
 
 ### General
 - Works on phones (bottom tabs) and on tablets and desktops (sidebar). Touch, pinch, mouse and trackpad all work.
@@ -51,10 +53,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 
 ## Roadmap
 
-- Mixing sound from several videos
-- Remove background from logos
-- Save your own designs as reusable templates
-- Several cards in one image (e.g. a grid of news banners)
+- Automatic background removal for characters (an anime cut-out model that runs on the device)
 
 ## Getting started
 
