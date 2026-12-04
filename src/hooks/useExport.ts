@@ -176,10 +176,10 @@ export function useExport() {
         try {
           await navigator.share({ files: [file] });
         } catch (error) {
-          // Long video exports can outlast the tap's permission to open the share sheet.
+          // Long video exports outlast the tap's permission to open the share sheet:
+          // keep the file and ask for one more tap.
           if (!(error instanceof DOMException && error.name === 'NotAllowedError')) throw error;
-          downloadBlob(file, file.name);
-          showToast('Share sheet blocked, so the file was downloaded', 'info');
+          useUiStore.getState().setReadyToShare(file);
         }
       }),
     [run, createFile, showToast],

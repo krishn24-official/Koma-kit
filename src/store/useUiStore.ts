@@ -72,6 +72,11 @@ interface UiStore {
   colorPick: { label: string; onPick: (color: string) => void; reopenPanel: boolean } | null;
   /** Picture (on the canvas) open in the Remove background dialog. */
   bgRemoveId: string | null;
+  /**
+   * A finished file waiting for a tap to share it (the share sheet only opens right
+   * after a tap, and long video exports outlast that).
+   */
+  readyToShare: File | null;
 
   setActivePanel: (id: PanelId) => void;
   setDownloadDialogOpen: (open: boolean) => void;
@@ -83,6 +88,7 @@ interface UiStore {
   setDrawUndo: (undo: UiStore['drawUndo']) => void;
   setVideoExport: (state: VideoExportProgress | null) => void;
   setBgRemoveId: (id: string | null) => void;
+  setReadyToShare: (file: File | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
   /** Ends the eyedropper, using `color` if one was picked. */
   endColorPick: (color: string | null) => void;
@@ -108,6 +114,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   drawUndo: null,
   colorPick: null,
   bgRemoveId: null,
+  readyToShare: null,
 
   setActivePanel: (activePanel) => set({ activePanel }),
   setDownloadDialogOpen: (downloadDialogOpen) => set({ downloadDialogOpen }),
@@ -119,6 +126,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setDrawUndo: (drawUndo) => set({ drawUndo }),
   setVideoExport: (videoExport) => set({ videoExport }),
   setBgRemoveId: (bgRemoveId) => set({ bgRemoveId }),
+  setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>
     // The phone panel covers part of the design: hide it while picking.
     set((s) => ({

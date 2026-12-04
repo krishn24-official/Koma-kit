@@ -6,6 +6,8 @@ import './styles/index.css';
 // Saves the open design in this browser and puts it back on the next visit.
 import './store/autosave';
 import { initGoogleAnalytics } from './utils/googleAnalytics';
+// Catches the browser's "can be installed" event before React starts.
+import './utils/install';
 
 initGoogleAnalytics();
 

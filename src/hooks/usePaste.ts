@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
+import { addPostFromText } from '@/store/postActions';
 import { useSheetStore } from '@/store/useSheetStore';
 import { useUiStore } from '@/store/useUiStore';
 import { isMediaFile } from '@/utils/media';
@@ -117,14 +118,22 @@ export function usePaste() {
   return { place, pasteFromClipboard };
 }
 
-/** Ctrl+V (or Paste from the keyboard's menu) anywhere outside text fields. */
+/**
+ * Ctrl+V (or Paste from the keyboard's menu) anywhere outside text fields. Pictures go
+ * into the design; a link to a post on X becomes a post card.
+ */
 export function usePasteShortcut(): void {
   const { place } = usePaste();
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       if (isTyping(e.target)) return;
       const files = filesFromPaste(e.clipboardData);
-      if (files.length === 0) return;
+      if (files.length === 0) {
+        const inEditor = !useMosaicStore.getState().active && !useSheetStore.getState().active;
+        const text = e.clipboardData?.getData('text/plain') ?? '';
+        if (inEditor && addPostFromText(text)) e.preventDefault();
+        return;
+      }
       e.preventDefault();
       void place(files);
     };

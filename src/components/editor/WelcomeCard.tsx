@@ -12,8 +12,12 @@ const SEEN_KEY = 'koma-welcome-seen';
 
 function readSeen(): boolean {
   try {
-    // Links from the search pages (?open=…) go straight to a tool.
-    if (new URL(window.location.href).searchParams.has('open')) return true;
+    // Links from the search pages (?open=…) go straight to a tool, and something shared
+    // to the installed app goes straight into the design.
+    const params = new URL(window.location.href).searchParams;
+    if (['open', 'share_text', 'share_url', 'share_title'].some((key) => params.has(key))) {
+      return true;
+    }
     return window.localStorage.getItem(SEEN_KEY) === '1';
   } catch {
     return false;
