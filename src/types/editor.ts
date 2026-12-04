@@ -106,6 +106,8 @@ export interface FontOption {
   label: string;
   family: string;
   weight: number;
+  /** Has Japanese characters (kana and kanji). */
+  japanese?: boolean;
 }
 
 import type { CellRect } from './layout';
@@ -173,6 +175,29 @@ export interface TextElement extends ElementBase {
   /** Visible outline thickness as a percentage of the font size (0 = none). */
   strokeWidth: number;
   shadow: boolean;
+  /** Colored box behind the text. Missing (older designs) or null = none. */
+  box?: TextBox | null;
+  /** Two-color fill instead of `color`. Missing or null = plain color. */
+  gradient?: TextGradient | null;
+}
+
+/** A colored box behind a text, around all its lines. */
+export interface TextBox {
+  color: string;
+  /** 0–1 */
+  opacity: number;
+  /** Space around the text, as a share of the font size. */
+  padding: number;
+  /** Corner roundness: 0 = square, 1 = fully rounded ends. */
+  roundness: number;
+}
+
+/** Linear gradient over the letters, across the whole text block. */
+export interface TextGradient {
+  from: string;
+  to: string;
+  /** CSS-style angle in degrees: 90 = left → right, 180 = top → bottom. */
+  angle: number;
 }
 
 /** An uploaded picture (logo, sticker). `src` is null for an empty placeholder. */

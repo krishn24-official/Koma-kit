@@ -28,7 +28,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
 import { Toggle } from '@/components/ui/Toggle';
 import { TEXT_COLOR_SWATCHES } from '@/constants/editor';
-import { ELEMENT_LIMITS } from '@/constants/elements';
+import { DEFAULT_TEXT_BOX, DEFAULT_TEXT_GRADIENT, ELEMENT_LIMITS } from '@/constants/elements';
 import { useStickerCrop } from '@/hooks/useStickerCrop';
 import { useStickerUpload } from '@/hooks/useStickerUpload';
 import { useEditorStore } from '@/store/useEditorStore';
@@ -52,6 +52,11 @@ const ALIGN_OPTIONS = [
 ] as const satisfies ReadonlyArray<{ value: TextAlign; label: string }>;
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
+
+const FILL_OPTIONS = [
+  { value: 'color', label: 'Color' },
+  { value: 'gradient', label: 'Gradient' },
+] as const;
 
 function TextFields({ text, update }: { text: TextElement; update: Update<TextElement> }) {
   return (
@@ -88,12 +93,54 @@ function TextFields({ text, update }: { text: TextElement; update: Update<TextEl
       </PanelSection>
       <PanelSection title="Look">
         <div className="space-y-4">
-          <ColorPicker
-            label="Text color"
-            value={text.color}
-            swatches={TEXT_COLOR_SWATCHES}
-            onChange={(color) => update({ color })}
+          <SegmentedControl
+            ariaLabel="Text fill"
+            options={FILL_OPTIONS}
+            value={text.gradient ? 'gradient' : 'color'}
+            onChange={(fill) =>
+              update({
+                gradient:
+                  fill === 'gradient'
+                    ? {
+                        ...DEFAULT_TEXT_GRADIENT,
+                        from: text.color === '#ffffff' ? DEFAULT_TEXT_GRADIENT.from : text.color,
+                      }
+                    : null,
+              })
+            }
           />
+          {text.gradient ? (
+            <>
+              <ColorPicker
+                label="From"
+                value={text.gradient.from}
+                swatches={TEXT_COLOR_SWATCHES}
+                onChange={(from) => update({ gradient: { ...text.gradient!, from } })}
+              />
+              <ColorPicker
+                label="To"
+                value={text.gradient.to}
+                swatches={TEXT_COLOR_SWATCHES}
+                onChange={(to) => update({ gradient: { ...text.gradient!, to } })}
+              />
+              <Slider
+                label="Direction"
+                min={0}
+                max={360}
+                step={5}
+                value={text.gradient.angle}
+                formatValue={(v) => `${v}°`}
+                onChange={(angle) => update({ gradient: { ...text.gradient!, angle } })}
+              />
+            </>
+          ) : (
+            <ColorPicker
+              label="Text color"
+              value={text.color}
+              swatches={TEXT_COLOR_SWATCHES}
+              onChange={(color) => update({ color })}
+            />
+          )}
           <Slider
             label="Outline width"
             {...ELEMENT_LIMITS.strokeWidth}
@@ -113,6 +160,52 @@ function TextFields({ text, update }: { text: TextElement; update: Update<TextEl
             checked={text.shadow}
             onChange={(shadow) => update({ shadow })}
           />
+        </div>
+      </PanelSection>
+      <PanelSection title="Box behind text">
+        <div className="space-y-4">
+          <Toggle
+            label="Show box"
+            checked={Boolean(text.box)}
+            onChange={(on) => update({ box: on ? { ...DEFAULT_TEXT_BOX } : null })}
+          />
+          {text.box && (
+            <>
+              <ColorPicker
+                label="Box color"
+                value={text.box.color}
+                swatches={TEXT_COLOR_SWATCHES}
+                onChange={(color) => update({ box: { ...text.box!, color } })}
+              />
+              <Slider
+                label="Box opacity"
+                min={0.1}
+                max={1}
+                step={0.05}
+                value={text.box.opacity}
+                formatValue={percent}
+                onChange={(opacity) => update({ box: { ...text.box!, opacity } })}
+              />
+              <Slider
+                label="Space around text"
+                min={0}
+                max={1.5}
+                step={0.05}
+                value={text.box.padding}
+                formatValue={percent}
+                onChange={(padding) => update({ box: { ...text.box!, padding } })}
+              />
+              <Slider
+                label="Roundness"
+                min={0}
+                max={1}
+                step={0.05}
+                value={text.box.roundness}
+                formatValue={percent}
+                onChange={(roundness) => update({ box: { ...text.box!, roundness } })}
+              />
+            </>
+          )}
         </div>
       </PanelSection>
     </>

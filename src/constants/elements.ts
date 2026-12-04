@@ -8,7 +8,9 @@ import type {
   StickerGlow,
   StickerShadow,
   StickerElement,
+  TextBox,
   TextElement,
+  TextGradient,
 } from '@/types';
 import { createId } from '@/utils/id';
 import { DEFAULT_FONT_ID } from './fonts';
@@ -108,6 +110,17 @@ export const createBadge = (patch: Partial<BadgeElement> = {}): BadgeElement => 
 
 /** Placeholder shape for an empty sticker (width : height). */
 export const PLACEHOLDER_ASPECT = 2.5;
+
+/** A new box behind a text: dark, see-through, slightly rounded. */
+export const DEFAULT_TEXT_BOX: TextBox = {
+  color: '#000000',
+  opacity: 0.7,
+  padding: 0.3,
+  roundness: 0.3,
+};
+
+/** A new gradient fill: yellow to orange, top to bottom. */
+export const DEFAULT_TEXT_GRADIENT: TextGradient = { from: '#facc15', to: '#f97316', angle: 180 };
 
 export const DEFAULT_BOX_FADE: BoxFade = {
   color: '#0a0f1e',

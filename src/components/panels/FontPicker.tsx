@@ -28,6 +28,7 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
             style={{ fontFamily: `"${font.family}"`, fontWeight: font.weight }}
           >
             {font.label}
+            {font.japanese && <span className="ml-1.5 text-sm text-neutral-400">漫画</span>}
           </button>
         );
       })}

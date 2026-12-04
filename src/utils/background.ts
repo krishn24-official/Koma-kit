@@ -9,7 +9,7 @@ export const gradientCss = (style: CanvasStyle): string =>
  * Start and end points of a canvas gradient that matches CSS `linear-gradient(angle)`:
  * the gradient line passes through the centre and is just long enough to reach the corners.
  */
-function gradientLine(size: Size, angleDeg: number) {
+export function gradientLine(size: Size, angleDeg: number) {
   const a = (angleDeg * Math.PI) / 180;
   const dx = Math.sin(a);
   const dy = -Math.cos(a);

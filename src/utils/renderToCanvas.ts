@@ -114,7 +114,9 @@ export async function loadDrawAssets(snapshot: TemplateSnapshot): Promise<DrawAs
   const fonts =
     'fonts' in document
       ? Promise.all(
-          elementFonts(elements).map((font) => document.fonts.load(font).catch(() => undefined)),
+          elementFonts(elements).map(({ font, text }) =>
+            document.fonts.load(font, text).catch(() => undefined),
+          ),
         )
       : Promise.resolve();
 

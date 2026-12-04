@@ -13,6 +13,8 @@ export interface TextRenderStyle {
   outline: number;
   shadow: { color: string; blur: number; offsetY: number } | null;
   lines: string[];
+  /** Space between the text and its box, in pixels (0 without a box). */
+  boxPadding: number;
 }
 
 /**
@@ -34,8 +36,17 @@ export function getTextRenderStyle(text: TextElement, unit: number): TextRenderS
       ? { color: 'rgba(0, 0, 0, 0.7)', blur: fontSize * 0.12, offsetY: fontSize * 0.04 }
       : null,
     lines: text.text.split('\n'),
+    boxPadding: text.box ? fontSize * text.box.padding : 0,
   };
 }
+
+/** Box corner radius in pixels, for a box `width` × `height`. */
+export const textBoxRadius = (text: TextElement, width: number, height: number): number =>
+  ((text.box?.roundness ?? 0) * Math.min(width, height)) / 2;
+
+/** CSS for a text's gradient fill. */
+export const textGradientCss = (g: { from: string; to: string; angle: number }): string =>
+  `linear-gradient(${g.angle}deg, ${g.from}, ${g.to})`;
 
 export interface BadgeRenderStyle {
   font: FontOption;

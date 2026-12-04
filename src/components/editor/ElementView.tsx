@@ -20,30 +20,75 @@ import {
   shapePath,
   zoomSticker,
 } from '@/utils/stickerShape';
-import { getBadgeRenderStyle, getTextRenderStyle } from '@/utils/textStyle';
+import { hexToRgba } from '@/utils/background';
+import {
+  getBadgeRenderStyle,
+  getTextRenderStyle,
+  textBoxRadius,
+  textGradientCss,
+} from '@/utils/textStyle';
 import { CropFrame } from './CropFrame';
 
 function TextContent({ text, unit }: { text: TextElement; unit: number }) {
   const s = getTextRenderStyle(text, unit);
+  const font: CSSProperties = {
+    fontFamily: `"${s.font.family}"`,
+    fontWeight: s.font.weight,
+    fontSize: s.fontSize,
+    lineHeight: `${s.lineHeight}px`,
+    letterSpacing: s.letterSpacing,
+    textAlign: text.align,
+  };
+  const content = text.text || ' ';
+  const pad = s.boxPadding;
   return (
     <div
-      className="whitespace-pre"
-      style={{
-        fontFamily: `"${s.font.family}"`,
-        fontWeight: s.font.weight,
-        fontSize: s.fontSize,
-        lineHeight: `${s.lineHeight}px`,
-        letterSpacing: s.letterSpacing,
-        textAlign: text.align,
-        color: text.color,
-        WebkitTextStroke: s.outline > 0 ? `${s.outline * 2}px ${text.strokeColor}` : undefined,
-        paintOrder: 'stroke fill',
-        textShadow: s.shadow
-          ? `0 ${s.shadow.offsetY}px ${s.shadow.blur}px ${s.shadow.color}`
-          : undefined,
+      className="relative"
+      style={
+        text.box
+          ? { padding: pad, background: hexToRgba(text.box.color, text.box.opacity) }
+          : undefined
+      }
+      ref={(node) => {
+        // The corner radius depends on the box's size (as in the download), so it's set
+        // after layout.
+        if (node) {
+          const radius = textBoxRadius(text, node.offsetWidth, node.offsetHeight);
+          node.style.borderRadius = text.box ? `${radius}px` : '';
+        }
       }}
     >
-      {text.text || ' '}
+      <div
+        className="whitespace-pre"
+        style={{
+          ...font,
+          color: text.gradient ? text.gradient.from : text.color,
+          WebkitTextStroke: s.outline > 0 ? `${s.outline * 2}px ${text.strokeColor}` : undefined,
+          paintOrder: 'stroke fill',
+          textShadow: s.shadow
+            ? `0 ${s.shadow.offsetY}px ${s.shadow.blur}px ${s.shadow.color}`
+            : undefined,
+        }}
+      >
+        {content}
+      </div>
+      {/* Gradient letters over the outline/shadow layer, like the download. */}
+      {text.gradient && (
+        <div
+          aria-hidden
+          className="absolute whitespace-pre"
+          style={{
+            ...font,
+            inset: pad,
+            backgroundImage: textGradientCss(text.gradient),
+            WebkitBackgroundClip: 'text',
+            backgroundClip: 'text',
+            color: 'transparent',
+          }}
+        >
+          {content}
+        </div>
+      )}
     </div>
   );
 }
