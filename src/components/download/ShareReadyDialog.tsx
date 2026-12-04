@@ -1,4 +1,4 @@
-import { Check, Download, Share2, X } from 'lucide-react';
+import { Download, RotateCw, Share2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
@@ -101,7 +101,7 @@ export function ShareReadyDialog() {
 
         {many ? (
           <>
-            <ul className="mb-4 min-h-0 space-y-2 overflow-y-auto" aria-label="Pictures">
+            <ul className="mb-3 min-h-0 space-y-2 overflow-y-auto" aria-label="Pictures">
               {files.map((f, i) => (
                 <li key={f.name} className="flex items-center gap-3">
                   <span className="w-5 shrink-0 text-center text-sm font-semibold text-neutral-400 tabular-nums">
@@ -115,15 +115,23 @@ export function ShareReadyDialog() {
                   <span className="min-w-0 flex-1 truncate text-sm text-neutral-300">{f.name}</span>
                   <Button
                     size="sm"
-                    icon={saved.has(i) ? <Check /> : <Download />}
+                    icon={saved.has(i) ? <RotateCw /> : <Download />}
                     onClick={() => save(i)}
                     aria-label={`Save picture ${i + 1}`}
                   >
-                    {saved.has(i) ? 'Saved' : 'Save'}
+                    {saved.has(i) ? 'Again' : 'Save'}
                   </Button>
                 </li>
               ))}
             </ul>
+            {saved.size > 0 && (
+              <p className="mb-3 rounded-lg bg-neutral-800/60 px-3 py-2 text-xs text-neutral-300">
+                They go to your browser's download folder (Ctrl+J shows them in Chrome). Nothing
+                there? Chrome may be blocking this page's downloads: look for a blocked-download
+                icon at the right of the address bar and allow it, or reload the page (your design
+                stays) and save again.
+              </p>
+            )}
             <div className={canShare ? 'grid grid-cols-2 gap-2' : undefined}>
               <Button fullWidth onClick={close}>
                 Done
