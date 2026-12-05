@@ -12,6 +12,10 @@ export interface MediaCrop {
 export type DrawTarget =
   { kind: 'element'; id: string } | { kind: 'cell'; index: number; itemId: string };
 
+/** A picture on the canvas, or one picture in a box. */
+export type ObjectRemoveTarget =
+  { kind: 'element'; id: string } | { kind: 'cell'; index: number; itemId: string };
+
 export type PanelId = 'layout' | 'canvas' | 'style' | 'elements' | 'templates';
 export type ToastTone = 'info' | 'success' | 'error';
 
@@ -74,6 +78,8 @@ interface UiStore {
   colorPick: { label: string; onPick: (color: string) => void; reopenPanel: boolean } | null;
   /** Picture (on the canvas) open in the Remove background dialog. */
   bgRemoveId: string | null;
+  /** The picture being cleaned up with Remove object, or null. */
+  objectRemove: ObjectRemoveTarget | null;
   /**
    * A finished file waiting for a tap to share it (the share sheet only opens right
    * after a tap, and long video exports outlast that).
@@ -91,6 +97,7 @@ interface UiStore {
   setDrawUndo: (undo: UiStore['drawUndo']) => void;
   setVideoExport: (state: VideoExportProgress | null) => void;
   setBgRemoveId: (id: string | null) => void;
+  setObjectRemove: (target: ObjectRemoveTarget | null) => void;
   setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
   /** Ends the eyedropper, using `color` if one was picked. */
@@ -131,6 +138,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   drawUndo: null,
   colorPick: null,
   bgRemoveId: null,
+  objectRemove: null,
   readyToShare: null,
 
   setHome: (home) => set({ home, mobilePanelOpen: false }),
@@ -144,6 +152,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setDrawUndo: (drawUndo) => set({ drawUndo }),
   setVideoExport: (videoExport) => set({ videoExport }),
   setBgRemoveId: (bgRemoveId) => set({ bgRemoveId }),
+  setObjectRemove: (objectRemove) => set({ objectRemove }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>
     // The phone panel covers part of the design: hide it while picking.

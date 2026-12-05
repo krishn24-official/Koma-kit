@@ -1,4 +1,5 @@
 import {
+  Wand2,
   AlignCenterHorizontal,
   AlignCenterVertical,
   ArrowDown,
@@ -276,10 +277,17 @@ function StickerFields({
               </Button>
               <Button
                 icon={<Eraser />}
-                className="col-span-2"
                 onClick={() => useUiStore.getState().setBgRemoveId(sticker.id)}
               >
                 Remove background
+              </Button>
+              <Button
+                icon={<Wand2 />}
+                onClick={() =>
+                  useUiStore.getState().setObjectRemove({ kind: 'element', id: sticker.id })
+                }
+              >
+                Remove object
               </Button>
             </>
           )}

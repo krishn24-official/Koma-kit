@@ -14,6 +14,7 @@
 import * as ort from 'onnxruntime-web/webgpu';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import { CUTOUT_MODEL_BYTES, CUTOUT_MODEL_CACHE, CUTOUT_MODEL_URL } from '@/constants/cutoutModel';
+import { downloadModel } from './modelDownload';
 
 const MODEL_URL = CUTOUT_MODEL_URL;
 const SIZE = 1024;
@@ -27,48 +28,15 @@ export function unloadModel(): void {
   session = null;
 }
 
-async function downloadModel(onProgress: (fraction: number) => void): Promise<ArrayBuffer> {
-  let cache: Cache | null = null;
-  try {
-    cache = await caches.open(CUTOUT_MODEL_CACHE);
-    const saved = await cache.match(MODEL_URL);
-    if (saved) {
-      onProgress(1);
-      return await saved.arrayBuffer();
-    }
-  } catch {
-    // No Cache Storage (e.g. private mode): download every time.
-  }
-
-  const response = await fetch(MODEL_URL);
-  if (!response.ok || !response.body) throw new Error("Couldn't download the cut-out model");
-  const total = Number(response.headers.get('content-length')) || CUTOUT_MODEL_BYTES;
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let received = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    received += value.length;
-    onProgress(Math.min(1, received / total));
-  }
-  const blob = new Blob(chunks as BlobPart[]);
-  if (cache) {
-    await cache
-      .put(
-        MODEL_URL,
-        new Response(blob, { headers: { 'content-type': 'application/octet-stream' } }),
-      )
-      .catch(() => undefined); // out of space: works now, downloads again next time
-  }
-  return blob.arrayBuffer();
-}
-
 /** Downloads (first time) and starts the model; later calls reuse it. */
 export function loadModel(onProgress: (fraction: number) => void): Promise<ort.InferenceSession> {
   session ??= (async () => {
-    const model = await downloadModel(onProgress);
+    const model = await downloadModel(
+      MODEL_URL,
+      CUTOUT_MODEL_CACHE,
+      CUTOUT_MODEL_BYTES,
+      onProgress,
+    );
     const webgpu = 'gpu' in navigator;
     try {
       return await ort.InferenceSession.create(model, {

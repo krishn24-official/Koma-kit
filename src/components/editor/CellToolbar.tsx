@@ -1,4 +1,5 @@
 import {
+  Wand2,
   ClipboardPaste,
   SlidersHorizontal,
   ArrowLeftRight,
@@ -232,6 +233,15 @@ function MediaControls({ index, item, cellRect }: MediaControlsProps) {
           onClick={() => inputRef.current?.click()}
         />
         <PasteButton target={{ kind: 'cell', index }} label="Paste to replace" />
+        {item.kind === 'image' && (
+          <IconButton
+            label="Remove object (paint over it)"
+            icon={<Wand2 />}
+            onClick={() =>
+              useUiStore.getState().setObjectRemove({ kind: 'cell', index, itemId: item.id })
+            }
+          />
+        )}
         {item.kind === 'image' && (
           <IconButton
             label="Cut out (draw around the part to keep)"

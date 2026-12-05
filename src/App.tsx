@@ -2,6 +2,7 @@ import { DownloadDialog } from '@/components/download/DownloadDialog';
 import { SaveTemplateDialog } from '@/components/templates/SaveTemplateDialog';
 import { CellToolbar } from '@/components/editor/CellToolbar';
 import { RemoveBackgroundDialog } from '@/components/editor/RemoveBackgroundDialog';
+import { RemoveObjectDialog } from '@/components/editor/RemoveObjectDialog';
 import { FrameGrabber } from '@/components/framegrab/FrameGrabber';
 import { ShareReadyDialog } from '@/components/download/ShareReadyDialog';
 import { InstallBanner } from '@/components/layout/InstallBanner';
@@ -128,6 +129,7 @@ export default function App() {
       <DownloadDialog />
       <SaveTemplateDialog />
       <RemoveBackgroundDialog />
+      <RemoveObjectDialog />
       <ShareReadyDialog />
       <InstallBanner />
       <Toast />
