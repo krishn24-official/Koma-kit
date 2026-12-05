@@ -111,6 +111,10 @@ export interface CanvasStyle {
   backgroundBlur: number;
   /** Darkening over the image, 0–1, so the boxes stand out. */
   backgroundDim: number;
+  /** Darker edges over the whole design, 0–1. Missing in older designs. */
+  vignette?: number;
+  /** Film grain over the whole design, 0–1. */
+  grain?: number;
 }
 
 export interface FontOption {
@@ -308,6 +312,12 @@ export interface StickerAdjust {
   brightness: number;
   contrast: number;
   saturation: number;
+  /** −1 (cool, blue) to 1 (warm, orange); 0 = unchanged. Missing in older designs. */
+  temperature?: number;
+  /** −1 (green) to 1 (magenta); 0 = unchanged. */
+  tint?: number;
+  /** 0–1: lifts the blacks for a faded film look. */
+  fade?: number;
 }
 
 /** A label in a rounded box, e.g. "NEW INFO". */

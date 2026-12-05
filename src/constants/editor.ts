@@ -24,6 +24,8 @@ export const DEFAULT_STYLE: CanvasStyle = {
   backgroundImage: null,
   backgroundBlur: 12,
   backgroundDim: 0.25,
+  vignette: 0,
+  grain: 0,
 };
 
 export const GRADIENT_PRESETS = [

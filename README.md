@@ -18,6 +18,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - Upload per box (tap or drag & drop) or many at once. Swap, replace or remove.
 - Pan (drag) and zoom (wheel, pinch, slider or +/−), plus *Fit whole picture* and *Fill box*.
 - **Box fade:** a color gradient over a box from the left, right, both sides, bottom or evenly, so text stays readable.
+- **Picture colors** (boxes and pictures on the canvas, from the box's *Colors & effects* button): one-tap looks (Warm, Cool night, Vivid, Faded film, Dreamy, Manga B&W) and sliders for brightness, contrast, saturation, temperature, tint and fade. *Use these colors on every picture* copies them to all pictures in one undo step. The editor shows them with CSS and an SVG color matrix, and the download does the same math on the pixels, so they match.
 
 ### Canvas
 - **Sizes:** ratios (4:5, 1:1, 3:4, 2:3, 16:9, 9:16), platform presets (X post, X header, Instagram post and square, Story/Reels/TikTok, YouTube thumbnail, Pinterest pin) and custom width × height.
@@ -26,6 +27,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - **Fit to pictures** picks the canvas height so every picture fills its box.
 - **Backgrounds:** solid color, gradient (presets or custom, any angle) or a picture with blur and darken.
 - Gap, outer border and corner radius.
+- **Finish** (Style tab): a vignette and film grain over the whole design, in the download and in videos too.
 
 ### Elements (on top of the canvas)
 - **Text:** anime-style and display fonts (Bangers, Anton, Luckiest Guy, Bungee and more) and Japanese fonts (Noto Sans JP, Dela Gothic One, Reggae One, Potta One and more), left/center/right alignment, letter spacing, outline, shadow, a **gradient fill** and a colored **box behind the text**.
@@ -144,6 +146,7 @@ src/
 │   ├── renderToCanvas.ts     # draws a frame (shared by image and video export)
 │   ├── drawElements.ts       # draws text, logos and badges
 │   ├── background.ts         # backgrounds and box fades
+│   ├── finish.ts             # vignette and grain over the whole design
 │   ├── cropCanvas.ts         # canvas crop that keeps content in place
 │   ├── timeline.ts           # which item shows when, trim math
 │   ├── videoExport.ts        # MP4 encoder (lazy-loaded)

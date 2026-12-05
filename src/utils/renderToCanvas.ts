@@ -12,6 +12,7 @@ import type {
 } from '@/types';
 import { drawBackground, drawBoxFade } from './background';
 import { drawElements, postImageKey } from './drawElements';
+import { drawFinish } from './finish';
 import { elementFonts } from './elements';
 import { getImageRect, getImageSize } from './imageTransform';
 import { cellOutlinePath, getCellShapes } from './layoutMath';
@@ -195,6 +196,7 @@ export function drawTemplate(
     snapshot.voiceNote?.duration,
   );
   drawElements(ctx, elements, size, unit, assets.stickers, time, end);
+  drawFinish(ctx, style, size);
 }
 
 /** Renders a still image of the template at timeline `time` and resolution `scale`. */

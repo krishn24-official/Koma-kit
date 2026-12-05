@@ -10,6 +10,7 @@ import type { PixelRect, Polygon } from '@/types';
 import { cellOutlinePath } from '@/utils/layoutMath';
 import { boxFadeCss } from '@/utils/background';
 import { adjustFilter, fadeMaskStyle, outlineFilter } from '@/utils/pictureEffects';
+import { ToneFilter, useToneFilterId } from './ToneFilter';
 import { formatTime } from '@/utils/timeline';
 import { CellImageView } from './CellImageView';
 import { CellVideoView } from './CellVideoView';
@@ -57,6 +58,7 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
   // Slanted boxes are cut to their outline (clicks outside it reach the box behind).
   const outline = cellOutlinePath({ ...rect, polygon }, radius);
   const clipPath = polygon ? `path('${outline}')` : undefined;
+  const toneId = useToneFilterId();
   const items = useEditorStore((s) => s.cells[index]);
   const item = useActiveItem(index);
   const isSelected = useEditorStore(
@@ -132,8 +134,9 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
         {item && (
           <div
             className="absolute inset-0"
-            style={{ filter: effects ? adjustFilter(effects.adjust) : undefined }}
+            style={{ filter: effects ? adjustFilter(effects.adjust, toneId) : undefined }}
           >
+            {effects && <ToneFilter id={toneId} adjust={effects.adjust} />}
             {item.kind === 'video' && (
               <CellVideoView key={item.id} index={index} item={item} size={size} />
             )}

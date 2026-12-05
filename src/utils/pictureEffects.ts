@@ -25,8 +25,50 @@ const CSS_DIRECTION: Record<(typeof SIDES)[number], string> = {
 
 export const hasFade = (fade: StickerFade): boolean => SIDES.some((side) => fade[side] > 0);
 
+/** The adjustments with the newer ones (missing in older designs) filled in. */
+export const fullAdjust = (a: StickerAdjust): Required<StickerAdjust> => ({
+  brightness: a.brightness,
+  contrast: a.contrast,
+  saturation: a.saturation,
+  temperature: a.temperature ?? 0,
+  tint: a.tint ?? 0,
+  fade: a.fade ?? 0,
+});
+
+/** Temperature, tint and fade: one color matrix (an SVG filter on screen). */
+const hasTone = (a: StickerAdjust): boolean =>
+  (a.temperature ?? 0) !== 0 || (a.tint ?? 0) !== 0 || (a.fade ?? 0) !== 0;
+
 export const hasAdjust = (a: StickerAdjust): boolean =>
-  a.brightness !== 1 || a.contrast !== 1 || a.saturation !== 1;
+  a.brightness !== 1 || a.contrast !== 1 || a.saturation !== 1 || hasTone(a);
+
+/**
+ * Temperature, tint and fade as per-channel gains plus a lift, all 0–1 values:
+ * out = in × gain × (1 − lift) + lift. Warm adds red and takes blue; tint takes green
+ * (magenta) or adds it; fade lifts the blacks.
+ */
+export function toneMatrix(a: StickerAdjust): { gain: [number, number, number]; lift: number } {
+  const t = a.temperature ?? 0;
+  const m = a.tint ?? 0;
+  return {
+    gain: [1 + 0.22 * t, 1 - 0.16 * m, 1 - 0.22 * t],
+    lift: 0.3 * (a.fade ?? 0),
+  };
+}
+
+/** feColorMatrix values for the tone matrix (rows R, G, B, A). */
+export function toneMatrixValues(a: StickerAdjust): string {
+  const { gain, lift } = toneMatrix(a);
+  const k = 1 - lift;
+  return [
+    [gain[0] * k, 0, 0, 0, lift],
+    [0, gain[1] * k, 0, 0, lift],
+    [0, 0, gain[2] * k, 0, lift],
+    [0, 0, 0, 1, 0],
+  ]
+    .map((row) => row.map((v) => +v.toFixed(4)).join(' '))
+    .join(' ');
+}
 
 const shadowColor = (strength: number) => `rgba(0, 0, 0, ${strength})`;
 
@@ -46,11 +88,17 @@ export function fadeMaskStyle(fade: StickerFade): CSSProperties {
   };
 }
 
-/** Color filter for the picture itself. */
-export const adjustFilter = (a: StickerAdjust): string | undefined =>
-  hasAdjust(a)
-    ? `brightness(${a.brightness}) contrast(${a.contrast}) saturate(${a.saturation})`
-    : undefined;
+/**
+ * Color filter for the picture itself. Temperature, tint and fade need the SVG filter
+ * `toneFilterId` (see ToneFilter), drawn next to the picture.
+ */
+export const adjustFilter = (a: StickerAdjust, toneFilterId: string): string | undefined => {
+  if (!hasAdjust(a)) return undefined;
+  const base = `brightness(${a.brightness}) contrast(${a.contrast}) saturate(${a.saturation})`;
+  return hasTone(a) ? `${base} url(#${toneFilterId})` : base;
+};
+
+export { hasTone };
 
 /** Glow and shadow as CSS drop-shadows (blur radius = canvas shadowBlur). */
 export function outlineFilter(
@@ -74,8 +122,16 @@ export function outlineFilter(
 
 const clampByte = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v);
 
-/** Same math as CSS brightness() → contrast() → saturate(), clamped after each step. */
+/**
+ * Same math as CSS brightness() → contrast() → saturate() → the tone matrix (temperature,
+ * tint, fade), clamped after each step.
+ */
 export function applyAdjust(ctx: CanvasRenderingContext2D, w: number, h: number, a: StickerAdjust) {
+  const tone = hasTone(a);
+  const { gain, lift: lift01 } = toneMatrix(a);
+  const k = 1 - lift01;
+  const [gr, gg, gb] = [gain[0] * k, gain[1] * k, gain[2] * k];
+  const lift = lift01 * 255;
   const image = ctx.getImageData(0, 0, w, h);
   const d = image.data;
   const s = a.saturation;
@@ -95,9 +151,18 @@ export function applyAdjust(ctx: CanvasRenderingContext2D, w: number, h: number,
     r = clampByte((r - 127.5) * a.contrast + 127.5);
     g = clampByte((g - 127.5) * a.contrast + 127.5);
     b = clampByte((b - 127.5) * a.contrast + 127.5);
-    d[i] = clampByte(m[0] * r + m[1] * g + m[2] * b);
-    d[i + 1] = clampByte(m[3] * r + m[4] * g + m[5] * b);
-    d[i + 2] = clampByte(m[6] * r + m[7] * g + m[8] * b);
+    const sr = clampByte(m[0] * r + m[1] * g + m[2] * b);
+    const sg = clampByte(m[3] * r + m[4] * g + m[5] * b);
+    const sb = clampByte(m[6] * r + m[7] * g + m[8] * b);
+    if (tone) {
+      d[i] = clampByte(sr * gr + lift);
+      d[i + 1] = clampByte(sg * gg + lift);
+      d[i + 2] = clampByte(sb * gb + lift);
+    } else {
+      d[i] = sr;
+      d[i + 1] = sg;
+      d[i + 2] = sb;
+    }
   }
   ctx.putImageData(image, 0, 0);
 }

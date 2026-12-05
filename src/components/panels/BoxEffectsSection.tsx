@@ -1,4 +1,5 @@
 import { createEffects } from '@/constants/elements';
+import { applyColorsToAll } from '@/store/colorActions';
 import { useEditorStore } from '@/store/useEditorStore';
 import { EffectsSections } from './EffectsSections';
 
@@ -16,6 +17,7 @@ export function BoxEffectsSection() {
       effects={effects}
       update={(patch) => setBoxEffects(index, { ...effects, ...patch })}
       prefix={`Box ${index + 1}`}
+      onApplyColorsToAll={() => applyColorsToAll(effects.adjust)}
     />
   );
 }

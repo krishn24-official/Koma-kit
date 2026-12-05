@@ -13,6 +13,7 @@ import { cn } from '@/utils/cn';
 import { anchorFraction, scaleElement, stickerHeight } from '@/utils/elements';
 import { clamp } from '@/utils/math';
 import { adjustFilter, fadeMaskStyle, outlineFilter } from '@/utils/pictureEffects';
+import { ToneFilter, useToneFilterId } from './ToneFilter';
 import {
   clipsPicture,
   panSticker,
@@ -194,6 +195,7 @@ function StickerContent({
   const width = sticker.width * unit;
   const height = stickerHeight(sticker) * unit;
   const clipPath = shapeClipPath(sticker.shape, width, height, sticker.points);
+  const toneId = useToneFilterId();
 
   if (sticker.src) {
     // Show only the cropped part: the full picture, shifted inside a clipping box.
@@ -222,9 +224,10 @@ function StickerContent({
                     height: full.height,
                     left: -sticker.crop.x * full.width,
                     top: -sticker.crop.y * full.height,
-                    filter: plain ? undefined : adjustFilter(sticker.adjust),
+                    filter: plain ? undefined : adjustFilter(sticker.adjust, toneId),
                   }}
                 />
+                {!plain && <ToneFilter id={toneId} adjust={sticker.adjust} />}
               </div>
             </div>
           </div>

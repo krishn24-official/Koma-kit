@@ -13,6 +13,7 @@ import { GridCell } from './GridCell';
 import { LayoutDividers } from './LayoutDividers';
 import { ElementView } from './ElementView';
 import { FrameDrawOverlay } from './FrameDrawOverlay';
+import { grainCss, grainOf, vignetteCss, vignetteOf } from '@/utils/finish';
 import { SlideGuides } from './SlideGuides';
 
 /** Space kept around the canvas for its resize grips. */
@@ -97,6 +98,19 @@ export function TemplateCanvas() {
                 />
               ))}
             </div>
+            {/* The finish goes over everything, like in the download. */}
+            {vignetteOf(style) > 0 && (
+              <div
+                className="pointer-events-none absolute inset-0 z-20"
+                style={vignetteCss(style)}
+              />
+            )}
+            {grainOf(style) > 0 && (
+              <div
+                className="pointer-events-none absolute inset-0 z-20"
+                style={grainCss(style, canvasSize.width)}
+              />
+            )}
             <FrameDrawOverlay size={canvasSize} />
             <SlideGuides />
           </div>

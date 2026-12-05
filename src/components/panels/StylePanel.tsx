@@ -12,6 +12,9 @@ export function StylePanel() {
 
   return (
     <div className="space-y-6">
+      {/* The picked box's colors and effects first: that's what its Colors button opens. */}
+      <BoxEffectsSection />
+
       <PanelSection title="Spacing">
         <div className="space-y-4">
           <Slider
@@ -39,8 +42,30 @@ export function StylePanel() {
         <BackgroundSection />
       </PanelSection>
 
+      <PanelSection title="Finish (whole design)">
+        <div className="space-y-4">
+          <Slider
+            label="Vignette"
+            min={0}
+            max={1}
+            step={0.05}
+            value={style.vignette ?? 0}
+            onChange={(vignette) => updateStyle({ vignette })}
+            formatValue={(v) => `${Math.round(v * 100)}%`}
+          />
+          <Slider
+            label="Grain"
+            min={0}
+            max={1}
+            step={0.05}
+            value={style.grain ?? 0}
+            onChange={(grain) => updateStyle({ grain })}
+            formatValue={(v) => `${Math.round(v * 100)}%`}
+          />
+        </div>
+      </PanelSection>
+
       <BoxFadeSection />
-      <BoxEffectsSection />
     </div>
   );
 }

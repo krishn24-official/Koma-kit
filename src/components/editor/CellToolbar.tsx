@@ -1,5 +1,6 @@
 import {
   ClipboardPaste,
+  SlidersHorizontal,
   ArrowLeftRight,
   CalendarClock,
   Clapperboard,
@@ -219,6 +220,11 @@ function MediaControls({ index, item, cellRect }: MediaControlsProps) {
           label="Fill cell"
           icon={<Expand />}
           onClick={() => setTransform(DEFAULT_TRANSFORM)}
+        />
+        <IconButton
+          label="Colors & effects"
+          icon={<SlidersHorizontal />}
+          onClick={() => useUiStore.setState({ activePanel: 'style', mobilePanelOpen: true })}
         />
         <IconButton
           label="Replace"

@@ -44,6 +44,7 @@ import { EffectsSections } from './EffectsSections';
 import { FontPicker } from './FontPicker';
 import { MangaFields } from './MangaSection';
 import { PostFields } from './PostSection';
+import { applyColorsToAll } from '@/store/colorActions';
 import { TimingSection } from './TimingSection';
 
 type Update<T> = (patch: Partial<T>) => void;
@@ -343,7 +344,13 @@ function StickerFields({
           </div>
         </PanelSection>
       )}
-      {(sticker.src || frame) && <EffectsSections effects={sticker} update={update} />}
+      {(sticker.src || frame) && (
+        <EffectsSections
+          effects={sticker}
+          update={update}
+          onApplyColorsToAll={() => applyColorsToAll(sticker.adjust)}
+        />
+      )}
     </>
   );
 }
