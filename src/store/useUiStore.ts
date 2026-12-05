@@ -76,11 +76,12 @@ interface UiStore {
    * panel is put back afterwards if it was open.
    */
   colorPick: { label: string; onPick: (color: string) => void; reopenPanel: boolean } | null;
-  /** Picture (on the canvas) open in the Remove background dialog. */
   /** The picture whose background is being removed, or null. */
   bgRemove: ObjectRemoveTarget | null;
   /** The picture being cleaned up with Remove object, or null. */
   objectRemove: ObjectRemoveTarget | null;
+  /** The picture being made sharper and larger with Upscale, or null. */
+  upscale: ObjectRemoveTarget | null;
   /**
    * A finished file waiting for a tap to share it (the share sheet only opens right
    * after a tap, and long video exports outlast that).
@@ -99,6 +100,7 @@ interface UiStore {
   setVideoExport: (state: VideoExportProgress | null) => void;
   setBgRemove: (target: ObjectRemoveTarget | null) => void;
   setObjectRemove: (target: ObjectRemoveTarget | null) => void;
+  setUpscale: (target: ObjectRemoveTarget | null) => void;
   setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
   /** Ends the eyedropper, using `color` if one was picked. */
@@ -140,6 +142,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   colorPick: null,
   bgRemove: null,
   objectRemove: null,
+  upscale: null,
   readyToShare: null,
 
   setHome: (home) => set({ home, mobilePanelOpen: false }),
@@ -154,6 +157,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setVideoExport: (videoExport) => set({ videoExport }),
   setBgRemove: (bgRemove) => set({ bgRemove }),
   setObjectRemove: (objectRemove) => set({ objectRemove }),
+  setUpscale: (upscale) => set({ upscale }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>
     // The phone panel covers part of the design: hide it while picking.

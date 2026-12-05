@@ -3,6 +3,7 @@ import { SaveTemplateDialog } from '@/components/templates/SaveTemplateDialog';
 import { CellToolbar } from '@/components/editor/CellToolbar';
 import { RemoveBackgroundDialog } from '@/components/editor/RemoveBackgroundDialog';
 import { RemoveObjectDialog } from '@/components/editor/RemoveObjectDialog';
+import { UpscaleDialog } from '@/components/editor/UpscaleDialog';
 import { FrameGrabber } from '@/components/framegrab/FrameGrabber';
 import { ShareReadyDialog } from '@/components/download/ShareReadyDialog';
 import { InstallBanner } from '@/components/layout/InstallBanner';
@@ -130,6 +131,7 @@ export default function App() {
       <SaveTemplateDialog />
       <RemoveBackgroundDialog />
       <RemoveObjectDialog />
+      <UpscaleDialog />
       <ShareReadyDialog />
       <InstallBanner />
       <Toast />

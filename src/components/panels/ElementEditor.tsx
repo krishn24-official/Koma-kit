@@ -10,6 +10,7 @@ import {
   Copy,
   Crop,
   Eraser,
+  ImageUpscale,
   FlipHorizontal2,
   ImagePlus,
   Move,
@@ -290,6 +291,14 @@ function StickerFields({
                 }
               >
                 Remove object
+              </Button>
+              <Button
+                icon={<ImageUpscale />}
+                onClick={() =>
+                  useUiStore.getState().setUpscale({ kind: 'element', id: sticker.id })
+                }
+              >
+                Upscale
               </Button>
             </>
           )}

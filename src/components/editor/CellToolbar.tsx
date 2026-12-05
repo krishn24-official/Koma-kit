@@ -1,5 +1,6 @@
 import {
   Eraser,
+  ImageUpscale,
   Wand2,
   ClipboardPaste,
   SlidersHorizontal,
@@ -249,6 +250,15 @@ function MediaControls({ index, item, cellRect }: MediaControlsProps) {
             icon={<Wand2 />}
             onClick={() =>
               useUiStore.getState().setObjectRemove({ kind: 'cell', index, itemId: item.id })
+            }
+          />
+        )}
+        {item.kind === 'image' && (
+          <IconButton
+            label="Upscale (larger and sharper)"
+            icon={<ImageUpscale />}
+            onClick={() =>
+              useUiStore.getState().setUpscale({ kind: 'cell', index, itemId: item.id })
             }
           />
         )}
