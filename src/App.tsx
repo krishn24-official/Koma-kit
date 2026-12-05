@@ -7,6 +7,7 @@ import { ShareReadyDialog } from '@/components/download/ShareReadyDialog';
 import { InstallBanner } from '@/components/layout/InstallBanner';
 import { Workspace } from '@/components/editor/Workspace';
 import { Header } from '@/components/layout/Header';
+import { HomeScreen, useSkipHomeForLastDesign } from '@/components/home/HomeScreen';
 import { MobilePanel } from '@/components/layout/MobilePanel';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { ChartMobilePanel, ChartSidebar } from '@/components/chart/ChartPanels';
@@ -37,6 +38,7 @@ import { useTierStore } from '@/store/useTierStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
+import { useUiStore } from '@/store/useUiStore';
 
 export default function App() {
   useKeyboardShortcuts();
@@ -44,6 +46,8 @@ export default function App() {
   usePasteShortcut();
   useDeepLink();
   useVideoFormatDefault();
+  useSkipHomeForLastDesign();
+  const home = useUiStore((s) => s.home);
   const sheetOpen = useSheetStore((s) => s.active);
   const mosaicOpen = useMosaicStore((s) => s.active);
   const gifOpen = useGifStore((s) => s.active);
@@ -104,6 +108,8 @@ export default function App() {
               <SheetMobilePanel />
             </main>
           </>
+        ) : home ? (
+          <HomeScreen />
         ) : (
           <>
             <Sidebar />

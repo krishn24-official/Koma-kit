@@ -28,6 +28,8 @@ export interface VideoExportProgress {
 }
 
 interface UiStore {
+  /** The Home screen (pick what to make) instead of the editor. */
+  home: boolean;
   activePanel: PanelId;
   /** Whether the settings panel is expanded on small screens. */
   mobilePanelOpen: boolean;
@@ -78,6 +80,7 @@ interface UiStore {
    */
   readyToShare: File | File[] | null;
 
+  setHome: (home: boolean) => void;
   setActivePanel: (id: PanelId) => void;
   setDownloadDialogOpen: (open: boolean) => void;
   setCropRect: (rect: CellRect | null) => void;
@@ -100,8 +103,22 @@ interface UiStore {
 
 let toastId = 0;
 
+/**
+ * Home shows first, except for links that go straight somewhere: a tool (?open=…) or
+ * something shared to the installed app. It's hidden again if the last design comes back.
+ */
+function startsAtHome(): boolean {
+  try {
+    const params = new URL(window.location.href).searchParams;
+    return !['open', 'share_text', 'share_url', 'share_title'].some((key) => params.has(key));
+  } catch {
+    return true;
+  }
+}
+
 export const useUiStore = create<UiStore>()((set) => ({
-  activePanel: 'layout',
+  home: startsAtHome(),
+  activePanel: 'elements',
   mobilePanelOpen: false,
   toast: null,
   videoExport: null,
@@ -116,6 +133,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   bgRemoveId: null,
   readyToShare: null,
 
+  setHome: (home) => set({ home, mobilePanelOpen: false }),
   setActivePanel: (activePanel) => set({ activePanel }),
   setDownloadDialogOpen: (downloadDialogOpen) => set({ downloadDialogOpen }),
   setCropRect: (cropRect) => set({ cropRect }),

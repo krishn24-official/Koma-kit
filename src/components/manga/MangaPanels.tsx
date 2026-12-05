@@ -383,18 +383,3 @@ export function MangaMobilePanel() {
     </div>
   );
 }
-
-/** Entry point in the Templates tab. */
-export function MangaEntrySection() {
-  return (
-    <PanelSection title="Manga pages">
-      <Button fullWidth icon={<BookOpen />} onClick={() => useMangaStore.getState().open()}>
-        Manga page to video
-      </Button>
-      <p className="mt-2 text-xs text-neutral-500">
-        Finds the panels on a page (or PDF) and moves through them like a reader. Or cut a page into
-        its panels.
-      </p>
-    </PanelSection>
-  );
-}

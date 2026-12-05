@@ -435,14 +435,3 @@ export function ChartMobilePanel() {
     </div>
   );
 }
-
-/** Entry point in the Templates tab. */
-export function ChartEntrySection() {
-  return (
-    <PanelSection title="Season chart">
-      <Button fullWidth icon={<CalendarDays />} onClick={() => useChartStore.getState().open()}>
-        Make a season anime chart
-      </Button>
-    </PanelSection>
-  );
-}

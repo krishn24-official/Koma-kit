@@ -57,6 +57,7 @@ import { useEditorStore } from '@/store/useEditorStore';
 import { useGifStore } from '@/store/useGifStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { useUiStore } from '@/store/useUiStore';
+import { cn } from '@/utils/cn';
 import type { CellMedia, ImageTransform, PixelRect } from '@/types';
 
 /** Pastes a copied picture (shown only where the browser can read the clipboard). */
@@ -473,6 +474,9 @@ export function CellToolbar() {
   const addLayer = useEditorStore((s) => s.addLayer);
   const fitToPictures = useFitToPictures();
   const isCropping = useUiStore((s) => s.cropRect !== null);
+  // On phones the open settings panel has all of the idle bar's buttons: the canvas gets the room.
+  const panelOpen = useUiStore((s) => s.mobilePanelOpen);
+  let idle = false;
   const crop = useCrop();
   const stickerCrop = useStickerCrop();
   const mediaCrop = useMediaCrop();
@@ -703,6 +707,7 @@ export function CellToolbar() {
       </div>
     );
   } else {
+    idle = true;
     content = (
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
         <Hint>Tap a box to choose or paste a picture · Drag a line to resize</Hint>
@@ -724,7 +729,12 @@ export function CellToolbar() {
   }
 
   return (
-    <div className="flex min-h-16 shrink-0 items-center justify-center border-t border-neutral-800 bg-neutral-900/60 px-3 py-2">
+    <div
+      className={cn(
+        'flex min-h-16 shrink-0 items-center justify-center border-t border-neutral-800 bg-neutral-900/60 px-3 py-2',
+        idle && panelOpen && 'max-md:hidden',
+      )}
+    >
       {content}
     </div>
   );

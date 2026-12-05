@@ -1,4 +1,4 @@
-import { ArrowLeft, Crop, Grid3x3, ImagePlus, Images, Settings2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Crop, ImagePlus, Images, Settings2, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
@@ -227,16 +227,5 @@ export function MosaicMobilePanel() {
         })}
       </nav>
     </div>
-  );
-}
-
-/** Templates tab entry point. */
-export function MosaicEntrySection() {
-  return (
-    <PanelSection title="Photo mosaic">
-      <Button fullWidth icon={<Grid3x3 />} onClick={() => void useMosaicStore.getState().open()}>
-        Open photo mosaic
-      </Button>
-    </PanelSection>
   );
 }

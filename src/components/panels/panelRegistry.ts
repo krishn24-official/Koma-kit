@@ -1,4 +1,4 @@
-import { BookMarked, Frame, LayoutGrid, Palette, Shapes, type LucideIcon } from 'lucide-react';
+import { BookMarked, LayoutGrid, Palette, Plus, Ratio, type LucideIcon } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { PanelId } from '@/store/useUiStore';
 import { CanvasPanel } from './CanvasPanel';
@@ -16,9 +16,9 @@ export interface PanelDefinition {
 
 /** One list for both the desktop sidebar and the mobile tab bar. */
 export const PANELS: PanelDefinition[] = [
+  { id: 'elements', label: 'Add', icon: Plus, component: ElementsPanel },
   { id: 'layout', label: 'Layout', icon: LayoutGrid, component: LayoutPanel },
-  { id: 'canvas', label: 'Canvas', icon: Frame, component: CanvasPanel },
+  { id: 'canvas', label: 'Size', icon: Ratio, component: CanvasPanel },
   { id: 'style', label: 'Style', icon: Palette, component: StylePanel },
-  { id: 'elements', label: 'Elements', icon: Shapes, component: ElementsPanel },
   { id: 'templates', label: 'Templates', icon: BookMarked, component: TemplatesPanel },
 ];

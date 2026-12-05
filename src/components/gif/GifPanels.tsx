@@ -175,14 +175,3 @@ export function GifMobilePanel() {
     </div>
   );
 }
-
-/** Entry point in the Templates tab. */
-export function GifEntrySection() {
-  return (
-    <PanelSection title="GIF maker">
-      <Button fullWidth icon={<Clapperboard />} onClick={() => void useGifStore.getState().open()}>
-        Make a GIF from a clip or episode
-      </Button>
-    </PanelSection>
-  );
-}

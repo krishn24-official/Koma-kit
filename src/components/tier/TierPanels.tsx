@@ -487,14 +487,3 @@ export function TierMobilePanel() {
     </div>
   );
 }
-
-/** Entry point in the Templates tab. */
-export function TierEntrySection() {
-  return (
-    <PanelSection title="Tier list">
-      <Button fullWidth icon={<ListOrdered />} onClick={() => useTierStore.getState().open()}>
-        Make a tier list
-      </Button>
-    </PanelSection>
-  );
-}

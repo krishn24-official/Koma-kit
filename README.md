@@ -45,7 +45,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - The original sound of a chosen video is used in the preview and the export.
 
 ### Carousels and multi-picture posts
-- In the Canvas tab, *Carousel & multi-picture posts* turns the canvas into one wide design that downloads in pieces:
+- In the Size tab, *Carousel & multi-picture posts* turns the canvas into one wide design that downloads in pieces:
   - **Instagram:** 2 to 10 slides side by side, each 4:5 (1080 × 1350), 1:1 or 3:4. Let pictures and text run across the cuts and they join up as people swipe.
   - **X post:** 2, 3 or 4 pictures laid out the way X shows them in the timeline (2 side by side; 1 tall plus 2 stacked; a 2 × 2 grid), and in order when tapped.
 - Dashed cuts and slide numbers show on the canvas (not in the download). *One box per slide* makes boxes that match the cuts. New text, stickers and cards are sized for one slide.
@@ -57,27 +57,27 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - Grabbed frames (full size, JPG) collect in a tray. *Add to design* puts them into the empty boxes in order; or save them, or share them straight to X (up to 4 pictures in a post).
 
 ### Season chart
-- *Season anime chart* (welcome screen, Templates tab, or `?open=chart`) loads a season's shows from AniList (free, no account) with their covers.
+- *Season anime chart* (Home, or `?open=chart`) loads a season's shows from AniList (free, no account) with their covers.
 - **By weekday:** shows grouped by the day they air, in order, with the time on each cover, in Japan time or your own time zone. **Grid:** all shows ordered by popularity, start date or title, with the start date on each cover.
 - Pick the season and year, which kinds of show (TV, web, shorts, movies, specials), top 20/30/50 or all, and untick shows to leave them out. Titles in English, romaji or Japanese.
 - Heading, the line under it, heading font, covers per row, studio names, colors and ready-made themes. The look is remembered.
 - Download as JPG or PNG up to 2048 px wide, share it, or use it in a design.
 
 ### Tier list
-- *Tier list* (welcome screen, Templates tab, or `?open=tier`) starts with rows S to D.
+- *Tier list* (Home, or `?open=tier`) starts with rows S to D.
 - Search AniList for shows, manga or characters and tap to add them, add this season's top 20 in one tap, or upload your own pictures. New pictures wait in the Unranked tray.
 - Drag pictures into rows and reorder them. On a phone, hold a picture to drag it, or tap it and then tap a row.
 - Rename, recolor, reorder, add or remove rows, or switch to S to F or Peak/Great/Good/Mid/Dropped. Tall or square pictures, pictures per row, names on pictures, label font and colors.
 - Kept in this browser between visits. Download as JPG or PNG up to 2048 px wide, share it, or use it in a design.
 
 ### Manga page to video
-- *Manga page to video* (welcome screen, Templates tab, or `?open=manga`) takes manga pages as pictures or a PDF (up to 60 pages per PDF).
+- *Manga page to video* (Home, or `?open=manga`) takes manga pages as pictures or a PDF (up to 60 pages per PDF).
 - The panels on each page are found automatically and numbered in reading order: right to left for manga, or left to right for comics. Any box can be fixed: drag it to move it, drag its corners to resize it, drag across the page to draw a new one, or delete it.
 - **Video:** the camera shows the whole page, then glides to each panel and holds on it, with the rest of the page darkened. It can be 9:16 (Reels, TikTok), 4:5, 1:1 or 16:9, 1080p or 720p, with a chosen time per panel. Preview it, then download or share the MP4.
 - **Panel pictures:** each panel saved as its own full-size JPG, in reading order, for an X post or a carousel. They can also go straight into the design's boxes.
 
 ### GIF maker
-- *Make a GIF* (welcome screen, Templates tab, `?open=gif`, or the clapperboard button on a video box) opens a clip or a whole episode on its own.
+- *Make a GIF* (Home, `?open=gif`, or the clapperboard button on a video box) opens a clip or a whole episode on its own.
 - Find the moment on the full-length bar, then set the start and end on the filmstrip by dragging its two handles (arrow keys nudge them by 0.1 s, Shift+arrow by 1 s) or with *Start here* / *End here*. The moment loops in the preview (Space plays/pauses). Up to 30 seconds.
 - Add a meme-style caption at the top or bottom: any font, size, text and outline color.
 - Only the frames the GIF needs are read from the video, so long episodes work too. No watermark.
@@ -156,8 +156,9 @@ src/
 ├── components/
 │   ├── ui/                   # reusable primitives (Button, Slider, ColorPicker, …)
 │   ├── editor/               # canvas, boxes, elements, crop frames, toolbar
+│   ├── home/                 # Home screen: continue, new design, the tools
 │   ├── timeline/             # playback bar and tracks
-│   ├── panels/               # Layout / Canvas / Style / Elements panels + registry
+│   ├── panels/               # Add / Layout / Size / Style / Templates tabs + registry
 │   ├── download/             # download dialog and options
 │   └── layout/               # Header, Sidebar, MobilePanel
 └── styles/index.css
