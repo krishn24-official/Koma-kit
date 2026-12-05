@@ -9,6 +9,7 @@ import {
   LockOpen,
   MessageCircle,
   MessageSquareQuote,
+  MoveUpRight,
   RectangleHorizontal,
   Timer,
   Triangle,
@@ -36,6 +37,7 @@ import { ImagesSection } from './ImagesSection';
 import { TimedImageDialog } from './TimedImageDialog';
 import { MangaAddButtons } from './MangaSection';
 import { PostAddButton } from './PostSection';
+import { ShapeAddButtons } from './ShapeSection';
 import { VoiceNoteSection } from './VoiceNoteSection';
 
 const TYPE_ICON: Record<ElementType, LucideIcon> = {
@@ -44,6 +46,7 @@ const TYPE_ICON: Record<ElementType, LucideIcon> = {
   badge: RectangleHorizontal,
   manga: MessageCircle,
   post: MessageSquareQuote,
+  shape: MoveUpRight,
 };
 
 /** Everything that can be added to a design, and the settings of the picked piece. */
@@ -113,6 +116,10 @@ export function ElementsPanel() {
         <div className="mt-2 grid grid-cols-2 gap-2">
           <FrameButtons />
         </div>
+      </PanelSection>
+
+      <PanelSection title="Arrows & shapes">
+        <ShapeAddButtons />
       </PanelSection>
 
       <PanelSection title="Characters">

@@ -4,6 +4,8 @@ import type {
   MangaElement,
   MangaKind,
   PostElement,
+  ShapeElement,
+  ShapeKind,
   PictureBorder,
   PictureEffects,
   StickerAdjust,
@@ -52,6 +54,8 @@ export const NO_ADJUST: Required<StickerAdjust> = {
   temperature: 0,
   tint: 0,
   fade: 0,
+  blur: 0,
+  sharpen: 0,
 };
 export const NO_BORDER: PictureBorder = { width: 0, color: '#ffffff' };
 
@@ -116,6 +120,29 @@ export const createBadge = (patch: Partial<BadgeElement> = {}): BadgeElement => 
   paddingX: 1.6,
   paddingY: 0.45,
   roundness: 1,
+  ...patch,
+});
+
+const SHAPE_DEFAULTS: Record<ShapeKind, Partial<ShapeElement>> = {
+  arrow: { width: 360, height: 60, strokeWidth: 16, rotation: -30 },
+  line: { width: 400, height: 12, strokeWidth: 12, color: '#ffffff' },
+  rect: { width: 420, height: 280, strokeWidth: 10 },
+  ellipse: { width: 320, height: 320, strokeWidth: 10 },
+};
+
+/** An arrow, line, box or circle (red by default: for pointing at things). */
+export const createShape = (kind: ShapeKind, patch: Partial<ShapeElement> = {}): ShapeElement => ({
+  ...base(),
+  type: 'shape',
+  kind,
+  width: 300,
+  height: 300,
+  color: '#ef4444',
+  strokeWidth: 10,
+  fill: null,
+  roundness: 0.15,
+  dashed: false,
+  ...SHAPE_DEFAULTS[kind],
   ...patch,
 });
 

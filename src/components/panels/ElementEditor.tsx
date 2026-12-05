@@ -44,6 +44,7 @@ import { EffectsSections } from './EffectsSections';
 import { FontPicker } from './FontPicker';
 import { MangaFields } from './MangaSection';
 import { PostFields } from './PostSection';
+import { ShapeFields } from './ShapeSection';
 import { applyColorsToAll } from '@/store/colorActions';
 import { TimingSection } from './TimingSection';
 
@@ -523,13 +524,17 @@ export function ElementEditor({ element }: { element: CanvasElement }) {
       {element.type === 'sticker' && <StickerFields sticker={element} update={update} />}
       {element.type === 'badge' && <BadgeFields badge={element} update={update} />}
       {element.type === 'manga' && <MangaFields manga={element} update={update} />}
+      {element.type === 'shape' && <ShapeFields shape={element} update={update} />}
       {element.type === 'post' && <PostFields post={element} update={update} />}
 
       {!element.timing && <TimingSection element={element} />}
 
       <PanelSection
         title={
-          element.type === 'badge' || element.type === 'manga' || element.type === 'post'
+          element.type === 'badge' ||
+          element.type === 'manga' ||
+          element.type === 'post' ||
+          element.type === 'shape'
             ? 'Position'
             : 'Size & position'
         }

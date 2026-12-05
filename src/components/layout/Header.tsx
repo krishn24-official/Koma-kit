@@ -65,7 +65,7 @@ export function Header() {
                 disabled={!canRedo || busy}
                 onClick={() => redo()}
               />
-                <Button
+              <Button
                 variant="ghost"
                 size="sm"
                 icon={<Save />}

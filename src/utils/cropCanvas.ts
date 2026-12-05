@@ -112,6 +112,14 @@ export function cropCanvas(input: CropInput, crop: CellRect): CropResult {
         strokeWidth: moved.strokeWidth * k,
       };
     }
+    if (moved.type === 'shape') {
+      return {
+        ...moved,
+        width: moved.width * k,
+        height: moved.height * k,
+        strokeWidth: moved.strokeWidth * k,
+      };
+    }
     if (moved.type === 'badge') {
       return { ...moved, fontSize: moved.fontSize * k, borderWidth: moved.borderWidth * k };
     }

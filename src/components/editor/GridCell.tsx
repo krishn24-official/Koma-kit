@@ -136,7 +136,7 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
             className="absolute inset-0"
             style={{ filter: effects ? adjustFilter(effects.adjust, toneId) : undefined }}
           >
-            {effects && <ToneFilter id={toneId} adjust={effects.adjust} />}
+            {effects && <ToneFilter id={toneId} adjust={effects.adjust} unit={unit} />}
             {item.kind === 'video' && (
               <CellVideoView key={item.id} index={index} item={item} size={size} />
             )}

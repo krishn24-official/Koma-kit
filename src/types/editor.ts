@@ -318,6 +318,10 @@ export interface StickerAdjust {
   tint?: number;
   /** 0–1: lifts the blacks for a faded film look. */
   fade?: number;
+  /** Blur radius in design units (0 = sharp). */
+  blur?: number;
+  /** 0–1: how much edges are sharpened (unsharp mask). */
+  sharpen?: number;
 }
 
 /** A label in a rounded box, e.g. "NEW INFO". */
@@ -432,8 +436,28 @@ export interface PostElement extends ElementBase {
   sourceUrl: string;
 }
 
+export type ShapeKind = 'arrow' | 'line' | 'rect' | 'ellipse';
+
+/** An arrow, line, box or circle drawn on top, e.g. to point at something. */
+export interface ShapeElement extends ElementBase {
+  type: 'shape';
+  kind: ShapeKind;
+  /** Box size in design units. Arrows and lines run along the width (rotate to aim them). */
+  width: number;
+  height: number;
+  /** Line color. */
+  color: string;
+  /** Line thickness in design units. */
+  strokeWidth: number;
+  /** Inside of a box or circle, or null for none. */
+  fill: string | null;
+  /** Box corners: 0 = square, 1 = as round as the box allows. */
+  roundness: number;
+  dashed: boolean;
+}
+
 export type CanvasElement =
-  TextElement | StickerElement | BadgeElement | MangaElement | PostElement;
+  TextElement | StickerElement | BadgeElement | MangaElement | PostElement | ShapeElement;
 export type ElementType = CanvasElement['type'];
 
 /**

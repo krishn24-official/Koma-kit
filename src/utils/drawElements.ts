@@ -5,6 +5,7 @@ import { drawManga } from './manga';
 import { cachedPostLayout, drawPost } from './post';
 import { anchorFraction } from './elements';
 import { renderStickerLayer } from './pictureEffects';
+import { drawShape } from './shapes';
 import { getBadgeRenderStyle, getTextRenderStyle, textBoxRadius } from './textStyle';
 
 type Ctx = CanvasRenderingContext2D;
@@ -170,6 +171,7 @@ export function drawElements(
     if (el.type === 'text') drawText(ctx, el, unit);
     else if (el.type === 'sticker') drawSticker(ctx, el, unit, stickers.get(el.id));
     else if (el.type === 'manga') drawManga(ctx, el, unit);
+    else if (el.type === 'shape') drawShape(ctx, el, unit);
     else if (el.type === 'post') {
       drawPost(
         ctx,

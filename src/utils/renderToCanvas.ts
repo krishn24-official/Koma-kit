@@ -97,7 +97,7 @@ function drawBoxWithEffects(
   box.ctx.imageSmoothingQuality = 'high';
   box.ctx.clip(new Path2D(outline));
   drawMedia(box.ctx, local, item, source);
-  if (hasAdjust(effects.adjust)) applyAdjust(box.ctx, w, h, effects.adjust);
+  if (hasAdjust(effects.adjust)) applyAdjust(box.ctx, w, h, effects.adjust, unit);
   if (fade) drawBoxFade(box.ctx, local, fade);
   if (hasFade(effects.fade)) applyFade(box.ctx, w, h, effects.fade);
   strokeShapeBorder(box.ctx, outline, effects.border.width * unit, effects.border.color);

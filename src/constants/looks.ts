@@ -16,9 +16,21 @@ const look = (id: string, label: string, patch: Partial<StickerAdjust>): Look =>
     temperature: 0,
     tint: 0,
     fade: 0,
+    blur: 0,
+    sharpen: 0,
     ...patch,
   },
 });
+
+/** The color settings a look sets (blur and sharpness are left as they are). */
+export const COLOR_KEYS = [
+  'brightness',
+  'contrast',
+  'saturation',
+  'temperature',
+  'tint',
+  'fade',
+] as const satisfies ReadonlyArray<keyof StickerAdjust>;
 
 /** One-tap color settings for a picture. Each just sets the sliders, so it can be tuned after. */
 export const LOOKS: Look[] = [

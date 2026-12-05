@@ -14,6 +14,7 @@ import { anchorFraction, scaleElement, stickerHeight } from '@/utils/elements';
 import { clamp } from '@/utils/math';
 import { adjustFilter, fadeMaskStyle, outlineFilter } from '@/utils/pictureEffects';
 import { ToneFilter, useToneFilterId } from './ToneFilter';
+import { ShapeContent } from './ShapeView';
 import {
   clipsPicture,
   panSticker,
@@ -227,7 +228,7 @@ function StickerContent({
                     filter: plain ? undefined : adjustFilter(sticker.adjust, toneId),
                   }}
                 />
-                {!plain && <ToneFilter id={toneId} adjust={sticker.adjust} />}
+                {!plain && <ToneFilter id={toneId} adjust={sticker.adjust} unit={unit} />}
               </div>
             </div>
           </div>
@@ -482,6 +483,7 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
       )}
       {element.type === 'badge' && <BadgeContent badge={element} unit={unit} />}
       {element.type === 'manga' && <MangaContent manga={element} unit={unit} />}
+      {element.type === 'shape' && <ShapeContent shape={element} unit={unit} />}
       {element.type === 'post' && <PostContent post={element} unit={unit} />}
       {element.type === 'manga' && isSelected && !element.locked && (
         <TailHandle manga={element} unit={unit} />

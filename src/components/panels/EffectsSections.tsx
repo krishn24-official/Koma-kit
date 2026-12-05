@@ -11,7 +11,7 @@ import type {
   StickerGlow,
   StickerShadow,
 } from '@/types';
-import { LOOKS } from '@/constants/looks';
+import { COLOR_KEYS, LOOKS } from '@/constants/looks';
 import { cn } from '@/utils/cn';
 import { fullAdjust, hasAdjust, hasFade } from '@/utils/pictureEffects';
 
@@ -50,8 +50,9 @@ const signed = (v: number) => {
   return n > 0 ? `+${n}` : String(n);
 };
 
-const sameAdjust = (a: Required<StickerAdjust>, b: Required<StickerAdjust>) =>
-  (Object.keys(a) as (keyof StickerAdjust)[]).every((key) => Math.abs(a[key] - b[key]) < 1e-6);
+/** Same colors (a look doesn't touch blur and sharpness). */
+const sameColors = (a: Required<StickerAdjust>, b: Required<StickerAdjust>) =>
+  COLOR_KEYS.every((key) => Math.abs(a[key] - b[key]) < 1e-6);
 
 interface EffectsSectionsProps {
   effects: PictureEffects;
@@ -83,7 +84,7 @@ export function EffectsSections({
   return (
     <>
       <PanelSection
-        title={title('Picture colors')}
+        title={title('Colors & detail')}
         action={
           hasAdjust(adjust) && <ResetButton onClick={() => update({ adjust: { ...NO_ADJUST } })} />
         }
@@ -93,13 +94,17 @@ export function EffectsSections({
             <p className="mb-2 text-sm text-neutral-300">Looks</p>
             <div className="grid grid-cols-3 gap-2">
               {LOOKS.map((look) => {
-                const active = sameAdjust(full, look.adjust);
+                const active = sameColors(full, look.adjust);
                 return (
                   <button
                     key={look.id}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => update({ adjust: { ...look.adjust } })}
+                    onClick={() =>
+                      update({
+                        adjust: { ...look.adjust, blur: full.blur, sharpen: full.sharpen },
+                      })
+                    }
                     className={cn(
                       'rounded-lg border px-2 py-2 text-xs font-medium transition-colors',
                       active
@@ -166,6 +171,24 @@ export function EffectsSections({
             value={full.fade}
             onChange={(fade) => setAdjust({ fade })}
             formatValue={percent}
+          />
+          <Slider
+            label="Sharpness"
+            min={0}
+            max={1}
+            step={0.05}
+            value={full.sharpen}
+            onChange={(sharpen) => setAdjust({ sharpen })}
+            formatValue={percent}
+          />
+          <Slider
+            label="Blur"
+            min={0}
+            max={30}
+            step={0.5}
+            value={full.blur}
+            onChange={(blur) => setAdjust({ blur })}
+            formatValue={round}
           />
           {onApplyColorsToAll && (
             <Button size="sm" fullWidth icon={<CopyCheck />} onClick={onApplyColorsToAll}>

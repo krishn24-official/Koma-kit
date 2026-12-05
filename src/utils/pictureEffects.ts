@@ -33,14 +33,26 @@ export const fullAdjust = (a: StickerAdjust): Required<StickerAdjust> => ({
   temperature: a.temperature ?? 0,
   tint: a.tint ?? 0,
   fade: a.fade ?? 0,
+  blur: a.blur ?? 0,
+  sharpen: a.sharpen ?? 0,
 });
+
+/** Blur and sharpness (an SVG filter on screen, a canvas blur in the download). */
+const hasDetail = (a: StickerAdjust): boolean => (a.blur ?? 0) > 0 || (a.sharpen ?? 0) > 0;
+
+/** Sharpening looks at edges this wide (design units). */
+export const SHARPEN_RADIUS = 1.6;
+/** Sharpness 1 adds this much of the difference from the blurred picture. */
+export const SHARPEN_MAX = 1.5;
 
 /** Temperature, tint and fade: one color matrix (an SVG filter on screen). */
 const hasTone = (a: StickerAdjust): boolean =>
   (a.temperature ?? 0) !== 0 || (a.tint ?? 0) !== 0 || (a.fade ?? 0) !== 0;
 
-export const hasAdjust = (a: StickerAdjust): boolean =>
+const hasColor = (a: StickerAdjust): boolean =>
   a.brightness !== 1 || a.contrast !== 1 || a.saturation !== 1 || hasTone(a);
+
+export const hasAdjust = (a: StickerAdjust): boolean => hasColor(a) || hasDetail(a);
 
 /**
  * Temperature, tint and fade as per-channel gains plus a lift, all 0–1 values:
@@ -95,10 +107,10 @@ export function fadeMaskStyle(fade: StickerFade): CSSProperties {
 export const adjustFilter = (a: StickerAdjust, toneFilterId: string): string | undefined => {
   if (!hasAdjust(a)) return undefined;
   const base = `brightness(${a.brightness}) contrast(${a.contrast}) saturate(${a.saturation})`;
-  return hasTone(a) ? `${base} url(#${toneFilterId})` : base;
+  return hasTone(a) || hasDetail(a) ? `${base} url(#${toneFilterId})` : base;
 };
 
-export { hasTone };
+export { hasDetail, hasTone };
 
 /** Glow and shadow as CSS drop-shadows (blur radius = canvas shadowBlur). */
 export function outlineFilter(
@@ -126,7 +138,7 @@ const clampByte = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v);
  * Same math as CSS brightness() → contrast() → saturate() → the tone matrix (temperature,
  * tint, fade), clamped after each step.
  */
-export function applyAdjust(ctx: CanvasRenderingContext2D, w: number, h: number, a: StickerAdjust) {
+function applyColors(ctx: CanvasRenderingContext2D, w: number, h: number, a: StickerAdjust) {
   const tone = hasTone(a);
   const { gain, lift: lift01 } = toneMatrix(a);
   const k = 1 - lift01;
@@ -165,6 +177,67 @@ export function applyAdjust(ctx: CanvasRenderingContext2D, w: number, h: number,
     }
   }
   ctx.putImageData(image, 0, 0);
+}
+
+/**
+ * A blurred copy of what `ctx` holds, as pixels. The canvas blur fades into the
+ * transparent outside; reading the pixels back divides that out, so the edge colors
+ * stay true (the SVG filter does the same by making the blur opaque).
+ */
+function blurredPixels(ctx: CanvasRenderingContext2D, w: number, h: number, radius: number) {
+  const copy = makeCanvas(w, h);
+  copy.ctx.filter = `blur(${radius}px)`;
+  copy.ctx.drawImage(ctx.canvas, 0, 0);
+  return copy.ctx.getImageData(0, 0, w, h).data;
+}
+
+/** Blur, then sharpen (unsharp mask); each keeps the picture's own transparency. */
+function applyDetail(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  a: StickerAdjust,
+  unit: number,
+) {
+  // Browsers without canvas filters (older Safari) leave the picture as it is.
+  if (!('filter' in ctx)) return;
+  const blur = (a.blur ?? 0) * unit;
+  if (blur > 0) {
+    const image = ctx.getImageData(0, 0, w, h);
+    const soft = blurredPixels(ctx, w, h, blur);
+    const d = image.data;
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = soft[i]!;
+      d[i + 1] = soft[i + 1]!;
+      d[i + 2] = soft[i + 2]!;
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+  const amount = (a.sharpen ?? 0) * SHARPEN_MAX;
+  if (amount > 0) {
+    const image = ctx.getImageData(0, 0, w, h);
+    const soft = blurredPixels(ctx, w, h, SHARPEN_RADIUS * unit);
+    const d = image.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue;
+      d[i] = clampByte((1 + amount) * d[i]! - amount * soft[i]!);
+      d[i + 1] = clampByte((1 + amount) * d[i + 1]! - amount * soft[i + 1]!);
+      d[i + 2] = clampByte((1 + amount) * d[i + 2]! - amount * soft[i + 2]!);
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+}
+
+/** Colors, then blur and sharpness: the same steps as the editor's filters. */
+export function applyAdjust(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  a: StickerAdjust,
+  unit: number,
+) {
+  if (hasColor(a)) applyColors(ctx, w, h, a);
+  if (hasDetail(a)) applyDetail(ctx, w, h, a, unit);
 }
 
 export function applyFade(ctx: CanvasRenderingContext2D, w: number, h: number, fade: StickerFade) {
@@ -279,7 +352,7 @@ export function renderStickerLayer(
   }
   base.ctx.drawImage(image, crop.x * nw, crop.y * nh, crop.w * nw, crop.h * nh, 0, 0, w, h);
   base.ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (hasAdjust(sticker.adjust)) applyAdjust(base.ctx, w, h, sticker.adjust);
+  if (hasAdjust(sticker.adjust)) applyAdjust(base.ctx, w, h, sticker.adjust, unit);
   if (hasFade(sticker.fade)) applyFade(base.ctx, w, h, sticker.fade);
   // The border isn't faded: it's drawn after the fade, just inside the shape's edge.
   strokeShapeBorder(

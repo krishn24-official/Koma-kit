@@ -37,7 +37,9 @@ export function SegmentedControl<T extends string | number>({
             onClick={() => onChange(option.value)}
             className={cn(
               'flex flex-col items-center rounded-lg px-2 py-2 text-sm font-medium transition-colors',
-              active ? 'bg-neutral-100 text-neutral-900' : 'text-neutral-400 hover:text-neutral-100',
+              active
+                ? 'bg-neutral-100 text-neutral-900'
+                : 'text-neutral-400 hover:text-neutral-100',
             )}
           >
             {option.label}

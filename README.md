@@ -18,7 +18,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - Upload per box (tap or drag & drop) or many at once. Swap, replace or remove.
 - Pan (drag) and zoom (wheel, pinch, slider or +/−), plus *Fit whole picture* and *Fill box*.
 - **Box fade:** a color gradient over a box from the left, right, both sides, bottom or evenly, so text stays readable.
-- **Picture colors** (boxes and pictures on the canvas, from the box's *Colors & effects* button): one-tap looks (Warm, Cool night, Vivid, Faded film, Dreamy, Manga B&W) and sliders for brightness, contrast, saturation, temperature, tint and fade. *Use these colors on every picture* copies them to all pictures in one undo step. The editor shows them with CSS and an SVG color matrix, and the download does the same math on the pixels, so they match.
+- **Picture colors** (boxes and pictures on the canvas, from the box's *Colors & effects* button): one-tap looks (Warm, Cool night, Vivid, Faded film, Dreamy, Manga B&W) and sliders for brightness, contrast, saturation, temperature, tint and fade, plus sharpness and blur. *Use these colors on every picture* copies the colors (not the blur or sharpness) to all pictures in one undo step. The editor shows them with CSS and an SVG color matrix, and the download does the same math on the pixels, so they match.
 
 ### Canvas
 - **Sizes:** ratios (4:5, 1:1, 3:4, 2:3, 16:9, 9:16), platform presets (X post, X header, Instagram post and square, Story/Reels/TikTok, YouTube thumbnail, Pinterest pin) and custom width × height.
@@ -32,6 +32,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 ### Elements (on top of the canvas)
 - **Text:** anime-style and display fonts (Bangers, Anton, Luckiest Guy, Bungee and more) and Japanese fonts (Noto Sans JP, Dela Gothic One, Reggae One, Potta One and more), left/center/right alignment, letter spacing, outline, shadow, a **gradient fill** and a colored **box behind the text**.
 - **Logos and pictures:** upload any PNG/JPG (transparent PNGs work best). Templates include empty slots you tap to fill. **Crop** a logo to cut off unwanted edges. **Remove background:** *Auto* keeps the anime character and removes everything else, using an anime cut-out model that runs on the device (a 176 MB download the first time, then kept in the browser; the picture is never uploaded). Or tap the background color to make it transparent (only the tapped area or that color everywhere, with a tolerance slider); taps also clean up what Auto leaves.
+- **Arrows and shapes:** arrow, line, box and circle, to point at or circle something. Color, thickness, dashed lines, rounded corners and an optional fill; rotate to aim. On a phone, thin lines have a finger-sized area to grab.
 - **Manga bubbles and effects:** speech, thought and shout bubbles and caption boxes with text (drag the blue dot to point the tail), plus speed lines and focus lines. *Shuffle* gives the spikes and lines a new random shape.
 - **Post cards:** a post on X as a card (name, check mark, handle, text with blue hashtags, mentions and links, a picture or clip, date, views, and replies/reposts/likes). Paste a post's link to import it (a clip or GIF comes with it, at most 720p), or type it in and upload your own picture or video. A clip plays in step with the timeline and goes into video downloads with its sound (switch it off or make it repeat). Light, dim or dark, with width, text size, corners and shadow. Put it over a picture, a gradient or a video for "post to Reels" clips. Shortcuts: paste a post link anywhere on the editor (`Ctrl+V`), tap *Paste link* after copying one in X, or share a post from the X app to the installed Koma Kit.
 - **Install as an app:** Chrome on Android (and desktop) can install Koma Kit to the home screen; the editor offers it once. The installed app appears in the phone's Share menu, so sharing a post from X opens it as a ready post card.
@@ -147,6 +148,7 @@ src/
 │   ├── drawElements.ts       # draws text, logos and badges
 │   ├── background.ts         # backgrounds and box fades
 │   ├── finish.ts             # vignette and grain over the whole design
+│   ├── shapes.ts             # arrows, lines, boxes and circles (paths for screen and download)
 │   ├── cropCanvas.ts         # canvas crop that keeps content in place
 │   ├── timeline.ts           # which item shows when, trim math
 │   ├── videoExport.ts        # MP4 encoder (lazy-loaded)
