@@ -1,4 +1,5 @@
 import {
+  Eraser,
   Wand2,
   ClipboardPaste,
   SlidersHorizontal,
@@ -233,6 +234,15 @@ function MediaControls({ index, item, cellRect }: MediaControlsProps) {
           onClick={() => inputRef.current?.click()}
         />
         <PasteButton target={{ kind: 'cell', index }} label="Paste to replace" />
+        {item.kind === 'image' && (
+          <IconButton
+            label="Remove background"
+            icon={<Eraser />}
+            onClick={() =>
+              useUiStore.getState().setBgRemove({ kind: 'cell', index, itemId: item.id })
+            }
+          />
+        )}
         {item.kind === 'image' && (
           <IconButton
             label="Remove object (paint over it)"

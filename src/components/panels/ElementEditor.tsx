@@ -277,7 +277,9 @@ function StickerFields({
               </Button>
               <Button
                 icon={<Eraser />}
-                onClick={() => useUiStore.getState().setBgRemoveId(sticker.id)}
+                onClick={() =>
+                  useUiStore.getState().setBgRemove({ kind: 'element', id: sticker.id })
+                }
               >
                 Remove background
               </Button>

@@ -17,6 +17,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 ### Pictures and videos in boxes
 - Upload per box (tap or drag & drop) or many at once. Swap, replace or remove.
 - Pan (drag) and zoom (wheel, pinch, slider or +/−), plus *Fit whole picture* and *Fill box*.
+- **Remove background** works on box pictures too (eraser button on the box's toolbar), the same as for pictures on the canvas below. The removed parts show the design's background through the box.
 - **Remove object:** paint over text, a logo, a watermark or a person (in a box or on a picture on the canvas) and an AI model fills it with matching background. It runs on the device (a 28 MB download the first time, then kept in the browser; the picture is never uploaded). Paint again for leftovers, *Undo removal* steps back, and *Done* puts the cleaned picture in the design. Small things work best; big areas can come out smeared.
 - **Box fade:** a color gradient over a box from the left, right, both sides, bottom or evenly, so text stays readable.
 - **Picture colors** (boxes and pictures on the canvas, from the box's *Colors & effects* button): one-tap looks (Warm, Cool night, Vivid, Faded film, Dreamy, Manga B&W) and sliders for brightness, contrast, saturation, temperature, tint and fade, plus sharpness and blur. *Use these colors on every picture* copies the colors (not the blur or sharpness) to all pictures in one undo step. The editor shows them with CSS and an SVG color matrix, and the download does the same math on the pixels, so they match.

@@ -5,11 +5,11 @@ import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
 import { CUTOUT_MODEL_BYTES, deleteCutoutModel, isCutoutModelSaved } from '@/constants/cutoutModel';
-import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
 import { canvasToBlob } from '@/utils/download';
 import { loadImage } from '@/utils/media';
 import { removeColors, type ColorPick } from '@/utils/removeColor';
+import { putBack, usePictureTarget } from './pictureTarget';
 
 /** Longest side worked on while previewing (fast on phones) and when applying. */
 const PREVIEW_SIDE = 1024;
@@ -44,7 +44,8 @@ function readPixels(image: Source, maxSide: number): ImageData {
 }
 
 /**
- * Remove background from a picture on the canvas (shown whole, without crop or effects):
+ * Remove background from a picture on the canvas or in a box (shown whole, without crop
+ * or effects):
  * - Auto: the anime cut-out model keeps the character (downloaded once, runs on the
  *   device).
  * - Taps: each tap makes that color transparent (several taps remove several areas or
@@ -52,12 +53,10 @@ function readPixels(image: Source, maxSide: number): ImageData {
  * Apply replaces the picture with a transparent PNG (Undo brings the original back).
  */
 export function RemoveBackgroundDialog() {
-  const id = useUiStore((s) => s.bgRemoveId);
-  const close = () => useUiStore.getState().setBgRemoveId(null);
-  const sticker = useEditorStore((s) =>
-    s.elements.find((el) => el.id === id && el.type === 'sticker'),
-  );
-  const src = sticker?.type === 'sticker' ? sticker.src : null;
+  const target = useUiStore((s) => s.bgRemove);
+  const close = () => useUiStore.getState().setBgRemove(null);
+  const picture = usePictureTarget(target);
+  const src = picture?.src ?? null;
 
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const preview = useRef<ImageData | null>(null);
@@ -94,13 +93,13 @@ export function RemoveBackgroundDialog() {
   }, [src]);
 
   useEffect(() => {
-    if (!id) return;
+    if (!target) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') useUiStore.getState().setBgRemoveId(null);
+      if (e.key === 'Escape') useUiStore.getState().setBgRemove(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [id]);
+  }, [target]);
 
   // The preview works on the cut-out once there is one.
   useEffect(() => {
@@ -119,7 +118,7 @@ export function RemoveBackgroundDialog() {
     canvas.getContext('2d')!.putImageData(result, 0, 0);
   }, [image, auto, picks, tolerance, mode]);
 
-  if (!id || !sticker || sticker.type !== 'sticker' || !src) return null;
+  if (!target || !picture || !src) return null;
 
   const onTap = (e: PointerEvent<HTMLCanvasElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -190,15 +189,10 @@ export function RemoveBackgroundDialog() {
       canvas.height = result.height;
       canvas.getContext('2d')!.putImageData(result, 0, 0);
       const blob = await canvasToBlob(canvas, 'image/png');
-      const base = (sticker.file?.name ?? 'picture').replace(/\.[^.]+$/, '');
+      const base = (picture.file?.name ?? 'picture').replace(/\.[^.]+$/, '');
       const file = new File([blob], `${base}-cutout.png`, { type: 'image/png' });
-      // Same shape, so the crop (fractions of the picture) still fits.
-      useEditorStore.getState().updateElement(sticker.id, {
-        src: URL.createObjectURL(file),
-        file,
-        naturalWidth: result.width,
-        naturalHeight: result.height,
-      });
+      // Same shape, so the crop and zoom (fractions of the picture) still fit.
+      putBack(target, picture, file, result.width, result.height);
       useUiStore.getState().showToast('Background removed', 'success');
       close();
     } catch {

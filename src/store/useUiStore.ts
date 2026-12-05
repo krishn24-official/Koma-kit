@@ -77,7 +77,8 @@ interface UiStore {
    */
   colorPick: { label: string; onPick: (color: string) => void; reopenPanel: boolean } | null;
   /** Picture (on the canvas) open in the Remove background dialog. */
-  bgRemoveId: string | null;
+  /** The picture whose background is being removed, or null. */
+  bgRemove: ObjectRemoveTarget | null;
   /** The picture being cleaned up with Remove object, or null. */
   objectRemove: ObjectRemoveTarget | null;
   /**
@@ -96,7 +97,7 @@ interface UiStore {
   setFrameDraw: (draw: UiStore['frameDraw']) => void;
   setDrawUndo: (undo: UiStore['drawUndo']) => void;
   setVideoExport: (state: VideoExportProgress | null) => void;
-  setBgRemoveId: (id: string | null) => void;
+  setBgRemove: (target: ObjectRemoveTarget | null) => void;
   setObjectRemove: (target: ObjectRemoveTarget | null) => void;
   setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
@@ -137,7 +138,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   frameDraw: null,
   drawUndo: null,
   colorPick: null,
-  bgRemoveId: null,
+  bgRemove: null,
   objectRemove: null,
   readyToShare: null,
 
@@ -151,7 +152,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setFrameDraw: (frameDraw) => set({ frameDraw }),
   setDrawUndo: (drawUndo) => set({ drawUndo }),
   setVideoExport: (videoExport) => set({ videoExport }),
-  setBgRemoveId: (bgRemoveId) => set({ bgRemoveId }),
+  setBgRemove: (bgRemove) => set({ bgRemove }),
   setObjectRemove: (objectRemove) => set({ objectRemove }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>
