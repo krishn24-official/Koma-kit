@@ -1,4 +1,4 @@
-import { Download, ImagePlus, ScanFace, Trash2, X } from 'lucide-react';
+import { Download, ImagePlus, PenLine, ScanFace, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
@@ -10,6 +10,8 @@ import { DEFAULT_TRANSFORM, EXPORT_MIME } from '@/constants/editor';
 import { confirmFaceModel } from '@/store/faceActions';
 import { getTemplateSnapshot } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
+import { usePostSetStore } from '@/store/usePostSetStore';
+import { useTemplatesStore } from '@/store/useTemplatesStore';
 import { useUiStore } from '@/store/useUiStore';
 import type { ImageTransform, TextElement } from '@/types';
 import { numbered, postSnapshot, type BatchPost } from '@/utils/batchPosts';
@@ -19,6 +21,7 @@ import { clampTransform, getImageSize } from '@/utils/imageTransform';
 import { getCellRects } from '@/utils/layoutMath';
 import { loadImage, readMediaFile } from '@/utils/media';
 import { renderStill, type TemplateSnapshot } from '@/utils/renderToCanvas';
+import { captureDesign } from '@/utils/savedTemplates';
 
 /** Most posts made at once (memory on phones). */
 const MAX_POSTS = 30;
@@ -197,6 +200,26 @@ export function BatchPostsDialog() {
     } finally {
       setBusy(null);
     }
+  };
+
+  /**
+   * Opens the posts as a post set: each its own design in the editor, with every tool
+   * (the bar above the canvas switches between them).
+   */
+  const editEach = () => {
+    if (!base || posts.length === 0) return;
+    const s = useEditorStore.getState();
+    const list = posts.map((post) => {
+      const snap = postSnapshot(base, post, box, textId);
+      return {
+        name: post.media.fileName.replace(/\.[^.]+$/, '') || 'Post',
+        design: captureDesign({ ...s, cells: snap.cells, elements: snap.elements }, true),
+      };
+    });
+    useTemplatesStore.getState().clearCurrent();
+    usePostSetStore.getState().start(list);
+    close();
+    toast(`${list.length} posts open: tap a number above the picture to edit each`, 'success');
   };
 
   const downloadAll = async () => {
@@ -412,16 +435,20 @@ export function BatchPostsDialog() {
                 Center on faces
               </Button>
             </div>
-            <Button
-              variant="primary"
-              size="lg"
-              fullWidth
-              icon={<Download />}
-              loading={busy !== null}
-              onClick={() => void downloadAll()}
-            >
-              Download {posts.length} {posts.length === 1 ? 'post' : 'posts'}
-            </Button>
+            <div className="grid grid-cols-2 gap-2">
+              <Button size="lg" icon={<PenLine />} disabled={busy !== null} onClick={editEach}>
+                Edit each
+              </Button>
+              <Button
+                variant="primary"
+                size="lg"
+                icon={<Download />}
+                loading={busy !== null}
+                onClick={() => void downloadAll()}
+              >
+                Download {posts.length}
+              </Button>
+            </div>
           </div>
         )}
       </div>
