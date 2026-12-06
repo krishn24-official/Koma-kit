@@ -24,6 +24,7 @@ import {
   Grip,
   PencilLine,
   PersonStanding,
+  Blend,
 } from 'lucide-react';
 import { useRef } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -359,6 +360,14 @@ function StickerFields({
                 }
               >
                 Line art
+              </Button>
+              <Button
+                icon={<Blend />}
+                onClick={() =>
+                  useUiStore.getState().setPosterLook({ kind: 'element', id: sticker.id })
+                }
+              >
+                Poster looks
               </Button>
               <Button
                 icon={<Wand2 />}

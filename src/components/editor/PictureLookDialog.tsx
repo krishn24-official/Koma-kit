@@ -186,7 +186,12 @@ export function ChoiceButtons<V extends string>({
   onChange: (value: V) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid grid-cols-2 gap-2">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="grid gap-2"
+      style={{ gridTemplateColumns: `repeat(${Math.min(options.length, 3)}, minmax(0, 1fr))` }}
+    >
       {options.map((o) => (
         <button
           key={o.id}

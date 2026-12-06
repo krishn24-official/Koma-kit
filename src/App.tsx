@@ -7,6 +7,7 @@ import { UpscaleDialog } from '@/components/editor/UpscaleDialog';
 import { BlurBackgroundDialog } from '@/components/editor/BlurBackgroundDialog';
 import { ScreentoneDialog } from '@/components/editor/ScreentoneDialog';
 import { LineArtDialog } from '@/components/editor/LineArtDialog';
+import { PosterLooksDialog } from '@/components/editor/PosterLooksDialog';
 import { CharacterFrontDialog } from '@/components/editor/CharacterFrontDialog';
 import { BatchPostsDialog } from '@/components/editor/BatchPostsDialog';
 import { BatchBackgroundDialog } from '@/components/editor/BatchBackgroundDialog';
@@ -141,6 +142,7 @@ export default function App() {
       <BlurBackgroundDialog />
       <ScreentoneDialog />
       <LineArtDialog />
+      <PosterLooksDialog />
       <CharacterFrontDialog />
       <BatchPostsDialog />
       <BatchBackgroundDialog />

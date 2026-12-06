@@ -90,6 +90,8 @@ interface UiStore {
   lineArt: ObjectRemoveTarget | null;
   /** The picture whose character is being put in front of the text, or null. */
   charFront: ObjectRemoveTarget | null;
+  /** The picture getting a poster look (duotone, glitch, pixel), or null. */
+  posterLook: ObjectRemoveTarget | null;
   /** Remove background from several pictures at once: open or not. */
   batchCutout: boolean;
   /** One post per picture: open or not. */
@@ -117,6 +119,7 @@ interface UiStore {
   setScreentone: (target: ObjectRemoveTarget | null) => void;
   setLineArt: (target: ObjectRemoveTarget | null) => void;
   setCharFront: (target: ObjectRemoveTarget | null) => void;
+  setPosterLook: (target: ObjectRemoveTarget | null) => void;
   setBatchCutout: (open: boolean) => void;
   setBatchPosts: (open: boolean) => void;
   setReadyToShare: (file: File | File[] | null) => void;
@@ -165,6 +168,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   screentone: null,
   lineArt: null,
   charFront: null,
+  posterLook: null,
   batchCutout: false,
   batchPosts: false,
   readyToShare: null,
@@ -186,6 +190,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setScreentone: (screentone) => set({ screentone }),
   setLineArt: (lineArt) => set({ lineArt }),
   setCharFront: (charFront) => set({ charFront }),
+  setPosterLook: (posterLook) => set({ posterLook }),
   setBatchCutout: (batchCutout) => set({ batchCutout }),
   setBatchPosts: (batchPosts) => set({ batchPosts }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),
