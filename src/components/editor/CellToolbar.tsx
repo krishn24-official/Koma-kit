@@ -2,6 +2,7 @@ import {
   Aperture,
   Eraser,
   ImageUpscale,
+  ScanFace,
   Wand2,
   ClipboardPaste,
   SlidersHorizontal,
@@ -64,6 +65,7 @@ import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import type { CellMedia, ImageTransform, PixelRect } from '@/types';
+import { centerOnFaces } from '@/store/faceActions';
 
 /** Pastes a copied picture (shown only where the browser can read the clipboard). */
 function PasteButton({
@@ -243,6 +245,13 @@ function MediaControls({ index, item, cellRect }: MediaControlsProps) {
             onClick={() =>
               useUiStore.getState().setBgRemove({ kind: 'cell', index, itemId: item.id })
             }
+          />
+        )}
+        {item.kind === 'image' && (
+          <IconButton
+            label="Center on the face"
+            icon={<ScanFace />}
+            onClick={() => void centerOnFaces({ index, itemId: item.id })}
           />
         )}
         {item.kind === 'image' && (
