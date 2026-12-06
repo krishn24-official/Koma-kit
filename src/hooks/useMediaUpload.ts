@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { afterPicturesAdded } from '@/store/faceActions';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
 import type { CellMedia } from '@/types';
@@ -50,6 +51,7 @@ export function useMediaUpload() {
       const loaded = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
       const failed = results.length - loaded.length;
       const placed = fillEmptyCells(loaded);
+      void afterPicturesAdded(loaded.slice(0, placed).map((m) => m.id));
       const skipped = loaded.length - placed;
 
       if (skipped > 0) {
@@ -65,7 +67,10 @@ export function useMediaUpload() {
   const uploadToCell = useCallback(
     async (index: number, files: File[]) => {
       const media = await readFirst(files);
-      if (media) setCellMedia(index, media);
+      if (media) {
+        setCellMedia(index, media);
+        void afterPicturesAdded([media.id]);
+      }
       const rest = files.filter(isMediaFile).slice(1);
       if (rest.length > 0) await uploadMany(rest);
     },
@@ -76,7 +81,10 @@ export function useMediaUpload() {
   const replaceInCell = useCallback(
     async (index: number, itemId: string, files: File[]) => {
       const media = await readFirst(files);
-      if (media) replaceItem(index, itemId, media);
+      if (media) {
+        replaceItem(index, itemId, media);
+        void afterPicturesAdded([media.id, itemId]);
+      }
     },
     [readFirst, replaceItem],
   );
@@ -85,7 +93,10 @@ export function useMediaUpload() {
   const addToCellAt = useCallback(
     async (index: number, time: number, files: File[]) => {
       const media = await readFirst(files);
-      if (media) addItemAt(index, media, time);
+      if (media) {
+        addItemAt(index, media, time);
+        void afterPicturesAdded([media.id]);
+      }
     },
     [readFirst, addItemAt],
   );

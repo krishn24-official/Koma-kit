@@ -3,11 +3,13 @@ import { useRef } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { PanelSection } from '@/components/ui/PanelSection';
+import { Toggle } from '@/components/ui/Toggle';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { useCurrentLayout, useFilledCellCount } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useFrameGrabStore } from '@/store/useFrameGrabStore';
-import { centerOnFaces } from '@/store/faceActions';
+import { centerOnFaces, setAutoCenter } from '@/store/faceActions';
+import { useFaceAutoStore } from '@/store/useFaceAutoStore';
 import { useUiStore } from '@/store/useUiStore';
 
 export function ImagesSection() {
@@ -30,6 +32,7 @@ export function ImagesSection() {
     ),
   );
   const clearMedia = useEditorStore((s) => s.clearMedia);
+  const autoCenter = useFaceAutoStore((s) => s.auto);
   const { uploadMany } = useMediaUpload();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -76,6 +79,13 @@ export function ImagesSection() {
           Center every picture on its face
         </Button>
       )}
+      <div className="mt-3">
+        <Toggle
+          label="Center new pictures on faces"
+          checked={autoCenter}
+          onChange={(on) => void setAutoCenter(on)}
+        />
+      </div>
       <HiddenFileInput ref={inputRef} multiple onFiles={uploadMany} />
     </PanelSection>
   );
