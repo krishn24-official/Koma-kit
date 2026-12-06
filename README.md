@@ -69,6 +69,12 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - Dashed cuts and slide numbers show on the canvas (not in the download). *One box per slide* makes boxes that match the cuts. New text, stickers and cards are sized for one slide.
 - *Download* gives the numbered slides at full size (or one wide picture); *Share* sends them all at once.
 
+### One post per picture
+- *One post per picture* in the Add tab turns the current design into a template: pick up to 30 pictures and each gets its own post, with the same layout, texts, badges and style. Your design stays as it is.
+- Choose the box the pictures go in, and one text that changes per post: a number in it counts up ("Day 1" → "Day 2"…), and each post's text can be edited.
+- Tap a post to zoom or move its picture, or remove it; *Center on faces* centres every picture on its face (anime face finder).
+- *Download N posts* makes every post at full size (PNG, or JPG if JPG is picked in Download), each with its own Save button, or shares them all at once.
+
 ### Frame grabber
 - *Grab frames from a video* (Layout tab, or `?open=frames`) opens a clip or an episode over the editor. Videos already in the design are one tap away.
 - Find the moment with the long bar, then drag the picture strip sideways to move slowly, or step one frame at a time (the video's real frame rate is read from the file). Keys: `,` and `.` step a frame, arrows jump 1 s (Shift: 10 s), `G` grabs, Space plays.

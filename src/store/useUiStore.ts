@@ -92,6 +92,8 @@ interface UiStore {
   charFront: ObjectRemoveTarget | null;
   /** Remove background from several pictures at once: open or not. */
   batchCutout: boolean;
+  /** One post per picture: open or not. */
+  batchPosts: boolean;
   /**
    * A finished file waiting for a tap to share it (the share sheet only opens right
    * after a tap, and long video exports outlast that).
@@ -116,6 +118,7 @@ interface UiStore {
   setLineArt: (target: ObjectRemoveTarget | null) => void;
   setCharFront: (target: ObjectRemoveTarget | null) => void;
   setBatchCutout: (open: boolean) => void;
+  setBatchPosts: (open: boolean) => void;
   setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
   /** Ends the eyedropper, using `color` if one was picked. */
@@ -163,6 +166,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   lineArt: null,
   charFront: null,
   batchCutout: false,
+  batchPosts: false,
   readyToShare: null,
 
   setHome: (home) => set({ home, mobilePanelOpen: false }),
@@ -183,6 +187,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setLineArt: (lineArt) => set({ lineArt }),
   setCharFront: (charFront) => set({ charFront }),
   setBatchCutout: (batchCutout) => set({ batchCutout }),
+  setBatchPosts: (batchPosts) => set({ batchPosts }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>
     // The phone panel covers part of the design: hide it while picking.

@@ -1,4 +1,4 @@
-import { Camera, Eraser, ImagePlus, ScanFace } from 'lucide-react';
+import { Camera, Eraser, GalleryHorizontalEnd, ImagePlus, ScanFace } from 'lucide-react';
 import { useRef } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
@@ -63,6 +63,14 @@ export function ImagesSection() {
         onClick={() => void useFrameGrabStore.getState().show()}
       >
         Grab frames from a video
+      </Button>
+      <Button
+        fullWidth
+        icon={<GalleryHorizontalEnd />}
+        className="mt-2"
+        onClick={() => useUiStore.getState().setBatchPosts(true)}
+      >
+        One post per picture
       </Button>
       {pictureCount >= 2 && (
         <Button
