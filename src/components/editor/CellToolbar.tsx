@@ -36,6 +36,7 @@ import {
   X,
   ZoomOut,
   Grip,
+  PencilLine,
 } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -270,6 +271,15 @@ function MediaControls({ index, item, cellRect }: MediaControlsProps) {
             icon={<Grip />}
             onClick={() =>
               useUiStore.getState().setScreentone({ kind: 'cell', index, itemId: item.id })
+            }
+          />
+        )}
+        {item.kind === 'image' && (
+          <IconButton
+            label="Line art"
+            icon={<PencilLine />}
+            onClick={() =>
+              useUiStore.getState().setLineArt({ kind: 'cell', index, itemId: item.id })
             }
           />
         )}

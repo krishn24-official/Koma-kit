@@ -22,6 +22,7 @@ import {
   ZoomOut,
   Trash2,
   Grip,
+  PencilLine,
 } from 'lucide-react';
 import { useRef } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -314,6 +315,14 @@ function StickerFields({
                 }
               >
                 Manga screentone
+              </Button>
+              <Button
+                icon={<PencilLine />}
+                onClick={() =>
+                  useUiStore.getState().setLineArt({ kind: 'element', id: sticker.id })
+                }
+              >
+                Line art
               </Button>
               <Button
                 icon={<Wand2 />}
