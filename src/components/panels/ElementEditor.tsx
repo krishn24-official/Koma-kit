@@ -9,6 +9,7 @@ import {
   ChevronsUp,
   Copy,
   Crop,
+  Aperture,
   Eraser,
   ImageUpscale,
   FlipHorizontal2,
@@ -283,6 +284,12 @@ function StickerFields({
                 }
               >
                 Remove background
+              </Button>
+              <Button
+                icon={<Aperture />}
+                onClick={() => useUiStore.getState().setBgBlur({ kind: 'element', id: sticker.id })}
+              >
+                Blur background
               </Button>
               <Button
                 icon={<Wand2 />}

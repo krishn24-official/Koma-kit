@@ -1,4 +1,5 @@
 import {
+  Aperture,
   Eraser,
   ImageUpscale,
   Wand2,
@@ -241,6 +242,15 @@ function MediaControls({ index, item, cellRect }: MediaControlsProps) {
             icon={<Eraser />}
             onClick={() =>
               useUiStore.getState().setBgRemove({ kind: 'cell', index, itemId: item.id })
+            }
+          />
+        )}
+        {item.kind === 'image' && (
+          <IconButton
+            label="Blur background"
+            icon={<Aperture />}
+            onClick={() =>
+              useUiStore.getState().setBgBlur({ kind: 'cell', index, itemId: item.id })
             }
           />
         )}
