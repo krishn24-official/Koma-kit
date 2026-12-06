@@ -23,6 +23,7 @@ import {
   Trash2,
   Grip,
   PencilLine,
+  PersonStanding,
 } from 'lucide-react';
 import { useRef } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -52,6 +53,11 @@ import { MangaFields } from './MangaSection';
 import { PostFields } from './PostSection';
 import { ShapeFields } from './ShapeSection';
 import { applyColorsToAll } from '@/store/colorActions';
+import {
+  isInFrontOfCharacter,
+  putTextBehind,
+  removeCharacterInFront,
+} from '@/store/characterFront';
 import { TimingSection } from './TimingSection';
 
 type Update<T> = (patch: Partial<T>) => void;
@@ -70,10 +76,16 @@ const FILL_OPTIONS = [
 ] as const;
 
 function TextFields({ text, update }: { text: TextElement; update: Update<TextElement> }) {
+  const inFront = useEditorStore((s) => isInFrontOfCharacter(s.elements, text.id));
   return (
     <>
       <PanelSection title="Text">
         <div className="space-y-4">
+          {inFront && (
+            <Button fullWidth icon={<PersonStanding />} onClick={() => putTextBehind(text.id)}>
+              Put behind the character
+            </Button>
+          )}
           <Field label="Text">
             {(id) => (
               <TextArea
@@ -252,6 +264,20 @@ function StickerFields({
   const inputRef = useRef<HTMLInputElement>(null);
   const panning = useUiStore((s) => s.stickerPan === sticker.id);
   const setStickerPan = useUiStore((s) => s.setStickerPan);
+  if (sticker.follows) {
+    const link = sticker.follows;
+    return (
+      <PanelSection title="Character in front">
+        <p className="mb-3 text-sm text-neutral-400">
+          A cut-out copy of a picture, kept on top of it so texts below it show behind the
+          character. It moves with the picture.
+        </p>
+        <Button fullWidth icon={<Trash2 />} onClick={() => removeCharacterInFront(link)}>
+          Stop keeping it in front
+        </Button>
+      </PanelSection>
+    );
+  }
   return (
     <>
       <PanelSection title="Picture">
@@ -315,6 +341,14 @@ function StickerFields({
                 }
               >
                 Manga screentone
+              </Button>
+              <Button
+                icon={<PersonStanding />}
+                onClick={() =>
+                  useUiStore.getState().setCharFront({ kind: 'element', id: sticker.id })
+                }
+              >
+                Character in front
               </Button>
               <Button
                 icon={<PencilLine />}

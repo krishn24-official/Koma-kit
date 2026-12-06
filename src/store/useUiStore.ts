@@ -88,6 +88,8 @@ interface UiStore {
   screentone: ObjectRemoveTarget | null;
   /** The picture getting the line art look, or null. */
   lineArt: ObjectRemoveTarget | null;
+  /** The picture whose character is being put in front of the text, or null. */
+  charFront: ObjectRemoveTarget | null;
   /** Remove background from several pictures at once: open or not. */
   batchCutout: boolean;
   /**
@@ -112,6 +114,7 @@ interface UiStore {
   setBgBlur: (target: ObjectRemoveTarget | null) => void;
   setScreentone: (target: ObjectRemoveTarget | null) => void;
   setLineArt: (target: ObjectRemoveTarget | null) => void;
+  setCharFront: (target: ObjectRemoveTarget | null) => void;
   setBatchCutout: (open: boolean) => void;
   setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
@@ -158,6 +161,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   bgBlur: null,
   screentone: null,
   lineArt: null,
+  charFront: null,
   batchCutout: false,
   readyToShare: null,
 
@@ -177,6 +181,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setBgBlur: (bgBlur) => set({ bgBlur }),
   setScreentone: (screentone) => set({ screentone }),
   setLineArt: (lineArt) => set({ lineArt }),
+  setCharFront: (charFront) => set({ charFront }),
   setBatchCutout: (batchCutout) => set({ batchCutout }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>

@@ -222,6 +222,10 @@ export interface TextGradient {
 }
 
 /** An uploaded picture (logo, sticker). `src` is null for an empty placeholder. */
+/** The picture a "character in front" copy stays on top of. */
+export type FollowLink =
+  { kind: 'cell'; index: number; itemId: string } | { kind: 'element'; id: string };
+
 export interface StickerElement extends ElementBase {
   type: 'sticker';
   src: string | null;
@@ -244,6 +248,11 @@ export interface StickerElement extends ElementBase {
   points: Array<[number, number]> | null;
   /** For a piece taken out of a picture: where it came from (to remove the original). */
   cutFrom?: CutSource;
+  /**
+   * "Character in front": this is a cut-out copy of a picture, kept exactly on top of
+   * it (re-placed whenever that picture moves), so text can sit behind the character.
+   */
+  follows?: FollowLink;
   border: PictureBorder;
   /** Sticker outline around the picture's own shape. Missing (older designs) = none. */
   stroke?: PictureStroke;

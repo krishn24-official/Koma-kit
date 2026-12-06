@@ -7,6 +7,7 @@ import { UpscaleDialog } from '@/components/editor/UpscaleDialog';
 import { BlurBackgroundDialog } from '@/components/editor/BlurBackgroundDialog';
 import { ScreentoneDialog } from '@/components/editor/ScreentoneDialog';
 import { LineArtDialog } from '@/components/editor/LineArtDialog';
+import { CharacterFrontDialog } from '@/components/editor/CharacterFrontDialog';
 import { BatchBackgroundDialog } from '@/components/editor/BatchBackgroundDialog';
 import { FrameGrabber } from '@/components/framegrab/FrameGrabber';
 import { ShareReadyDialog } from '@/components/download/ShareReadyDialog';
@@ -139,6 +140,7 @@ export default function App() {
       <BlurBackgroundDialog />
       <ScreentoneDialog />
       <LineArtDialog />
+      <CharacterFrontDialog />
       <BatchBackgroundDialog />
       <ShareReadyDialog />
       <InstallBanner />

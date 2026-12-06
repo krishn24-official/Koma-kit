@@ -37,6 +37,7 @@ import {
   ZoomOut,
   Grip,
   PencilLine,
+  PersonStanding,
 } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -254,6 +255,15 @@ function MediaControls({ index, item, cellRect }: MediaControlsProps) {
             label="Center on the face"
             icon={<ScanFace />}
             onClick={() => void centerOnFaces({ index, itemId: item.id })}
+          />
+        )}
+        {item.kind === 'image' && (
+          <IconButton
+            label="Character in front of text"
+            icon={<PersonStanding />}
+            onClick={() =>
+              useUiStore.getState().setCharFront({ kind: 'cell', index, itemId: item.id })
+            }
           />
         )}
         {item.kind === 'image' && (
