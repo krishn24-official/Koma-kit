@@ -1,4 +1,5 @@
 import {
+  CalendarHeart,
   Check,
   Eye,
   EyeOff,
@@ -99,6 +100,21 @@ export function ElementsPanel() {
       )}
 
       <ImagesSection />
+
+      <PanelSection title="Today in anime">
+        <p className="mb-2 text-xs text-neutral-400">
+          Today's character birthdays, and episodes, chapters and movies that came out on this day.
+          Pick one for a poster, or several for a grid.
+        </p>
+        <Button
+          size="sm"
+          fullWidth
+          icon={<CalendarHeart />}
+          onClick={() => useUiStore.getState().setTodayAnime(true)}
+        >
+          Today in anime
+        </Button>
+      </PanelSection>
 
       <PanelSection title="Text & pictures on top">
         <div className="grid grid-cols-3 gap-2">

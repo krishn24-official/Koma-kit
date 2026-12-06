@@ -11,6 +11,7 @@ import { PosterLooksDialog } from '@/components/editor/PosterLooksDialog';
 import { CharacterFrontDialog } from '@/components/editor/CharacterFrontDialog';
 import { BatchPostsDialog } from '@/components/editor/BatchPostsDialog';
 import { EmojiPicker } from '@/components/editor/EmojiPicker';
+import { TodayAnimeDialog } from '@/components/editor/TodayAnimeDialog';
 import { BatchBackgroundDialog } from '@/components/editor/BatchBackgroundDialog';
 import { FrameGrabber } from '@/components/framegrab/FrameGrabber';
 import { ShareReadyDialog } from '@/components/download/ShareReadyDialog';
@@ -147,6 +148,7 @@ export default function App() {
       <CharacterFrontDialog />
       <BatchPostsDialog />
       <EmojiPicker />
+      <TodayAnimeDialog />
       <BatchBackgroundDialog />
       <ShareReadyDialog />
       <InstallBanner />

@@ -1,0 +1,253 @@
+import { Check, RefreshCw, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { TextInput } from '@/components/ui/Field';
+import { IconButton } from '@/components/ui/IconButton';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { MAX_PICKS, makeTodayPoster } from '@/store/todayPoster';
+import { useUiStore } from '@/store/useUiStore';
+import { dayLabel, fetchToday, subLine, type TodayItem, type TodayTab } from '@/utils/animeToday';
+import { cn } from '@/utils/cn';
+
+const TABS: ReadonlyArray<{ value: TodayTab; label: string }> = [
+  { value: 'birthdays', label: 'Birthdays' },
+  { value: 'released', label: 'On this day' },
+  { value: 'screen', label: 'Movies & TV' },
+];
+
+type Status =
+  { kind: 'loading'; slow: boolean } | { kind: 'error'; message: string } | { kind: 'ready' };
+
+/**
+ * Today in anime: today's birthdays and releases from the anime-ai server. Picking one
+ * makes a single poster, several make a grid with a name on each picture.
+ */
+export function TodayAnimeDialog() {
+  const open = useUiStore((s) => s.todayAnime);
+  const close = () => useUiStore.getState().setTodayAnime(false);
+  const [items, setItems] = useState<TodayItem[]>([]);
+  const [status, setStatus] = useState<Status>({ kind: 'loading', slow: false });
+  const [tab, setTab] = useState<TodayTab>('birthdays');
+  const [search, setSearch] = useState('');
+  const [picks, setPicks] = useState<string[]>([]);
+  const [making, setMaking] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setStatus({ kind: 'loading', slow: false });
+    // The free server sleeps when unused: say so if it takes a while.
+    const slow = window.setTimeout(() => setStatus({ kind: 'loading', slow: true }), 4000);
+    // Give up after two minutes (a sleeping server usually wakes within one).
+    const giveUp = window.setTimeout(() => controller.abort(), 120_000);
+    fetchToday(controller.signal)
+      .then((list) => {
+        setItems(list);
+        setStatus({ kind: 'ready' });
+      })
+      .catch((error: unknown) => {
+        const message = controller.signal.aborted
+          ? "The anime-ai server didn't wake up in time. Try again"
+          : error instanceof Error
+            ? error.message
+            : "Couldn't load today's list";
+        setStatus({ kind: 'error', message });
+      })
+      .finally(() => {
+        window.clearTimeout(slow);
+        window.clearTimeout(giveUp);
+      });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') useUiStore.getState().setTodayAnime(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      controller.abort();
+      window.clearTimeout(slow);
+      window.clearTimeout(giveUp);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, attempt]);
+
+  const counts = useMemo(() => {
+    const c: Record<TodayTab, number> = { birthdays: 0, released: 0, screen: 0 };
+    items.forEach((i) => (c[i.tab] += 1));
+    return c;
+  }, [items]);
+
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter(
+      (i) =>
+        i.tab === tab &&
+        (!q || i.name.toLowerCase().includes(q) || i.detail?.toLowerCase().includes(q)),
+    );
+  }, [items, tab, search]);
+
+  if (!open) return null;
+
+  const toggle = (key: string) =>
+    setPicks((p) => {
+      if (p.includes(key)) return p.filter((k) => k !== key);
+      if (p.length >= MAX_PICKS) {
+        useUiStore.getState().showToast(`Up to ${MAX_PICKS} pictures in one poster`, 'info');
+        return p;
+      }
+      return [...p, key];
+    });
+
+  const make = async () => {
+    const chosen = picks.flatMap((k) => items.find((i) => i.key === k) ?? []);
+    if (chosen.length === 0 || making) return;
+    setMaking(true);
+    const ui = useUiStore.getState();
+    try {
+      const { failed } = await makeTodayPoster(chosen);
+      if (failed.length === chosen.length) {
+        ui.showToast("Couldn't load the pictures. Check your connection", 'error');
+        return;
+      }
+      ui.showToast(
+        failed.length > 0
+          ? `Poster made. ${failed.length} picture${failed.length === 1 ? '' : 's'} couldn't load`
+          : 'Poster made. Undo brings your design back',
+        failed.length > 0 ? 'info' : 'success',
+      );
+      setPicks([]);
+      close();
+    } finally {
+      setMaking(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 sm:items-center sm:p-4"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="today-title"
+        className="flex h-[85dvh] w-full flex-col rounded-t-2xl border border-neutral-800 bg-neutral-900 shadow-2xl sm:h-[80dvh] sm:max-w-2xl sm:rounded-2xl"
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-neutral-800 px-4 py-3">
+          <h2 id="today-title" className="font-semibold">
+            Today in anime · {dayLabel()}
+          </h2>
+          <IconButton label="Close" icon={<X />} onClick={close} />
+        </div>
+
+        {status.kind === 'loading' && (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+            <RefreshCw className="size-6 animate-spin text-neutral-400" aria-hidden />
+            <p className="text-sm text-neutral-300">
+              {status.slow
+                ? 'Waking up the anime-ai server. This can take up to a minute the first time…'
+                : "Getting today's list…"}
+            </p>
+          </div>
+        )}
+
+        {status.kind === 'error' && (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+            <p className="text-sm text-neutral-300">{status.message}</p>
+            <Button icon={<RefreshCw />} onClick={() => setAttempt((a) => a + 1)}>
+              Try again
+            </Button>
+          </div>
+        )}
+
+        {status.kind === 'ready' && (
+          <>
+            <div className="shrink-0 space-y-2 px-4 pt-3">
+              <SegmentedControl
+                ariaLabel="What to show"
+                options={TABS.map((t) => ({ ...t, hint: String(counts[t.value]) }))}
+                value={tab}
+                onChange={setTab}
+              />
+              <TextInput
+                value={search}
+                placeholder="Search names and titles"
+                aria-label="Search names and titles"
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+              {shown.length === 0 ? (
+                <p className="py-8 text-center text-sm text-neutral-500">
+                  {search ? 'Nothing matches your search' : 'Nothing here today'}
+                </p>
+              ) : (
+                <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {shown.map((item) => {
+                    const at = picks.indexOf(item.key);
+                    const sub = subLine(item);
+                    return (
+                      <li key={item.key}>
+                        <button
+                          type="button"
+                          aria-pressed={at >= 0}
+                          aria-label={`${item.name}${item.detail ? `, ${item.detail}` : ''}${sub ? `, ${sub}` : ''}`}
+                          onClick={() => toggle(item.key)}
+                          className={cn(
+                            'relative flex w-full flex-col overflow-hidden rounded-lg border text-left transition-colors',
+                            at >= 0
+                              ? 'border-brand-500 bg-brand-500/10'
+                              : 'border-neutral-800 hover:border-neutral-600',
+                          )}
+                        >
+                          <img
+                            src={item.thumb}
+                            alt=""
+                            crossOrigin="anonymous"
+                            loading="lazy"
+                            className="aspect-[2/3] w-full bg-neutral-800 object-cover"
+                          />
+                          <span className="line-clamp-2 px-1.5 pt-1 text-xs font-medium text-neutral-100">
+                            {item.name}
+                          </span>
+                          <span className="truncate px-1.5 pb-1.5 text-[11px] text-neutral-400">
+                            {sub || ' '}
+                          </span>
+                          {at >= 0 && (
+                            <span className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-brand-500 text-xs font-semibold text-white">
+                              {picks.length > 1 ? at + 1 : <Check className="size-4" />}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-2 border-t border-neutral-800 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <p className="flex-1 text-xs text-neutral-400">
+                {picks.length === 0
+                  ? `Pick 1 for a poster, or up to ${MAX_PICKS} for a grid`
+                  : `${picks.length} picked${picks.length > 1 ? ': a grid' : ': one poster'}`}
+              </p>
+              {picks.length > 0 && (
+                <Button variant="ghost" size="sm" onClick={() => setPicks([])}>
+                  Clear
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                disabled={picks.length === 0 || making}
+                onClick={() => void make()}
+              >
+                {making ? 'Making…' : 'Make poster'}
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

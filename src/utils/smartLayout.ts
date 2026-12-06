@@ -9,7 +9,7 @@
 import { LAYOUTS } from '@/constants/layouts';
 import type { CanvasStyle, CellMedia, LayoutPreset, Size } from '@/types';
 import { getCellRects } from './layoutMath';
-import { resolveLayout } from './layoutTree';
+import { cell, resolveLayout, split } from './layoutTree';
 
 export interface LayoutFit {
   preset: LayoutPreset;
@@ -63,19 +63,56 @@ export const pictureShape = (item: CellMedia): number =>
  * Ready layouts with exactly one box per picture group, best first. `shapes` are the
  * groups' picture shapes (a group is everything in one box; its first item counts).
  */
-export function rankLayouts(shapes: number[], design: Size, style: CanvasStyle): LayoutFit[] {
+export function rankLayouts(
+  shapes: number[],
+  design: Size,
+  style: CanvasStyle,
+  candidates: LayoutPreset[] = LAYOUTS,
+): LayoutFit[] {
   if (shapes.length === 0) return [];
-  return LAYOUTS.flatMap((preset) => {
-    const cells = resolveLayout(preset.root).cells;
-    if (cells.length !== shapes.length) return [];
-    const boxes = getCellRects(cells, design, style, 1).map((r) => r.width / Math.max(1, r.height));
-    const { order, kept } = bestOrder(shapes, boxes);
-    return [{ preset, kept, order }];
-  }).sort((a, b) => b.kept - a.kept);
+  return candidates
+    .flatMap((preset) => {
+      const cells = resolveLayout(preset.root).cells;
+      if (cells.length !== shapes.length) return [];
+      const boxes = getCellRects(cells, design, style, 1).map(
+        (r) => r.width / Math.max(1, r.height),
+      );
+      const { order, kept } = bestOrder(shapes, boxes);
+      return [{ preset, kept, order }];
+    })
+    .sort((a, b) => b.kept - a.kept);
 }
 
 /** Share kept by the design as it is now (pictures in their current boxes). */
 export function currentKept(shapes: number[], boxes: number[]): number {
   if (shapes.length === 0) return 1;
   return shapes.reduce((sum, a, i) => sum + keeps(a, boxes[i] ?? a), 0) / shapes.length;
+}
+
+/**
+ * Plain grids of `n` boxes: every number of rows, the boxes shared out evenly (rows with
+ * one more box at the bottom). For counts no ready layout has, like 5 or 8.
+ */
+export function evenGrids(n: number): LayoutPreset[] {
+  const out: LayoutPreset[] = [];
+  for (let rowCount = 1; rowCount <= Math.min(n, 5); rowCount++) {
+    const small = Math.floor(n / rowCount);
+    const big = n % rowCount;
+    const counts = Array.from({ length: rowCount }, (_, r) =>
+      r >= rowCount - big ? small + 1 : small,
+    );
+    if (counts.some((c) => c > 5)) continue;
+    let next = 0;
+    const rows = counts.map((c) =>
+      c === 1
+        ? cell(next++)
+        : split(
+            'horizontal',
+            Array.from({ length: c }, () => cell(next++)),
+          ),
+    );
+    const root = rows.length === 1 ? rows[0]! : split('vertical', rows);
+    out.push({ id: `even-${counts.join('-')}`, name: `Rows of ${counts.join(', ')}`, root });
+  }
+  return out;
 }
