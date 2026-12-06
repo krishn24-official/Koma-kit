@@ -7,6 +7,7 @@ import type {
   ShapeElement,
   ShapeKind,
   PictureBorder,
+  PictureStroke,
   PictureEffects,
   StickerAdjust,
   StickerFade,
@@ -58,6 +59,7 @@ export const NO_ADJUST: Required<StickerAdjust> = {
   sharpen: 0,
 };
 export const NO_BORDER: PictureBorder = { width: 0, color: '#ffffff' };
+export const NO_STROKE: PictureStroke = { width: 0, color: '#ffffff' };
 
 /** Fresh effects with everything off. */
 export const createEffects = (): PictureEffects => ({

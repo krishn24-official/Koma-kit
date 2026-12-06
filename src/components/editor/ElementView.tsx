@@ -12,7 +12,7 @@ import type { BadgeElement, CanvasElement, Size, StickerElement, TextElement } f
 import { cn } from '@/utils/cn';
 import { anchorFraction, scaleElement, stickerHeight } from '@/utils/elements';
 import { clamp } from '@/utils/math';
-import { adjustFilter, fadeMaskStyle, outlineFilter } from '@/utils/pictureEffects';
+import { adjustFilter, fadeMaskStyle, outlineFilter, strokeFilter } from '@/utils/pictureEffects';
 import { ToneFilter, useToneFilterId } from './ToneFilter';
 import { ShapeContent } from './ShapeView';
 import {
@@ -32,6 +32,7 @@ import {
 import { CropFrame } from './CropFrame';
 import { MangaContent, TailHandle } from './MangaView';
 import { PostContent } from './PostView';
+import { StrokeFilter } from './StrokeFilter';
 
 function TextContent({ text, unit }: { text: TextElement; unit: number }) {
   const s = getTextRenderStyle(text, unit);
@@ -205,7 +206,23 @@ function StickerContent({
     const full = fullPictureSize(sticker, unit);
     return (
       <div style={{ filter: plain ? undefined : outlineFilter(sticker, unit) }}>
-        <div className="relative" style={{ width, height }}>
+        {!plain && (
+          <StrokeFilter
+            id={`${toneId}-stroke`}
+            stroke={sticker.stroke}
+            unit={unit}
+            width={width}
+            height={height}
+          />
+        )}
+        <div
+          className="relative"
+          style={{
+            width,
+            height,
+            filter: plain ? undefined : strokeFilter(sticker.stroke, `${toneId}-stroke`),
+          }}
+        >
           <div style={plain ? undefined : fadeMaskStyle(sticker.fade)}>
             <div
               className="relative overflow-hidden"

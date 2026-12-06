@@ -9,7 +9,13 @@
  * Fades, glow and shadow follow a picture's rotation.
  */
 import type { CSSProperties } from 'react';
-import type { PictureEffects, StickerAdjust, StickerElement, StickerFade } from '@/types';
+import type {
+  PictureEffects,
+  PictureStroke,
+  StickerAdjust,
+  StickerElement,
+  StickerFade,
+} from '@/types';
 import { hexToRgba } from './background';
 import { stickerHeight } from './elements';
 import { clipToShape, shapePath, strokeShapeBorder } from './stickerShape';
@@ -111,6 +117,43 @@ export const adjustFilter = (a: StickerAdjust, toneFilterId: string): string | u
 };
 
 export { hasDetail, hasTone };
+
+// ─── Sticker outline ─────────────────────────────────────────────────────────
+//
+// The picture's transparency is blurred and then cut off at a low level, which grows
+// its shape outward by the outline's width (with rounded corners, like a die-cut
+// sticker); that band is filled with the color and the picture goes on top. Same steps
+// on screen (StrokeFilter, an SVG filter) and in the download (addStroke).
+
+/** Where the blurred shape is cut off, and how far out (in blur sigmas) that is. */
+const STROKE_LEVEL = 0.06;
+const STROKE_SIGMAS = 1.555; // the 94th percentile of a normal distribution
+/** How many pixels the outline's own edge takes to go from clear to solid. */
+const STROKE_EDGE = 1.2;
+
+export const hasStroke = (stroke: PictureStroke | undefined): stroke is PictureStroke =>
+  !!stroke && stroke.width > 0;
+
+/**
+ * The blur and cut-off for an outline `width` pixels wide: alpha becomes
+ * slope × blurred alpha + intercept (0.5 right at the cut-off). `pad` is the room it
+ * needs around the picture.
+ */
+export function strokeParams(width: number) {
+  const sigma = width / STROKE_SIGMAS;
+  // Steepness that makes the outline's edge about STROKE_EDGE pixels soft (the blurred
+  // edge falls by 0.12 / sigma per pixel at the cut-off).
+  const slope = Math.max(2, sigma / (0.119 * STROKE_EDGE));
+  return { sigma, slope, intercept: 0.5 - slope * STROKE_LEVEL, pad: Math.ceil(width + 2) };
+}
+
+/**
+ * The sticker outline as a CSS filter (the SVG filter `id`, see StrokeFilter), for a
+ * layer just inside the one with outlineFilter, so the glow and shadow go around the
+ * outline too (the same order as addOutline).
+ */
+export const strokeFilter = (stroke: PictureStroke | undefined, id: string): string | undefined =>
+  hasStroke(stroke) ? `url(#${id})` : undefined;
 
 /** Glow and shadow as CSS drop-shadows (blur radius = canvas shadowBlur). */
 export function outlineFilter(
@@ -268,18 +311,56 @@ export function makeCanvas(w: number, h: number) {
   return { canvas, ctx: canvas.getContext('2d')! };
 }
 
-/**
- * Adds the glow, then the shadow (cast by picture + glow), around what `source` holds.
- * Returns a bigger canvas when needed; `offset` is where the source's top-left sits in it.
- */
-export function addOutline(
+/** The sticker outline around what `source` holds (see strokeParams). */
+function addStroke(
   source: HTMLCanvasElement,
-  { glow, shadow }: Pick<PictureEffects, 'glow' | 'shadow'>,
+  stroke: PictureStroke,
   unit: number,
 ): { canvas: HTMLCanvasElement; offset: number } {
+  const { sigma, slope, intercept, pad } = strokeParams(stroke.width * unit);
+  const out = makeCanvas(source.width + 2 * pad, source.height + 2 * pad);
+  const ctx = out.canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.filter = `blur(${sigma}px)`;
+  ctx.drawImage(source, pad, pad);
+  ctx.filter = 'none';
+  const image = ctx.getImageData(0, 0, out.canvas.width, out.canvas.height);
+  const d = image.data;
+  const [r, g, b] = hexToRgb(stroke.color);
+  for (let i = 0; i < d.length; i += 4) {
+    const a = slope * (d[i + 3]! / 255) + intercept;
+    d[i] = r;
+    d[i + 1] = g;
+    d[i + 2] = b;
+    d[i + 3] = a <= 0 ? 0 : a >= 1 ? 255 : a * 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  ctx.drawImage(source, pad, pad);
+  return { canvas: out.canvas, offset: pad };
+}
+
+const hexToRgb = (hex: string): [number, number, number] => {
+  const h = hex.replace('#', '');
+  const full = h.length === 3 ? [...h].map((c) => c + c).join('') : h.slice(0, 6);
+  const n = parseInt(full, 16);
+  return Number.isNaN(n) ? [255, 255, 255] : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+
+/**
+ * Adds the sticker outline, then the glow, then the shadow (cast by all of it), around
+ * what `source` holds. Returns a bigger canvas when needed; `offset` is where the
+ * source's top-left sits in it.
+ */
+export function addOutline(
+  original: HTMLCanvasElement,
+  { glow, shadow, stroke }: Pick<PictureEffects, 'glow' | 'shadow' | 'stroke'>,
+  unit: number,
+): { canvas: HTMLCanvasElement; offset: number } {
+  const stroked = hasStroke(stroke) ? addStroke(original, stroke, unit) : null;
+  const source = stroked?.canvas ?? original;
+  const base = stroked?.offset ?? 0;
   const glowOn = glow.strength > 0;
   const shadowOn = shadow.strength > 0;
-  if (!glowOn && !shadowOn) return { canvas: source, offset: 0 };
+  if (!glowOn && !shadowOn) return { canvas: source, offset: base };
 
   // Room for the blur (3 sigma = 1.5 × blur radius) and the shadow offset.
   const m = Math.ceil(
@@ -308,11 +389,11 @@ export function addOutline(
     current = next.canvas;
     offset = m;
   }
-  return { canvas: current, offset };
+  return { canvas: current, offset: offset + base };
 }
 
-export const hasOutline = (e: Pick<PictureEffects, 'glow' | 'shadow'>): boolean =>
-  e.glow.strength > 0 || e.shadow.strength > 0;
+export const hasOutline = (e: Pick<PictureEffects, 'glow' | 'shadow' | 'stroke'>): boolean =>
+  e.glow.strength > 0 || e.shadow.strength > 0 || hasStroke(e.stroke);
 
 export const hasEffects = (e: PictureEffects): boolean =>
   e.border.width > 0 || hasFade(e.fade) || hasAdjust(e.adjust) || hasOutline(e);

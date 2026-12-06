@@ -240,6 +240,8 @@ export interface StickerElement extends ElementBase {
   /** For a piece taken out of a picture: where it came from (to remove the original). */
   cutFrom?: CutSource;
   border: PictureBorder;
+  /** Sticker outline around the picture's own shape. Missing (older designs) = none. */
+  stroke?: PictureStroke;
   /** How far each edge fades out to transparent, as a share of the picture (0 = none). */
   fade: StickerFade;
   /** Soft colored light around the picture's outline. */
@@ -253,6 +255,8 @@ export interface StickerElement extends ElementBase {
 /** Blending effects shared by pictures on the canvas and grid boxes. */
 export interface PictureEffects {
   border: PictureBorder;
+  /** Sticker outline around the picture's own shape. Missing (older designs) = none. */
+  stroke?: PictureStroke;
   fade: StickerFade;
   glow: StickerGlow;
   shadow: StickerShadow;
@@ -276,6 +280,16 @@ export type StickerShape =
 /** The picture a cut-out piece was taken from: one on the canvas, or one in a box. */
 export type CutSource =
   { kind: 'element'; id: string } | { kind: 'cell'; index: number; itemId: string };
+
+/**
+ * Sticker outline: a solid band around the picture's visible shape (its transparent
+ * parts included, so a cut-out character gets a die-cut sticker edge).
+ */
+export interface PictureStroke {
+  /** Design units (0 = none). */
+  width: number;
+  color: string;
+}
 
 /** Outline drawn just inside a picture's or box's edge (follows its shape). */
 export interface PictureBorder {

@@ -4,7 +4,14 @@ import { Button } from '@/components/ui/Button';
 import { ColorPicker } from '@/components/ui/ColorPicker';
 import { PanelSection } from '@/components/ui/PanelSection';
 import { Slider } from '@/components/ui/Slider';
-import { DEFAULT_GLOW, DEFAULT_SHADOW, NO_ADJUST, NO_BORDER, NO_FADE } from '@/constants/elements';
+import {
+  DEFAULT_GLOW,
+  DEFAULT_SHADOW,
+  NO_ADJUST,
+  NO_BORDER,
+  NO_FADE,
+  NO_STROKE,
+} from '@/constants/elements';
 import type {
   PictureEffects,
   StickerAdjust,
@@ -80,6 +87,7 @@ export function EffectsSections({
   autoSource,
 }: EffectsSectionsProps) {
   const { border, fade, glow, shadow, adjust } = effects;
+  const stroke = effects.stroke ?? NO_STROKE;
   const title = (name: string) => (prefix ? `${prefix} ${name.toLowerCase()}` : name);
   const setFade = (patch: Partial<StickerFade>) => update({ fade: { ...fade, ...patch } });
   const setGlow = (patch: Partial<StickerGlow>) => update({ glow: { ...glow, ...patch } });
@@ -234,6 +242,41 @@ export function EffectsSections({
             <Button size="sm" fullWidth icon={<CopyCheck />} onClick={onApplyColorsToAll}>
               Use these colors on every picture
             </Button>
+          )}
+        </div>
+      </PanelSection>
+
+      <PanelSection
+        title={title('Sticker outline')}
+        action={
+          stroke.width > 0 && (
+            <ResetButton
+              onClick={() => update({ stroke: { ...NO_STROKE, color: stroke.color } })}
+            />
+          )
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-neutral-400">
+            A solid edge that follows the picture's shape. Looks best on a cut-out character (remove
+            the background first).
+          </p>
+          <Slider
+            label="Thickness"
+            min={0}
+            max={30}
+            step={0.5}
+            value={stroke.width}
+            onChange={(width) => update({ stroke: { ...stroke, width } })}
+            formatValue={(v) => String(Math.round(v * 10) / 10)}
+          />
+          {stroke.width > 0 && (
+            <ColorPicker
+              label="Outline color"
+              value={stroke.color}
+              swatches={BORDER_SWATCHES}
+              onChange={(color) => update({ stroke: { ...stroke, color } })}
+            />
           )}
         </div>
       </PanelSection>

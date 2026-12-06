@@ -9,13 +9,14 @@ import { useUiStore } from '@/store/useUiStore';
 import type { PixelRect, Polygon } from '@/types';
 import { cellOutlinePath } from '@/utils/layoutMath';
 import { boxFadeCss } from '@/utils/background';
-import { adjustFilter, fadeMaskStyle, outlineFilter } from '@/utils/pictureEffects';
+import { adjustFilter, fadeMaskStyle, outlineFilter, strokeFilter } from '@/utils/pictureEffects';
 import { ToneFilter, useToneFilterId } from './ToneFilter';
 import { formatTime } from '@/utils/timeline';
 import { CellImageView } from './CellImageView';
 import { CellVideoView } from './CellVideoView';
 import { EmptyCell } from './EmptyCell';
 import { MediaCropper } from './MediaCropper';
+import { StrokeFilter } from './StrokeFilter';
 
 interface GridCellProps {
   index: number;
@@ -119,79 +120,97 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
         filter: effects ? outlineFilter(effects, unit) : undefined,
       }}
     >
+      {effects && (
+        <StrokeFilter
+          id={`${toneId}-stroke`}
+          stroke={effects.stroke}
+          unit={unit}
+          width={rect.width}
+          height={rect.height}
+        />
+      )}
       <div
-        className="absolute inset-0 overflow-hidden"
-        style={{
-          borderRadius: polygon ? undefined : radius,
-          clipPath,
-          ...(effects ? fadeMaskStyle(effects.fade) : {}),
-        }}
-        onPointerDown={handlePointerDown}
-        onDragOver={handleDragOver}
-        onDragLeave={() => setIsDragOver(false)}
-        onDrop={handleDrop}
+        className="absolute inset-0"
+        style={{ filter: effects ? strokeFilter(effects.stroke, `${toneId}-stroke`) : undefined }}
       >
-        {item && (
-          <div
-            className="absolute inset-0"
-            style={{ filter: effects ? adjustFilter(effects.adjust, toneId) : undefined }}
-          >
-            {effects && <ToneFilter id={toneId} adjust={effects.adjust} unit={unit} />}
-            {item.kind === 'video' && (
-              <CellVideoView key={item.id} index={index} item={item} size={size} />
-            )}
-            {item.kind === 'image' && (
-              <CellImageView key={item.id} index={index} item={item} size={size} />
-            )}
-          </div>
-        )}
-        {!item && (
-          <EmptyCell
-            compact={rect.width < 90 || rect.height < 70}
-            highlighted={isDragOver}
-            selected={isSelected}
-            upcomingLabel={upcoming ? `Starts at ${formatTime(upcoming.start)}` : undefined}
-            onChoose={() => inputRef.current?.click()}
-            onPaste={
-              canReadClipboard()
-                ? () => void pasteFromClipboard({ kind: 'cell', index })
-                : undefined
-            }
-          />
-        )}
-
-        {cropItem && <MediaCropper item={cropItem} size={size} />}
-
-        {fade && (
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{ background: boxFadeCss(fade) }}
-          />
-        )}
-
-        {isSwapTarget && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-brand-500/30 text-white">
-            <ArrowLeftRight className="size-6 drop-shadow" aria-hidden />
-          </div>
-        )}
-
-        {showRing &&
-          (polygon ? (
-            <BoxOutline
-              d={outline}
-              width={rect.width}
-              height={rect.height}
-              stroke={2}
-              color="rgb(244 63 94)"
-            />
-          ) : (
+        <div
+          className="absolute inset-0 overflow-hidden"
+          style={{
+            borderRadius: polygon ? undefined : radius,
+            clipPath,
+            ...(effects ? fadeMaskStyle(effects.fade) : {}),
+          }}
+          onPointerDown={handlePointerDown}
+          onDragOver={handleDragOver}
+          onDragLeave={() => setIsDragOver(false)}
+          onDrop={handleDrop}
+        >
+          {item && (
             <div
-              className="pointer-events-none absolute inset-0 ring-2 ring-brand-500 ring-inset"
-              style={{ borderRadius: radius }}
+              className="absolute inset-0"
+              style={{ filter: effects ? adjustFilter(effects.adjust, toneId) : undefined }}
+            >
+              {effects && <ToneFilter id={toneId} adjust={effects.adjust} unit={unit} />}
+              {item.kind === 'video' && (
+                <CellVideoView key={item.id} index={index} item={item} size={size} />
+              )}
+              {item.kind === 'image' && (
+                <CellImageView key={item.id} index={index} item={item} size={size} />
+              )}
+            </div>
+          )}
+          {!item && (
+            <EmptyCell
+              compact={rect.width < 90 || rect.height < 70}
+              highlighted={isDragOver}
+              selected={isSelected}
+              upcomingLabel={upcoming ? `Starts at ${formatTime(upcoming.start)}` : undefined}
+              onChoose={() => inputRef.current?.click()}
+              onPaste={
+                canReadClipboard()
+                  ? () => void pasteFromClipboard({ kind: 'cell', index })
+                  : undefined
+              }
             />
-          ))}
+          )}
 
-        <HiddenFileInput ref={inputRef} multiple onFiles={(files) => uploadToCell(index, files)} />
+          {cropItem && <MediaCropper item={cropItem} size={size} />}
+
+          {fade && (
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{ background: boxFadeCss(fade) }}
+            />
+          )}
+
+          {isSwapTarget && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-brand-500/30 text-white">
+              <ArrowLeftRight className="size-6 drop-shadow" aria-hidden />
+            </div>
+          )}
+
+          {showRing &&
+            (polygon ? (
+              <BoxOutline
+                d={outline}
+                width={rect.width}
+                height={rect.height}
+                stroke={2}
+                color="rgb(244 63 94)"
+              />
+            ) : (
+              <div
+                className="pointer-events-none absolute inset-0 ring-2 ring-brand-500 ring-inset"
+                style={{ borderRadius: radius }}
+              />
+            ))}
+
+          <HiddenFileInput
+            ref={inputRef}
+            multiple
+            onFiles={(files) => uploadToCell(index, files)}
+          />
+        </div>
       </div>
       {effects && effects.border.width > 0 && polygon && (
         <BoxOutline
