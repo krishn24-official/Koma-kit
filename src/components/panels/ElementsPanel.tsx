@@ -39,6 +39,7 @@ import { MangaAddButtons } from './MangaSection';
 import { PostAddButton } from './PostSection';
 import { ShapeAddButtons } from './ShapeSection';
 import { VoiceNoteSection } from './VoiceNoteSection';
+import { kitBadgePatch, kitTextPatch } from '@/store/styleKitActions';
 
 const TYPE_ICON: Record<ElementType, LucideIcon> = {
   text: Type,
@@ -99,7 +100,7 @@ export function ElementsPanel() {
 
       <PanelSection title="Text & pictures on top">
         <div className="grid grid-cols-3 gap-2">
-          <Button size="sm" icon={<Type />} onClick={() => addElement(createText())}>
+          <Button size="sm" icon={<Type />} onClick={() => addElement(createText(kitTextPatch()))}>
             Text
           </Button>
           <Button size="sm" icon={<ImagePlus />} onClick={() => inputRef.current?.click()}>
@@ -108,7 +109,7 @@ export function ElementsPanel() {
           <Button
             size="sm"
             icon={<RectangleHorizontal />}
-            onClick={() => addElement(createBadge())}
+            onClick={() => addElement(createBadge(kitBadgePatch()))}
           >
             Badge
           </Button>

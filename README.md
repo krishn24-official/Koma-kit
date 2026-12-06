@@ -34,6 +34,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - **Fit to pictures** picks the canvas height so every picture fills its box.
 - **Backgrounds:** solid color, gradient (presets or custom, any angle) or a picture with blur and darken.
 - Gap, outer border and corner radius.
+- **My style kit** (Style tab): save your own font, text and outline colors, an accent color and your handle once (kept in this browser). *Use my kit on this design* restyles every text and badge in one undo step; *Add my handle* puts your handle in the bottom-right corner; new texts and badges start in your kit's look; *Save this text's style* fills the kit from a text you like.
 - **Finish** (Style tab): a vignette and film grain over the whole design, in the download and in videos too.
 
 ### Elements (on top of the canvas)
@@ -146,6 +147,7 @@ src/
 │   ├── autosave.ts           # keeps the open design in IndexedDB and restores it
 │   ├── usePlaybackStore.ts   # timeline clock (play/pause/seek)
 │   ├── useUiStore.ts         # UI state: active panel, crop, dialogs, toasts
+│   ├── useStyleKitStore.ts   # My style kit (font, colors, handle), kept in this browser
 │   └── selectors.ts          # derived-state hooks and the export snapshot
 ├── hooks/                    # gestures, uploads, crop, fit, export, playback, shortcuts
 ├── utils/

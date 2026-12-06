@@ -5,6 +5,7 @@ import { useEditorStore } from '@/store/useEditorStore';
 import { BackgroundSection } from './BackgroundSection';
 import { BoxEffectsSection } from './BoxEffectsSection';
 import { BoxFadeSection } from './BoxFadeSection';
+import { StyleKitSection } from './StyleKitSection';
 
 export function StylePanel() {
   const style = useEditorStore((s) => s.style);
@@ -14,6 +15,8 @@ export function StylePanel() {
     <div className="space-y-6">
       {/* The picked box's colors and effects first: that's what its Colors button opens. */}
       <BoxEffectsSection />
+
+      <StyleKitSection />
 
       <PanelSection title="Spacing">
         <div className="space-y-4">
