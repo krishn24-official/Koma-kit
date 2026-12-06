@@ -46,6 +46,7 @@ import { useFrameDraw } from '@/hooks/useFrameDraw';
 import { isPiece, useCutoutActions } from '@/hooks/useCutoutActions';
 import { EffectsSections } from './EffectsSections';
 import { FontPicker } from './FontPicker';
+import { TextLookPicker } from './TextLookPicker';
 import { MangaFields } from './MangaSection';
 import { PostFields } from './PostSection';
 import { ShapeFields } from './ShapeSection';
@@ -110,6 +111,7 @@ function TextFields({ text, update }: { text: TextElement; update: Update<TextEl
           />
         </div>
       </PanelSection>
+      <TextLookPicker text={text} onPick={(look) => update(look)} />
       <PanelSection title="Font">
         <FontPicker value={text.fontId} onChange={(fontId) => update({ fontId })} />
       </PanelSection>
