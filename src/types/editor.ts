@@ -195,6 +195,11 @@ export interface TextElement extends ElementBase {
   box?: TextBox | null;
   /** Two-color fill instead of `color`. Missing or null = plain color. */
   gradient?: TextGradient | null;
+  /**
+   * Bend along an arc, as a share of a full circle (−100 to 100): positive arches up,
+   * negative bends down. Missing or 0 = straight.
+   */
+  curve?: number;
 }
 
 /** A colored box behind a text, around all its lines. */

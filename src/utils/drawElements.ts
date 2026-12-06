@@ -5,6 +5,7 @@ import { drawManga } from './manga';
 import { cachedPostLayout, drawPost } from './post';
 import { anchorFraction } from './elements';
 import { renderStickerLayer } from './pictureEffects';
+import { hasCurve, layoutCurvedText } from './curvedText';
 import { drawShape } from './shapes';
 import { getBadgeRenderStyle, getTextRenderStyle, textBoxRadius } from './textStyle';
 
@@ -26,7 +27,102 @@ function traceRoundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r:
   ctx.closePath();
 }
 
+/** Curved text: the same layout as the preview (utils/curvedText), letter by letter. */
+function drawCurvedText(ctx: Ctx, text: TextElement, unit: number) {
+  const style = getTextRenderStyle(text, unit);
+  const layout = layoutCurvedText(text, style);
+
+  if (text.box) {
+    traceRoundRect(
+      ctx,
+      layout.left,
+      layout.top,
+      layout.width,
+      layout.height,
+      textBoxRadius(text, layout.width, layout.height),
+    );
+    ctx.fillStyle = hexToRgba(text.box.color, text.box.opacity);
+    ctx.fill();
+  }
+
+  const setup = (c: Ctx) => {
+    c.font = style.cssFont;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    setLetterSpacing(c, 0);
+  };
+  const each = (c: Ctx, paint: (ch: string) => void) => {
+    for (const l of layout.letters) {
+      c.save();
+      c.translate(l.x, l.y);
+      c.rotate(l.angle);
+      paint(l.ch);
+      c.restore();
+    }
+  };
+  const applyShadow = (c: Ctx) => {
+    if (!style.shadow) return;
+    c.shadowColor = style.shadow.color;
+    c.shadowBlur = style.shadow.blur;
+    c.shadowOffsetY = style.shadow.offsetY;
+  };
+  setup(ctx);
+
+  // All outlines first (with the shadow), then all letters on top, so one letter's
+  // outline never covers its neighbour.
+  if (style.outline > 0) {
+    applyShadow(ctx);
+    ctx.lineWidth = style.outline * 2;
+    ctx.strokeStyle = text.strokeColor;
+    each(ctx, (ch) => ctx.strokeText(ch, 0, 0));
+    ctx.shadowColor = 'transparent';
+  }
+
+  if (!text.gradient) {
+    if (style.outline <= 0) applyShadow(ctx);
+    ctx.fillStyle = text.color;
+    each(ctx, (ch) => ctx.fillText(ch, 0, 0));
+    ctx.shadowColor = 'transparent';
+    return;
+  }
+
+  // A gradient follows the canvas's turn, so it can't go on turned letters directly:
+  // the letters go on a layer (same transform), the gradient over all of them unturned,
+  // as in the preview where one gradient spans the whole text.
+  const layer = document.createElement('canvas');
+  layer.width = ctx.canvas.width;
+  layer.height = ctx.canvas.height;
+  const lc = layer.getContext('2d')!;
+  lc.setTransform(ctx.getTransform());
+  setup(lc);
+  lc.fillStyle = '#000';
+  each(lc, (ch) => lc.fillText(ch, 0, 0));
+  const { inner } = layout;
+  const { x0, y0, x1, y1 } = gradientLine(inner, text.gradient.angle);
+  const gradient = lc.createLinearGradient(
+    inner.left + x0,
+    inner.top + y0,
+    inner.left + x1,
+    inner.top + y1,
+  );
+  gradient.addColorStop(0, text.gradient.from);
+  gradient.addColorStop(1, text.gradient.to);
+  lc.globalCompositeOperation = 'source-in';
+  lc.fillStyle = gradient;
+  lc.fillRect(layout.left, layout.top, layout.width, layout.height);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (style.outline <= 0) applyShadow(ctx);
+  ctx.drawImage(layer, 0, 0);
+  ctx.restore();
+}
+
 function drawText(ctx: Ctx, text: TextElement, unit: number) {
+  if (hasCurve(text)) {
+    drawCurvedText(ctx, text, unit);
+    return;
+  }
   const style = getTextRenderStyle(text, unit);
   const height = style.lineHeight * style.lines.length;
   const top = -height / 2;

@@ -33,8 +33,15 @@ import { CropFrame } from './CropFrame';
 import { MangaContent, TailHandle } from './MangaView';
 import { PostContent } from './PostView';
 import { StrokeFilter } from './StrokeFilter';
+import { CurvedTextView } from './CurvedTextView';
+import { hasCurve } from '@/utils/curvedText';
 
 function TextContent({ text, unit }: { text: TextElement; unit: number }) {
+  if (hasCurve(text)) return <CurvedTextView text={text} unit={unit} />;
+  return <StraightText text={text} unit={unit} />;
+}
+
+function StraightText({ text, unit }: { text: TextElement; unit: number }) {
   const s = getTextRenderStyle(text, unit);
   const font: CSSProperties = {
     fontFamily: `"${s.font.family}"`,

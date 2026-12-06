@@ -94,6 +94,19 @@ function TextFields({ text, update }: { text: TextElement; update: Update<TextEl
             value={text.letterSpacing}
             onChange={(letterSpacing) => update({ letterSpacing })}
           />
+          <Slider
+            label="Curve"
+            min={-100}
+            max={100}
+            step={1}
+            value={text.curve ?? 0}
+            onChange={(curve) => update({ curve: Math.abs(curve) < 1 ? 0 : curve })}
+            formatValue={(v) =>
+              Math.abs(v) < 1
+                ? 'Straight'
+                : `${v > 0 ? 'Arch' : 'Smile'} ${Math.round(Math.abs(v))}`
+            }
+          />
         </div>
       </PanelSection>
       <PanelSection title="Font">
