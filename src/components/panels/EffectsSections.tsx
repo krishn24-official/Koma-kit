@@ -1,4 +1,4 @@
-import { CopyCheck, RotateCcw, Sparkles } from 'lucide-react';
+import { CopyCheck, RotateCcw, Sparkles, WandSparkles } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ColorPicker } from '@/components/ui/ColorPicker';
@@ -20,6 +20,7 @@ import type {
   StickerShadow,
 } from '@/types';
 import { COLOR_KEYS, LOOKS } from '@/constants/looks';
+import { autoEnhanceAll } from '@/store/colorActions';
 import { useUiStore } from '@/store/useUiStore';
 import type { AutoSettings } from '@/utils/autoEnhance';
 import { cn } from '@/utils/cn';
@@ -96,6 +97,26 @@ export function EffectsSections({
   const setAdjust = (patch: Partial<StickerAdjust>) => update({ adjust: { ...full, ...patch } });
   const [auto, setAuto] = useState<{ src: string; settings: AutoSettings } | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [analyzingAll, setAnalyzingAll] = useState(false);
+
+  const runAutoAll = async () => {
+    setAnalyzingAll(true);
+    try {
+      const count = await autoEnhanceAll();
+      useUiStore
+        .getState()
+        .showToast(
+          count > 0
+            ? `Auto enhanced ${count} ${count === 1 ? 'picture' : 'pictures'}`
+            : 'No pictures to enhance',
+          count > 0 ? 'success' : 'info',
+        );
+    } catch {
+      useUiStore.getState().showToast("Couldn't look at the pictures", 'error');
+    } finally {
+      setAnalyzingAll(false);
+    }
+  };
   const autoOn =
     auto !== null &&
     auto.src === autoSource &&
@@ -239,9 +260,20 @@ export function EffectsSections({
             formatValue={round}
           />
           {onApplyColorsToAll && (
-            <Button size="sm" fullWidth icon={<CopyCheck />} onClick={onApplyColorsToAll}>
-              Use these colors on every picture
-            </Button>
+            <div className="space-y-2">
+              <Button
+                size="sm"
+                fullWidth
+                icon={<WandSparkles />}
+                loading={analyzingAll}
+                onClick={() => void runAutoAll()}
+              >
+                Auto enhance every picture
+              </Button>
+              <Button size="sm" fullWidth icon={<CopyCheck />} onClick={onApplyColorsToAll}>
+                Use these colors on every picture
+              </Button>
+            </div>
           )}
         </div>
       </PanelSection>

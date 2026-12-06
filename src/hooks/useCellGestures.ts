@@ -24,7 +24,13 @@ export function useCellGestures(
   const apply = (update: (t: ImageTransform) => ImageTransform) => {
     const item = getItem();
     if (!item) return;
-    const next = clampTransform(update(item.transform), getImageSize(item), sizeRef.current);
+    const now = item.transform;
+    const next = clampTransform(update(now), getImageSize(item), sizeRef.current);
+    // A tap still sends a drag event that moves nothing: writing it would add an
+    // empty undo step.
+    if (next.scale === now.scale && next.offsetX === now.offsetX && next.offsetY === now.offsetY) {
+      return;
+    }
     useEditorStore.getState().updateItemTransform(index, itemId, next);
   };
 
