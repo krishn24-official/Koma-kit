@@ -11,6 +11,7 @@ import {
   MessageSquareQuote,
   MoveUpRight,
   RectangleHorizontal,
+  Smile,
   Timer,
   Triangle,
   Type,
@@ -40,6 +41,7 @@ import { PostAddButton } from './PostSection';
 import { ShapeAddButtons } from './ShapeSection';
 import { VoiceNoteSection } from './VoiceNoteSection';
 import { kitBadgePatch, kitTextPatch } from '@/store/styleKitActions';
+import { useUiStore } from '@/store/useUiStore';
 
 const TYPE_ICON: Record<ElementType, LucideIcon> = {
   text: Type,
@@ -114,6 +116,15 @@ export function ElementsPanel() {
             Badge
           </Button>
         </div>
+        <Button
+          size="sm"
+          fullWidth
+          className="mt-2"
+          icon={<Smile />}
+          onClick={() => useUiStore.getState().setEmojiPicker(true)}
+        >
+          Emoji
+        </Button>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <FrameButtons />
         </div>

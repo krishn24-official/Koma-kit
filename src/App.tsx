@@ -10,6 +10,7 @@ import { LineArtDialog } from '@/components/editor/LineArtDialog';
 import { PosterLooksDialog } from '@/components/editor/PosterLooksDialog';
 import { CharacterFrontDialog } from '@/components/editor/CharacterFrontDialog';
 import { BatchPostsDialog } from '@/components/editor/BatchPostsDialog';
+import { EmojiPicker } from '@/components/editor/EmojiPicker';
 import { BatchBackgroundDialog } from '@/components/editor/BatchBackgroundDialog';
 import { FrameGrabber } from '@/components/framegrab/FrameGrabber';
 import { ShareReadyDialog } from '@/components/download/ShareReadyDialog';
@@ -145,6 +146,7 @@ export default function App() {
       <PosterLooksDialog />
       <CharacterFrontDialog />
       <BatchPostsDialog />
+      <EmojiPicker />
       <BatchBackgroundDialog />
       <ShareReadyDialog />
       <InstallBanner />

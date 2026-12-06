@@ -96,6 +96,8 @@ interface UiStore {
   batchCutout: boolean;
   /** One post per picture: open or not. */
   batchPosts: boolean;
+  /** The emoji picker: open or not. */
+  emojiPicker: boolean;
   /**
    * A finished file waiting for a tap to share it (the share sheet only opens right
    * after a tap, and long video exports outlast that).
@@ -122,6 +124,7 @@ interface UiStore {
   setPosterLook: (target: ObjectRemoveTarget | null) => void;
   setBatchCutout: (open: boolean) => void;
   setBatchPosts: (open: boolean) => void;
+  setEmojiPicker: (open: boolean) => void;
   setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
   /** Ends the eyedropper, using `color` if one was picked. */
@@ -171,6 +174,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   posterLook: null,
   batchCutout: false,
   batchPosts: false,
+  emojiPicker: false,
   readyToShare: null,
 
   setHome: (home) => set({ home, mobilePanelOpen: false }),
@@ -193,6 +197,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setPosterLook: (posterLook) => set({ posterLook }),
   setBatchCutout: (batchCutout) => set({ batchCutout }),
   setBatchPosts: (batchPosts) => set({ batchPosts }),
+  setEmojiPicker: (emojiPicker) => set({ emojiPicker }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>
     // The phone panel covers part of the design: hide it while picking.
