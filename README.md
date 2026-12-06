@@ -49,6 +49,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - **Badges:** pill or box labels such as "NEW INFO", outlined or filled.
 - Every element can be dragged, resized with its corner dot, rotated, faded, reordered, duplicated and deleted.
 - **Colors:** every color picker has an **eyedropper** (tap the design to take a color; works on phones too) and **my colors**, a saved palette kept in this browser for every design.
+- **Colors from a picture:** a selected picture or box shows its main colors (vivid accents are kept even when small). Tap one to save it to My colors, save them all, or *Match my kit to this picture* to give your style kit an accent (and a dark outline, if the picture has one) that suits it.
 
 ### Video
 - Videos can go in any box, next to images or other videos.

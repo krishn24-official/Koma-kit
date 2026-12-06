@@ -21,6 +21,7 @@ import type {
 } from '@/types';
 import { COLOR_KEYS, LOOKS } from '@/constants/looks';
 import { autoEnhanceAll } from '@/store/colorActions';
+import { PictureColorsSection } from './PictureColorsSection';
 import { useUiStore } from '@/store/useUiStore';
 import type { AutoSettings } from '@/utils/autoEnhance';
 import { cn } from '@/utils/cn';
@@ -277,6 +278,10 @@ export function EffectsSections({
           )}
         </div>
       </PanelSection>
+
+      {autoSource && (
+        <PictureColorsSection src={autoSource} title={title('Colors in the picture')} />
+      )}
 
       <PanelSection
         title={title('Sticker outline')}
