@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/Button';
 import { TextInput } from '@/components/ui/Field';
 import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
-import { MAX_PICKS, makeTodayPoster } from '@/store/todayPoster';
+import { MAX_PICKS, makeTodayPoster, makeTodayPosts } from '@/store/todayPoster';
+import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
 import { dayLabel, fetchToday, subLine, type TodayItem, type TodayTab } from '@/utils/animeToday';
 import { cn } from '@/utils/cn';
@@ -97,21 +98,36 @@ export function TodayAnimeDialog() {
       return [...p, key];
     });
 
-  const make = async () => {
+  /** `each`: one post per pick (a post set) instead of one poster. */
+  const make = async (each: boolean) => {
     const chosen = picks.flatMap((k) => items.find((i) => i.key === k) ?? []);
     if (chosen.length === 0 || making) return;
+    const s = useEditorStore.getState();
+    const hasWork = Object.keys(s.cells).length > 0 || s.elements.length > 0;
+    if (
+      each &&
+      hasWork &&
+      !window.confirm("Make the posts? Your current design is replaced (Undo can't bring it back).")
+    ) {
+      return;
+    }
     setMaking(true);
     const ui = useUiStore.getState();
     try {
-      const { failed } = await makeTodayPoster(chosen);
-      if (failed.length === chosen.length) {
+      const { failed } = each ? await makeTodayPosts(chosen) : await makeTodayPoster(chosen);
+      const made = chosen.length - failed.length;
+      if (made === 0) {
         ui.showToast("Couldn't load the pictures. Check your connection", 'error');
         return;
       }
-      ui.showToast(
+      const missing =
         failed.length > 0
-          ? `Poster made. ${failed.length} picture${failed.length === 1 ? '' : 's'} couldn't load`
-          : 'Poster made. Undo brings your design back',
+          ? ` ${failed.length} picture${failed.length === 1 ? '' : 's'} couldn't load`
+          : '';
+      ui.showToast(
+        each
+          ? `${made} posts made: tap a number above the picture to edit each.${missing}`
+          : `Poster made.${missing || ' Undo brings your design back'}`,
         failed.length > 0 ? 'info' : 'success',
       );
       setPicks([]);
@@ -226,24 +242,32 @@ export function TodayAnimeDialog() {
                 </ul>
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-2 border-t border-neutral-800 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-neutral-800 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               <p className="flex-1 text-xs text-neutral-400">
                 {picks.length === 0
                   ? `Pick 1 for a poster, or up to ${MAX_PICKS} for a grid`
-                  : `${picks.length} picked${picks.length > 1 ? ': a grid' : ': one poster'}`}
+                  : `${picks.length} picked`}
               </p>
               {picks.length > 0 && (
                 <Button variant="ghost" size="sm" onClick={() => setPicks([])}>
                   Clear
                 </Button>
               )}
-              <Button
-                variant="primary"
-                disabled={picks.length === 0 || making}
-                onClick={() => void make()}
-              >
-                {making ? 'Making…' : 'Make poster'}
-              </Button>
+              <div className="flex w-full gap-2 sm:w-auto">
+                {picks.length > 1 && (
+                  <Button className="flex-1" disabled={making} onClick={() => void make(true)}>
+                    One post each
+                  </Button>
+                )}
+                <Button
+                  className="flex-1"
+                  variant="primary"
+                  disabled={picks.length === 0 || making}
+                  onClick={() => void make(false)}
+                >
+                  {making ? 'Making…' : picks.length > 1 ? 'One grid poster' : 'Make poster'}
+                </Button>
+              </div>
             </div>
           </>
         )}

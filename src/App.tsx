@@ -11,6 +11,7 @@ import { PosterLooksDialog } from '@/components/editor/PosterLooksDialog';
 import { CharacterFrontDialog } from '@/components/editor/CharacterFrontDialog';
 import { BatchPostsDialog } from '@/components/editor/BatchPostsDialog';
 import { EmojiPicker } from '@/components/editor/EmojiPicker';
+import { PostSetBar } from '@/components/editor/PostSetBar';
 import { TodayAnimeDialog } from '@/components/editor/TodayAnimeDialog';
 import { BatchBackgroundDialog } from '@/components/editor/BatchBackgroundDialog';
 import { FrameGrabber } from '@/components/framegrab/FrameGrabber';
@@ -126,6 +127,7 @@ export default function App() {
             <Sidebar />
             <main className="flex min-w-0 flex-1 flex-col">
               <EditingCardBar />
+              <PostSetBar />
               <Workspace />
               <TimelineBar />
               <VoiceNotePlayer />

@@ -15,6 +15,7 @@ import {
   type SavedTemplate,
 } from '@/utils/savedTemplates';
 import { useEditorStore } from './useEditorStore';
+import { usePostSetStore } from './usePostSetStore';
 import { usePlaybackStore } from './usePlaybackStore';
 import { useUiStore } from './useUiStore';
 
@@ -103,6 +104,7 @@ export const useTemplatesStore = create<TemplatesStore>()((set, get) => ({
     usePlaybackStore.getState().pause();
     usePlaybackStore.getState().seek(0);
     useEditorStore.getState().loadTemplate(restoreDesign(template.design));
+    usePostSetStore.getState().leave();
     set({ currentId: id });
     useUiStore.getState().showToast(`Opened "${template.name}"`, 'success');
   },
@@ -142,6 +144,10 @@ export const useTemplatesStore = create<TemplatesStore>()((set, get) => ({
     }
   },
 
-  clearCurrent: () => set({ currentId: null }),
+  clearCurrent: () => {
+    // Another design replaced the open one: a post set no longer applies.
+    usePostSetStore.getState().leave();
+    set({ currentId: null });
+  },
   setSaveDialogOpen: (saveDialogOpen) => set({ saveDialogOpen }),
 }));

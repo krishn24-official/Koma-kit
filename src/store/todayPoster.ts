@@ -1,16 +1,19 @@
 import { toDesignSize } from '@/constants/canvasSizes';
 import { createText } from '@/constants/elements';
 import { LAYOUTS } from '@/constants/layouts';
-import type { CellMedia, PixelRect, TextBox, TextElement } from '@/types';
+import type { CanvasStyle, CellMedia, PixelRect, TextBox, TextElement } from '@/types';
 import { caption, dayLabel, posterTitle, singleDetail, type TodayItem } from '@/utils/animeToday';
 import { getCellRects } from '@/utils/layoutMath';
 import { resolveLayout } from '@/utils/layoutTree';
 import { readMediaFile } from '@/utils/media';
+import { captureDesign } from '@/utils/savedTemplates';
 import { evenGrids, rankLayouts } from '@/utils/smartLayout';
 import { afterPicturesAdded } from './faceActions';
 import { kitTextPatch } from './styleKitActions';
-import { useEditorStore } from './useEditorStore';
+import { useEditorStore, type EditorState } from './useEditorStore';
+import { usePostSetStore } from './usePostSetStore';
 import { useStyleKitStore } from './useStyleKitStore';
+import { useTemplatesStore } from './useTemplatesStore';
 
 /** More than this and the names get too small to read. */
 export const MAX_PICKS = 12;
@@ -81,25 +84,30 @@ export interface PosterResult {
  * pictures least) with a name on each and a title on top. The canvas size and style
  * stay; Undo brings the old design back.
  */
-export async function makeTodayPoster(picks: TodayItem[]): Promise<PosterResult> {
+type Loaded = { item: TodayItem; media: CellMedia };
+
+/** Downloads every pick's picture; the ones that fail are left out. */
+async function loadAll(picks: TodayItem[]): Promise<{ loaded: Loaded[]; failed: TodayItem[] }> {
   const results = await Promise.allSettled(picks.map(download));
-  const loaded: { item: TodayItem; media: CellMedia }[] = [];
+  const loaded: Loaded[] = [];
   const failed: TodayItem[] = [];
   results.forEach((r, i) => {
     if (r.status === 'fulfilled') loaded.push({ item: picks[i]!, media: r.value });
     else failed.push(picks[i]!);
   });
-  if (loaded.length === 0) return { failed };
+  return { loaded, failed };
+}
 
-  const s = useEditorStore.getState();
-  const design = toDesignSize(s.canvasSize);
+/** The design parts of a poster of `loaded` (layout, pictures, texts) for this canvas. */
+function posterParts(loaded: Loaded[], canvasSize: EditorState['canvasSize'], style: CanvasStyle) {
+  const design = toDesignSize(canvasSize);
   const day = dayLabel();
   const shapes = loaded.map(({ media }) => media.naturalWidth / Math.max(1, media.naturalHeight));
   const title = posterTitle(loaded.map((l) => l.item));
 
   const n = loaded.length;
   const candidates = [...LAYOUTS, ...evenGrids(n)];
-  const fit = rankLayouts(shapes, design, s.style, candidates)[0]!;
+  const fit = rankLayouts(shapes, design, style, candidates)[0]!;
   const cells: Record<number, CellMedia[]> = {};
   fit.order.forEach((picture, box) => {
     cells[box] = [loaded[picture]!.media];
@@ -124,12 +132,7 @@ export async function makeTodayPoster(picks: TodayItem[]): Promise<PosterResult>
       text(detail, 0.5, detailY / H, detailSize, { box: band(0.6) }),
     );
   } else {
-    const rects: PixelRect[] = getCellRects(
-      resolveLayout(fit.preset.root).cells,
-      design,
-      s.style,
-      1,
-    );
+    const rects: PixelRect[] = getCellRects(resolveLayout(fit.preset.root).cells, design, style, 1);
     // One size for every name (the smallest box decides), long names on two lines.
     const captions = rects.flatMap((rect, box) => {
       const picture = fit.order[box];
@@ -158,16 +161,53 @@ export async function makeTodayPoster(picks: TodayItem[]): Promise<PosterResult>
     );
   }
 
-  useEditorStore.setState({
+  return {
     layoutRoot: fit.preset.root,
     presetId: fit.preset.id.startsWith('even-') ? null : fit.preset.id,
     cells,
     boxFades: {},
     boxEffects: {},
     elements,
+  };
+}
+
+/**
+ * Replaces the design with a poster of `picks`: one pick makes a single picture with
+ * a title, its name and what day it is; more make a grid (the layout that cuts the
+ * pictures least) with a name on each and a title on top. The canvas size and style
+ * stay; Undo brings the old design back.
+ */
+export async function makeTodayPoster(picks: TodayItem[]): Promise<PosterResult> {
+  const { loaded, failed } = await loadAll(picks);
+  if (loaded.length === 0) return { failed };
+  const s = useEditorStore.getState();
+  useEditorStore.setState({
+    ...posterParts(loaded, s.canvasSize, s.style),
     selection: null,
     swapSource: null,
   });
+  // A different design now: it isn't one of a post set any more.
+  usePostSetStore.getState().leave();
+  useTemplatesStore.getState().clearCurrent();
   void afterPicturesAdded(loaded.map((l) => l.media.id));
+  return { failed };
+}
+
+/**
+ * One post per pick, each its own design (same canvas size and style), opened as a
+ * post set: the first is in the editor, the bar above the canvas switches.
+ */
+export async function makeTodayPosts(picks: TodayItem[]): Promise<PosterResult> {
+  const { loaded, failed } = await loadAll(picks);
+  if (loaded.length === 0) return { failed };
+  const s = useEditorStore.getState();
+  const posts = loaded.map((l) => ({
+    name: l.item.name,
+    design: captureDesign({ ...s, ...posterParts([l], s.canvasSize, s.style) }, true),
+  }));
+  // The saved designs keep the files; these first page URLs aren't needed.
+  loaded.forEach((l) => URL.revokeObjectURL(l.media.src));
+  useTemplatesStore.getState().clearCurrent();
+  usePostSetStore.getState().start(posts);
   return { failed };
 }

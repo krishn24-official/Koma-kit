@@ -15,6 +15,7 @@ import { useEffect, useRef } from 'react';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { lastDesignRestored } from '@/store/autosave';
+import { restorePostSet } from '@/store/usePostSetStore';
 import { openEditor } from '@/store/navigation';
 import { useChartStore } from '@/store/useChartStore';
 import { useEditorStore } from '@/store/useEditorStore';
@@ -36,7 +37,8 @@ const hasContent = () => {
 /** Someone coming back to a design they were making goes straight to it, not to Home. */
 export function useSkipHomeForLastDesign(): void {
   useEffect(() => {
-    void lastDesignRestored.then(() => {
+    void lastDesignRestored.then(async () => {
+      await restorePostSet();
       if (hasContent()) useUiStore.getState().setHome(false);
     });
   }, []);
