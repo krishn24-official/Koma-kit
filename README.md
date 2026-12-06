@@ -11,6 +11,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 ### Layout
 - **Starter templates:** one tap sets up a full design: *News banner* (1600×500 card with character art, anime/event logo slots, a NEW INFO badge, date, subtitle and watermark), *Group poster*, *Honeycomb*, *Bubbles*, *Polaroid scatter*, *Tier list*, *Episode preview*, *Character profile*, *Top 5 ranking* and *This week's anime*.
 - **16 layout presets:** single, columns, rows, 2×2 up to 4×4, and mixed layouts such as 1-top-2-bottom or a big box with 3 small ones.
+- **Best fit for your pictures:** the Layout tab suggests the three layouts that cut off the least of your pictures, given their shapes (wide, tall, square) and the canvas size, and shows how much of them is shown now. One tap switches to it, with each picture in the box that suits it best; Undo goes back.
 - **Layers:** *Add layer* grows the layout in the natural direction (a new row under rows, a new column beside columns or grids). There are also *Add row*, *Add column*, *Remove box* and *Equal sizes*.
 - **Resizable boxes:** drag the handles between boxes. Each divider moves on its own, so one box can be large and the others small.
 
