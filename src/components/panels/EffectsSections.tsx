@@ -1,4 +1,5 @@
-import { CopyCheck, RotateCcw } from 'lucide-react';
+import { CopyCheck, RotateCcw, Sparkles } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ColorPicker } from '@/components/ui/ColorPicker';
 import { PanelSection } from '@/components/ui/PanelSection';
@@ -12,6 +13,8 @@ import type {
   StickerShadow,
 } from '@/types';
 import { COLOR_KEYS, LOOKS } from '@/constants/looks';
+import { useUiStore } from '@/store/useUiStore';
+import type { AutoSettings } from '@/utils/autoEnhance';
 import { cn } from '@/utils/cn';
 import { fullAdjust, hasAdjust, hasFade } from '@/utils/pictureEffects';
 
@@ -61,6 +64,8 @@ interface EffectsSectionsProps {
   prefix?: string;
   /** Copies this picture's colors to every picture and box. */
   onApplyColorsToAll?: () => void;
+  /** The picture, for Auto enhance (left out for clips and empty frames). */
+  autoSource?: string;
 }
 
 /**
@@ -72,6 +77,7 @@ export function EffectsSections({
   update,
   prefix,
   onApplyColorsToAll,
+  autoSource,
 }: EffectsSectionsProps) {
   const { border, fade, glow, shadow, adjust } = effects;
   const title = (name: string) => (prefix ? `${prefix} ${name.toLowerCase()}` : name);
@@ -80,6 +86,28 @@ export function EffectsSections({
   const setShadow = (patch: Partial<StickerShadow>) => update({ shadow: { ...shadow, ...patch } });
   const full = fullAdjust(adjust);
   const setAdjust = (patch: Partial<StickerAdjust>) => update({ adjust: { ...full, ...patch } });
+  const [auto, setAuto] = useState<{ src: string; settings: AutoSettings } | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const autoOn =
+    auto !== null &&
+    auto.src === autoSource &&
+    sameColors(full, { ...auto.settings, blur: full.blur }) &&
+    Math.abs(full.sharpen - auto.settings.sharpen) < 1e-6;
+
+  const runAuto = async () => {
+    if (!autoSource) return;
+    setAnalyzing(true);
+    try {
+      const { autoEnhance } = await import('@/utils/autoEnhance');
+      const settings = await autoEnhance(autoSource);
+      setAuto({ src: autoSource, settings });
+      update({ adjust: { ...settings, blur: full.blur } });
+    } catch {
+      useUiStore.getState().showToast("Couldn't look at the picture", 'error');
+    } finally {
+      setAnalyzing(false);
+    }
+  };
 
   return (
     <>
@@ -90,6 +118,18 @@ export function EffectsSections({
         }
       >
         <div className="space-y-4">
+          {autoSource && (
+            <Button
+              fullWidth
+              variant={autoOn ? 'primary' : 'secondary'}
+              icon={<Sparkles />}
+              loading={analyzing}
+              aria-pressed={autoOn}
+              onClick={() => void runAuto()}
+            >
+              {autoOn ? 'Auto enhanced' : 'Auto enhance'}
+            </Button>
+          )}
           <div>
             <p className="mb-2 text-sm text-neutral-300">Looks</p>
             <div className="grid grid-cols-3 gap-2">

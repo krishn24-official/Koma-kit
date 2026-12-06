@@ -369,6 +369,7 @@ function StickerFields({
           effects={sticker}
           update={update}
           onApplyColorsToAll={() => applyColorsToAll(sticker.adjust)}
+          autoSource={sticker.src || undefined}
         />
       )}
     </>

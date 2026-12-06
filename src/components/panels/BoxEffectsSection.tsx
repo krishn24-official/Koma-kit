@@ -8,6 +8,10 @@ export function BoxEffectsSection() {
   const index = useEditorStore((s) => (s.selection?.kind === 'cell' ? s.selection.index : null));
   const stored = useEditorStore((s) => (index === null ? undefined : s.boxEffects[index]));
   const setBoxEffects = useEditorStore((s) => s.setBoxEffects);
+  /** The box's (first) picture, for Auto enhance. */
+  const pictureSrc = useEditorStore((s) =>
+    index === null ? undefined : s.cells[index]?.find((item) => item.kind === 'image')?.src,
+  );
 
   if (index === null) return null;
   const effects = stored ?? createEffects();
@@ -18,6 +22,7 @@ export function BoxEffectsSection() {
       update={(patch) => setBoxEffects(index, { ...effects, ...patch })}
       prefix={`Box ${index + 1}`}
       onApplyColorsToAll={() => applyColorsToAll(effects.adjust)}
+      autoSource={pictureSrc}
     />
   );
 }
