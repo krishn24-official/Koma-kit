@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import type { TextElement } from '@/types';
 import { gradientLine, hexToRgba } from '@/utils/background';
 import { layoutCurvedText } from '@/utils/curvedText';
+import { hasAnimation, letterMotions } from '@/utils/textMotion';
 import { getTextRenderStyle, textBoxRadius } from '@/utils/textStyle';
 
 /** Re-renders once the font is loaded: letters are placed from measured widths. */
@@ -28,11 +29,24 @@ function useFontReady(cssFont: string, text: string): number {
  * as the download (utils/curvedText). Outlines (with the shadow) go under all letters,
  * the gradient spans the whole text, and the box sits behind it.
  */
-export function CurvedTextView({ text, unit }: { text: TextElement; unit: number }) {
+export function CurvedTextView({
+  text,
+  unit,
+  time = null,
+}: {
+  text: TextElement;
+  unit: number;
+  /** Timeline time for animated letters, or null to show them at rest. */
+  time?: number | null;
+}) {
   const s = getTextRenderStyle(text, unit);
   useFontReady(s.cssFont, text.text);
   const gradientId = `curve-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const layout = layoutCurvedText(text, s);
+  const moves =
+    time !== null && hasAnimation(text)
+      ? letterMotions(text, layout.letters, time - (text.timing?.from ?? 0), s.fontSize)
+      : null;
   const { left, top, width, height, inner } = layout;
   const shadow = s.shadow
     ? `drop-shadow(0 ${s.shadow.offsetY}px ${s.shadow.blur}px ${s.shadow.color})`
@@ -43,18 +57,26 @@ export function CurvedTextView({ text, unit }: { text: TextElement; unit: number
     fontSize: s.fontSize,
   };
   const letters = () =>
-    layout.letters.map((l, i) => (
-      <text
-        key={i}
-        x={0}
-        y={0}
-        textAnchor="middle"
-        dominantBaseline="central"
-        transform={`translate(${l.x - left} ${l.y - top}) rotate(${(l.angle * 180) / Math.PI})`}
-      >
-        {l.ch}
-      </text>
-    ));
+    layout.letters.map((l, i) => {
+      const m = moves?.[i];
+      return (
+        <text
+          key={i}
+          x={0}
+          y={0}
+          textAnchor="middle"
+          dominantBaseline="central"
+          opacity={m && m.opacity < 1 ? m.opacity : undefined}
+          transform={
+            `translate(${l.x - left + (m?.dx ?? 0)} ${l.y - top + (m?.dy ?? 0)}) ` +
+            `rotate(${((l.angle + (m?.rotate ?? 0)) * 180) / Math.PI})` +
+            (m && m.scale !== 1 ? ` scale(${m.scale})` : '')
+          }
+        >
+          {l.ch}
+        </text>
+      );
+    });
   const line = text.gradient ? gradientLine(inner, text.gradient.angle) : null;
 
   return (

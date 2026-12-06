@@ -1,5 +1,6 @@
 import { IMAGE_TAIL_SECONDS } from '@/constants/editor';
 import type { CanvasElement, CellMedia, PostElement } from '@/types';
+import { animationLength, hasAnimation } from './textMotion';
 import { clamp } from './math';
 
 const EPSILON = 1e-6;
@@ -45,6 +46,11 @@ export function getTimelineDuration(
       timed = true;
       const clip = postClipTiming(el);
       if (clip) duration = Math.max(duration, getPlayStart(clip) + getPlayLength(clip));
+    }
+    if (el.type === 'text' && !el.hidden && hasAnimation(el)) {
+      // Moving letters make a video: long enough to see the animation.
+      timed = true;
+      duration = Math.max(duration, el.timing?.until ?? animationLength(el));
     }
     if (!el.timing || el.hidden) continue;
     timed = true;

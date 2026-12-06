@@ -7,6 +7,7 @@ import { useTimelineDuration } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { getAppearance } from '@/utils/elementTiming';
+import { hasAnimation } from '@/utils/textMotion';
 import { useUiStore } from '@/store/useUiStore';
 import type { BadgeElement, CanvasElement, Size, StickerElement, TextElement } from '@/types';
 import { cn } from '@/utils/cn';
@@ -36,8 +37,19 @@ import { StrokeFilter } from './StrokeFilter';
 import { CurvedTextView } from './CurvedTextView';
 import { hasCurve } from '@/utils/curvedText';
 
-function TextContent({ text, unit }: { text: TextElement; unit: number }) {
-  if (hasCurve(text)) return <CurvedTextView text={text} unit={unit} />;
+function TextContent({
+  text,
+  unit,
+  time,
+}: {
+  text: TextElement;
+  unit: number;
+  time: number | null;
+}) {
+  // Animated text is drawn letter by letter (as in the download), moving or not.
+  if (hasCurve(text) || hasAnimation(text)) {
+    return <CurvedTextView text={text} unit={unit} time={time} />;
+  }
   return <StraightText text={text} unit={unit} />;
 }
 
@@ -464,7 +476,10 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
   );
 
   // Timed elements follow the playhead (others don't re-render while playing).
-  const time = usePlaybackStore((s) => (element.timing ? s.currentTime : 0));
+  const animated = element.type === 'text' && hasAnimation(element);
+  const time = usePlaybackStore((s) => (element.timing || animated ? s.currentTime : 0));
+  /** Letters move while playing or away from the start; at the start they rest, readable. */
+  const moving = usePlaybackStore((s) => animated && (s.isPlaying || s.currentTime > 0));
   const timelineEnd = useTimelineDuration();
 
   if (element.hidden) return null;
@@ -501,7 +516,9 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
       )}
       style={style}
     >
-      {element.type === 'text' && <TextContent text={element} unit={unit} />}
+      {element.type === 'text' && (
+        <TextContent text={element} unit={unit} time={moving ? time : null} />
+      )}
       {element.type === 'sticker' && (
         <StickerContent sticker={element} unit={unit} plain={isCropping} selected={isSelected} />
       )}

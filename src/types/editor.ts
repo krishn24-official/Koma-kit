@@ -200,6 +200,20 @@ export interface TextElement extends ElementBase {
    * negative bends down. Missing or 0 = straight.
    */
   curve?: number;
+  /** Letters that move: how the text is revealed and a motion while shown. Missing = still. */
+  animation?: TextAnimation;
+}
+
+/** How a text is revealed, letter by letter or word by word. */
+export type TextReveal = 'none' | 'typewriter' | 'words' | 'pop' | 'drop';
+/** A motion the letters keep doing while the text is shown. */
+export type TextLoop = 'none' | 'wave' | 'bounce' | 'shake' | 'pulse';
+
+export interface TextAnimation {
+  reveal: TextReveal;
+  loop: TextLoop;
+  /** 0.5 (slow) to 2 (fast); 1 = normal. */
+  speed: number;
 }
 
 /** A colored box behind a text, around all its lines. */

@@ -1,6 +1,7 @@
 /**
- * Curved text: each letter placed on an arc, turned to follow it. The preview (an SVG)
- * and the download (canvas) both draw from this layout, so they match.
+ * Text letter by letter: each letter placed on an arc, turned to follow it (curved
+ * text), or on straight lines (animated text, whose letters move one by one). The
+ * preview (an SVG) and the download (canvas) both draw from this layout, so they match.
  *
  * `curve` is the share of a full circle the text bends around, −100 to 100:
  * positive arches up (∩, letters on the outside of a circle below), negative bends down
@@ -26,6 +27,8 @@ export interface CurvedLetter {
   y: number;
   /** Turn in radians (clockwise). */
   angle: number;
+  /** Which word it belongs to, counted across all lines (for word-by-word animation). */
+  word: number;
 }
 
 export interface CurvedLayout {
@@ -71,6 +74,42 @@ export function layoutCurvedText(text: TextElement, style: TextRenderStyle): Cur
     const width = Math.max(0, letters.reduce((sum, l) => sum + l.advance, 0) - spacing);
     return { letters, width };
   });
+  const letters: CurvedLetter[] = [];
+  // Word numbers: a new word starts after a space or a line break.
+  let word = -1;
+  let inWord = false;
+  const nextWord = (ch: string) => {
+    if (ch === ' ') {
+      inWord = false;
+      return;
+    }
+    if (!inWord) word += 1;
+    inWord = true;
+  };
+
+  if (!hasCurve(text)) {
+    // Straight lines (animated text is drawn letter by letter too), aligned as usual.
+    const widest = Math.max(0, ...lines.map((l) => l.width));
+    lines.forEach((line, i) => {
+      inWord = false;
+      let along =
+        text.align === 'left'
+          ? 0
+          : text.align === 'right'
+            ? widest - line.width
+            : (widest - line.width) / 2;
+      for (const { ch, advance } of line.letters) {
+        nextWord(ch);
+        const glyph = advance - spacing;
+        const x = along + glyph / 2;
+        along += advance;
+        if (ch === ' ') continue;
+        letters.push({ ch, x, y: i * style.lineHeight, angle: 0, word });
+      }
+    });
+    return place(letters, text, style, ctx);
+  }
+
   const sign = Math.sign(text.curve ?? 0) || 1;
   const sweep = (Math.min(100, Math.abs(text.curve ?? 0)) / 100) * Math.PI * 2;
   const lh = style.lineHeight;
@@ -85,8 +124,8 @@ export function layoutCurvedText(text: TextElement, style: TextRenderStyle): Cur
     ...lines.map((line, i) => line.width / Math.max(sweep, 1e-6) - steps[i]! * lh),
   );
 
-  const letters: CurvedLetter[] = [];
   lines.forEach((line, i) => {
+    inWord = false;
     const radius = inner + steps[i]! * lh;
     // Where the line starts, as an angle (same alignment as straight text).
     const start =
@@ -97,6 +136,7 @@ export function layoutCurvedText(text: TextElement, style: TextRenderStyle): Cur
           : -line.width / 2 / radius;
     let along = 0;
     for (const { ch, advance } of line.letters) {
+      nextWord(ch);
       const glyph = advance - spacing;
       const phi = start + (along + glyph / 2) / radius;
       along += advance;
@@ -104,12 +144,23 @@ export function layoutCurvedText(text: TextElement, style: TextRenderStyle): Cur
       // Around a centre at (0, 0): above it for an arch, below it for a smile.
       letters.push(
         sign > 0
-          ? { ch, x: radius * Math.sin(phi), y: -radius * Math.cos(phi), angle: phi }
-          : { ch, x: radius * Math.sin(phi), y: radius * Math.cos(phi), angle: -phi },
+          ? { ch, x: radius * Math.sin(phi), y: -radius * Math.cos(phi), angle: phi, word }
+          : { ch, x: radius * Math.sin(phi), y: radius * Math.cos(phi), angle: -phi, word },
       );
     }
   });
 
+  return place(letters, text, style, ctx);
+}
+
+/** Measures the letters' area and places it like straight text (anchor, box padding). */
+function place(
+  letters: CurvedLetter[],
+  text: TextElement,
+  style: TextRenderStyle,
+  ctx: CanvasRenderingContext2D,
+): CurvedLayout {
+  const lh = style.lineHeight;
   // The area all letters cover: each letter's box (its width × a line height, plus the
   // outline), turned with it.
   let minX = Infinity;

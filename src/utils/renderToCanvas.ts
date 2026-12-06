@@ -158,6 +158,8 @@ export function drawTemplate(
   time: number,
   resolve: MediaResolver,
   assets: DrawAssets,
+  /** Animated texts move (videos and GIFs); stills show them at rest. */
+  motion = false,
 ): void {
   const { layout, aspectRatio, style, cells, boxFades, boxEffects, elements } = snapshot;
   const unit = size.width / aspectRatio.width;
@@ -195,7 +197,7 @@ export function drawTemplate(
     elements,
     snapshot.voiceNote?.duration,
   );
-  drawElements(ctx, elements, size, unit, assets.stickers, time, end);
+  drawElements(ctx, elements, size, unit, assets.stickers, time, end, motion);
   drawFinish(ctx, style, size);
 }
 
@@ -204,6 +206,7 @@ export async function renderStill(
   snapshot: TemplateSnapshot,
   scale: number,
   time: number,
+  motion = false,
 ): Promise<HTMLCanvasElement> {
   const width = Math.round(snapshot.aspectRatio.width * scale);
   const height = Math.round(snapshot.aspectRatio.height * scale);
@@ -252,6 +255,7 @@ export async function renderStill(
       time,
       (item) => sources.get(item.id) ?? null,
       assets,
+      motion,
     );
     return canvas;
   } finally {

@@ -33,7 +33,12 @@ export function ColorPickOverlay({ unit, canvasSize }: { unit: number; canvasSiz
     setReady(false);
     setProbe(null);
     const scale = unit * Math.min(2, window.devicePixelRatio || 1);
-    renderStill(getTemplateSnapshot(), scale, usePlaybackStore.getState().currentTime)
+    renderStill(
+      getTemplateSnapshot(),
+      scale,
+      usePlaybackStore.getState().currentTime,
+      usePlaybackStore.getState().currentTime > 0,
+    )
       .then((canvas) => {
         if (cancelled) return;
         rendered.current = canvas.getContext('2d', { willReadFrequently: true });

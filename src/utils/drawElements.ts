@@ -6,6 +6,7 @@ import { cachedPostLayout, drawPost } from './post';
 import { anchorFraction } from './elements';
 import { renderStickerLayer } from './pictureEffects';
 import { hasCurve, layoutCurvedText } from './curvedText';
+import { hasAnimation, letterMotions } from './textMotion';
 import { drawShape } from './shapes';
 import { getBadgeRenderStyle, getTextRenderStyle, textBoxRadius } from './textStyle';
 
@@ -27,10 +28,17 @@ function traceRoundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r:
   ctx.closePath();
 }
 
-/** Curved text: the same layout as the preview (utils/curvedText), letter by letter. */
-function drawCurvedText(ctx: Ctx, text: TextElement, unit: number) {
+/**
+ * Text letter by letter (curved or animated): the same layout as the preview
+ * (utils/curvedText), each letter moved by its animation at `time` when `motion` is on.
+ */
+function drawCurvedText(ctx: Ctx, text: TextElement, unit: number, time: number, motion: boolean) {
   const style = getTextRenderStyle(text, unit);
   const layout = layoutCurvedText(text, style);
+  const moves =
+    motion && hasAnimation(text)
+      ? letterMotions(text, layout.letters, time - (text.timing?.from ?? 0), style.fontSize)
+      : null;
 
   if (text.box) {
     traceRoundRect(
@@ -53,13 +61,17 @@ function drawCurvedText(ctx: Ctx, text: TextElement, unit: number) {
     setLetterSpacing(c, 0);
   };
   const each = (c: Ctx, paint: (ch: string) => void) => {
-    for (const l of layout.letters) {
+    layout.letters.forEach((l, i) => {
+      const m = moves?.[i];
+      if (m && m.opacity <= 0) return;
       c.save();
-      c.translate(l.x, l.y);
-      c.rotate(l.angle);
+      if (m) c.globalAlpha *= m.opacity;
+      c.translate(l.x + (m?.dx ?? 0), l.y + (m?.dy ?? 0));
+      c.rotate(l.angle + (m?.rotate ?? 0));
+      if (m && m.scale !== 1) c.scale(m.scale, m.scale);
       paint(l.ch);
       c.restore();
-    }
+    });
   };
   const applyShadow = (c: Ctx) => {
     if (!style.shadow) return;
@@ -118,9 +130,10 @@ function drawCurvedText(ctx: Ctx, text: TextElement, unit: number) {
   ctx.restore();
 }
 
-function drawText(ctx: Ctx, text: TextElement, unit: number) {
-  if (hasCurve(text)) {
-    drawCurvedText(ctx, text, unit);
+function drawText(ctx: Ctx, text: TextElement, unit: number, time = 0, motion = false) {
+  // Animated text is always drawn letter by letter (as in the preview), moving or not.
+  if (hasCurve(text) || hasAnimation(text)) {
+    drawCurvedText(ctx, text, unit, time, motion);
     return;
   }
   const style = getTextRenderStyle(text, unit);
@@ -252,6 +265,8 @@ export function drawElements(
   stickers: Map<string, CanvasImageSource>,
   time = 0,
   timelineEnd = 0,
+  /** Animated texts move (videos, GIFs, a playing preview); otherwise they rest. */
+  motion = false,
 ): void {
   for (const el of elements) {
     if (el.hidden) continue;
@@ -264,7 +279,7 @@ export function drawElements(
     if (look.scale !== 1) ctx.scale(look.scale, look.scale);
     // Blur-in/out (browsers without canvas filters just fade).
     if (look.blur > 0 && 'filter' in ctx) ctx.filter = `blur(${look.blur * unit}px)`;
-    if (el.type === 'text') drawText(ctx, el, unit);
+    if (el.type === 'text') drawText(ctx, el, unit, time, motion);
     else if (el.type === 'sticker') drawSticker(ctx, el, unit, stickers.get(el.id));
     else if (el.type === 'manga') drawManga(ctx, el, unit);
     else if (el.type === 'shape') drawShape(ctx, el, unit);

@@ -310,6 +310,7 @@ export async function exportVideo(
               ? (images.get(item.id) ?? null)
               : (readers.get(item.id)?.current ?? null),
           assets,
+          true,
         );
         if (videoSource) {
           await videoSource.add(f / fps, 1 / fps);

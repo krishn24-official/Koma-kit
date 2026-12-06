@@ -49,6 +49,7 @@ import { isPiece, useCutoutActions } from '@/hooks/useCutoutActions';
 import { EffectsSections } from './EffectsSections';
 import { FontPicker } from './FontPicker';
 import { TextLookPicker } from './TextLookPicker';
+import { TextAnimationSection } from './TextAnimationSection';
 import { MangaFields } from './MangaSection';
 import { PostFields } from './PostSection';
 import { ShapeFields } from './ShapeSection';
@@ -245,6 +246,7 @@ function TextFields({ text, update }: { text: TextElement; update: Update<TextEl
           )}
         </div>
       </PanelSection>
+      <TextAnimationSection text={text} update={update} />
     </>
   );
 }

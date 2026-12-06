@@ -24,7 +24,8 @@ const getFileName = (format: ExportFormat) =>
 async function createStillBlob(format: 'png' | 'jpeg'): Promise<Blob> {
   const { scale, quality } = useEditorStore.getState().exportOptions;
   const time = usePlaybackStore.getState().currentTime;
-  const canvas = await renderStill(getTemplateSnapshot(), scale, time);
+  // At a moment on the timeline (not the start), animated texts show as they are then.
+  const canvas = await renderStill(getTemplateSnapshot(), scale, time, time > 0);
   return canvasToBlob(canvas, EXPORT_MIME[format], format === 'jpeg' ? quality : undefined);
 }
 
@@ -40,7 +41,12 @@ export const getActiveSplit = () => {
 async function createSlideBlobs(format: 'png' | 'jpeg', split: SlideSplit): Promise<Blob[]> {
   const { canvasSize, exportOptions } = useEditorStore.getState();
   const time = usePlaybackStore.getState().currentTime;
-  const canvas = await renderStill(getTemplateSnapshot(), getExactScale(canvasSize), time);
+  const canvas = await renderStill(
+    getTemplateSnapshot(),
+    getExactScale(canvasSize),
+    time,
+    time > 0,
+  );
   try {
     return await cutIntoPieces(
       canvas,
