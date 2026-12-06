@@ -21,6 +21,7 @@ import {
   ZoomIn,
   ZoomOut,
   Trash2,
+  Grip,
 } from 'lucide-react';
 import { useRef } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -303,6 +304,14 @@ function StickerFields({
                 onClick={() => useUiStore.getState().setBgBlur({ kind: 'element', id: sticker.id })}
               >
                 Blur background
+              </Button>
+              <Button
+                icon={<Grip />}
+                onClick={() =>
+                  useUiStore.getState().setScreentone({ kind: 'element', id: sticker.id })
+                }
+              >
+                Manga screentone
               </Button>
               <Button
                 icon={<Wand2 />}

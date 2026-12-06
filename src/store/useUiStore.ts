@@ -84,6 +84,8 @@ interface UiStore {
   upscale: ObjectRemoveTarget | null;
   /** The picture whose background is being blurred, or null. */
   bgBlur: ObjectRemoveTarget | null;
+  /** The picture getting the manga screentone look, or null. */
+  screentone: ObjectRemoveTarget | null;
   /** Remove background from several pictures at once: open or not. */
   batchCutout: boolean;
   /**
@@ -106,6 +108,7 @@ interface UiStore {
   setObjectRemove: (target: ObjectRemoveTarget | null) => void;
   setUpscale: (target: ObjectRemoveTarget | null) => void;
   setBgBlur: (target: ObjectRemoveTarget | null) => void;
+  setScreentone: (target: ObjectRemoveTarget | null) => void;
   setBatchCutout: (open: boolean) => void;
   setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
@@ -150,6 +153,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   objectRemove: null,
   upscale: null,
   bgBlur: null,
+  screentone: null,
   batchCutout: false,
   readyToShare: null,
 
@@ -167,6 +171,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setObjectRemove: (objectRemove) => set({ objectRemove }),
   setUpscale: (upscale) => set({ upscale }),
   setBgBlur: (bgBlur) => set({ bgBlur }),
+  setScreentone: (screentone) => set({ screentone }),
   setBatchCutout: (batchCutout) => set({ batchCutout }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>
