@@ -84,6 +84,8 @@ interface UiStore {
   upscale: ObjectRemoveTarget | null;
   /** The picture whose background is being blurred, or null. */
   bgBlur: ObjectRemoveTarget | null;
+  /** Remove background from several pictures at once: open or not. */
+  batchCutout: boolean;
   /**
    * A finished file waiting for a tap to share it (the share sheet only opens right
    * after a tap, and long video exports outlast that).
@@ -104,6 +106,7 @@ interface UiStore {
   setObjectRemove: (target: ObjectRemoveTarget | null) => void;
   setUpscale: (target: ObjectRemoveTarget | null) => void;
   setBgBlur: (target: ObjectRemoveTarget | null) => void;
+  setBatchCutout: (open: boolean) => void;
   setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
   /** Ends the eyedropper, using `color` if one was picked. */
@@ -147,6 +150,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   objectRemove: null,
   upscale: null,
   bgBlur: null,
+  batchCutout: false,
   readyToShare: null,
 
   setHome: (home) => set({ home, mobilePanelOpen: false }),
@@ -163,6 +167,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setObjectRemove: (objectRemove) => set({ objectRemove }),
   setUpscale: (upscale) => set({ upscale }),
   setBgBlur: (bgBlur) => set({ bgBlur }),
+  setBatchCutout: (batchCutout) => set({ batchCutout }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>
     // The phone panel covers part of the design: hide it while picking.

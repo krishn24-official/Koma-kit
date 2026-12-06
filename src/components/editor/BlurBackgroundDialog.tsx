@@ -3,17 +3,18 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { Slider } from '@/components/ui/Slider';
-import { CUTOUT_MODEL_BYTES, deleteCutoutModel, isCutoutModelSaved } from '@/constants/cutoutModel';
+import { cutoutModelMb, deleteCutoutModel } from '@/constants/cutoutModel';
 import { useUiStore } from '@/store/useUiStore';
 import { blurBackground, type BlurSettings } from '@/utils/backgroundBlur';
 import { canvasToBlob } from '@/utils/download';
 import { loadImage } from '@/utils/media';
+import { useCutoutKind } from '@/hooks/useCutoutKind';
+import { CutoutKindPicker } from './CutoutKindPicker';
 import { putBack, usePictureTarget } from './pictureTarget';
 
 /** Longest side worked on while previewing (fast on phones) and when applying. */
 const PREVIEW_SIDE = 1024;
 const FULL_SIDE = 4096;
-const MODEL_MB = Math.round(CUTOUT_MODEL_BYTES / 1e6);
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -29,23 +30,9 @@ function scaled(source: CanvasImageSource, w: number, h: number, maxSide: number
   return canvas;
 }
 
-/** How much of the picture the found character covers (0–1). */
-function characterShare(character: HTMLCanvasElement): number {
-  const side = 64;
-  const canvas = document.createElement('canvas');
-  canvas.width = side;
-  canvas.height = side;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(character, 0, 0, side, side);
-  const data = ctx.getImageData(0, 0, side, side).data;
-  let solid = 0;
-  for (let i = 3; i < data.length; i += 4) if (data[i]! > 128) solid++;
-  return solid / (side * side);
-}
-
 /**
- * Blur background ("portrait mode") for a picture on the canvas or in a box: the anime
- * cut-out model finds the character (downloaded once, runs on the device), which stays
+ * Blur background ("portrait mode") for a picture on the canvas or in a box: a cut-out
+ * model (anime or photo) finds the character (downloaded once, runs on the device), which stays
  * sharp while the background is blurred and, if wanted, darkened. The preview is the
  * same steps on a smaller copy, with the blur scaled to match. Apply replaces the
  * picture (Undo brings the original back).
@@ -63,7 +50,8 @@ export function BlurBackgroundDialog() {
   const [state, setState] = useState<
     { step: 'download'; progress: number } | { step: 'run' } | { step: 'save' } | null
   >(null);
-  const [modelSaved, setModelSaved] = useState<boolean | null>(null);
+  const { kind, setKind, saved: modelSaved, setSaved: setModelSaved, recheck } = useCutoutKind();
+  const MODEL_MB = cutoutModelMb(kind);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const small = useRef<{ picture: HTMLCanvasElement; character: HTMLCanvasElement } | null>(null);
   const busy = state !== null;
@@ -73,7 +61,6 @@ export function BlurBackgroundDialog() {
     setCharacter(null);
     small.current = null;
     if (!src) return;
-    void isCutoutModelSaved().then(setModelSaved);
     let cancelled = false;
     loadImage(src)
       .then((img) => {
@@ -130,7 +117,7 @@ export function BlurBackgroundDialog() {
     if (
       !modelSaved &&
       !window.confirm(
-        `This downloads the anime cut-out model (${MODEL_MB} MB) once and keeps it on this device. Best on Wi-Fi. Continue?`,
+        `This downloads the ${kind === 'anime' ? 'anime' : 'photo'} cut-out model (${MODEL_MB} MB) once and keeps it on this device. Best on Wi-Fi. Continue?`,
       )
     ) {
       return;
@@ -138,9 +125,9 @@ export function BlurBackgroundDialog() {
     setState({ step: 'download', progress: 0 });
     try {
       // The runtime is loaded only now, the first time it's used.
-      const { cutOutCharacter } = await import('@/utils/animeCutout');
+      const { cutOut, keptShare } = await import('@/utils/autoCutout');
       let running = false;
-      const found = await cutOutCharacter(image, FULL_SIDE, (progress) => {
+      const found = await cutOut(kind, image, FULL_SIDE, (progress) => {
         if (progress >= 1 && !running) {
           running = true;
           setState({ step: 'run' });
@@ -148,9 +135,16 @@ export function BlurBackgroundDialog() {
           setState({ step: 'download', progress });
         }
       });
-      setModelSaved(await isCutoutModelSaved());
-      if (characterShare(found) < 0.01) {
-        useUiStore.getState().showToast("Couldn't find a character in this picture", 'error');
+      await recheck();
+      if (keptShare(found) < 0.01) {
+        useUiStore
+          .getState()
+          .showToast(
+            kind === 'anime'
+              ? 'No character found. For photos, pick Photo'
+              : 'Nothing found to keep sharp in this picture',
+            'error',
+          );
         return;
       }
       small.current = null;
@@ -193,9 +187,9 @@ export function BlurBackgroundDialog() {
   };
 
   const deleteModel = async () => {
-    await deleteCutoutModel();
-    const { unloadModel } = await import('@/utils/animeCutout');
-    unloadModel();
+    await deleteCutoutModel(kind);
+    const { unloadModel } = await import('@/utils/autoCutout');
+    unloadModel(kind);
     setModelSaved(false);
     useUiStore.getState().showToast(`Freed ${MODEL_MB} MB`, 'info');
   };
@@ -221,8 +215,8 @@ export function BlurBackgroundDialog() {
         </div>
         <div className="space-y-4 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <p className="text-sm text-neutral-300">
-            Keeps the character sharp and blurs everything behind it, so it stands out. Made for
-            anime characters.
+            Keeps the character (or person, pet or thing) sharp and blurs everything behind it, so
+            it stands out.
           </p>
           <div className="flex justify-center rounded-lg bg-neutral-950 p-2">
             {image ? (
@@ -269,6 +263,7 @@ export function BlurBackgroundDialog() {
             </>
           ) : (
             <div className="space-y-2">
+              <CutoutKindPicker value={kind} onChange={setKind} />
               <Button
                 variant="primary"
                 size="lg"

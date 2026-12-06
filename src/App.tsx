@@ -5,6 +5,7 @@ import { RemoveBackgroundDialog } from '@/components/editor/RemoveBackgroundDial
 import { RemoveObjectDialog } from '@/components/editor/RemoveObjectDialog';
 import { UpscaleDialog } from '@/components/editor/UpscaleDialog';
 import { BlurBackgroundDialog } from '@/components/editor/BlurBackgroundDialog';
+import { BatchBackgroundDialog } from '@/components/editor/BatchBackgroundDialog';
 import { FrameGrabber } from '@/components/framegrab/FrameGrabber';
 import { ShareReadyDialog } from '@/components/download/ShareReadyDialog';
 import { InstallBanner } from '@/components/layout/InstallBanner';
@@ -134,6 +135,7 @@ export default function App() {
       <RemoveObjectDialog />
       <UpscaleDialog />
       <BlurBackgroundDialog />
+      <BatchBackgroundDialog />
       <ShareReadyDialog />
       <InstallBanner />
       <Toast />

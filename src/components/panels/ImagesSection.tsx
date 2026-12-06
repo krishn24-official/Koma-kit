@@ -1,4 +1,4 @@
-import { Camera, ImagePlus } from 'lucide-react';
+import { Camera, Eraser, ImagePlus } from 'lucide-react';
 import { useRef } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
@@ -7,11 +7,20 @@ import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { useCurrentLayout, useFilledCellCount } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useFrameGrabStore } from '@/store/useFrameGrabStore';
+import { useUiStore } from '@/store/useUiStore';
 
 export function ImagesSection() {
   const cellCount = useCurrentLayout().cells.length;
   const filled = useFilledCellCount();
   const hasAnyMedia = useEditorStore((s) => Object.keys(s.cells).length > 0);
+  /** Two or more still pictures (in boxes or on the canvas): worth doing all at once. */
+  const pictureCount = useEditorStore(
+    (s) =>
+      Object.values(s.cells).reduce(
+        (n, items) => n + (items?.filter((i) => i.kind === 'image').length ?? 0),
+        0,
+      ) + s.elements.filter((el) => el.type === 'sticker' && el.src).length,
+  );
   const clearMedia = useEditorStore((s) => s.clearMedia);
   const { uploadMany } = useMediaUpload();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -44,6 +53,16 @@ export function ImagesSection() {
       >
         Grab frames from a video
       </Button>
+      {pictureCount >= 2 && (
+        <Button
+          fullWidth
+          icon={<Eraser />}
+          className="mt-2"
+          onClick={() => useUiStore.getState().setBatchCutout(true)}
+        >
+          Remove backgrounds ({pictureCount} pictures)
+        </Button>
+      )}
       <HiddenFileInput ref={inputRef} multiple onFiles={uploadMany} />
     </PanelSection>
   );
