@@ -9,6 +9,7 @@ import { useMosaicStore } from '@/store/useMosaicStore';
 import { clamp } from '@/utils/math';
 import { drawMosaic, TILE_RES, type MosaicView } from '@/utils/mosaic';
 import { MosaicCropper } from './MosaicCropper';
+import { MosaicDrawOverlay } from './MosaicDrawOverlay';
 
 /** Largest zoom: a tile at a bit more than its stored size. */
 const MAX_TILE_PX = TILE_RES * 1.5;
@@ -186,6 +187,8 @@ export function MosaicWorkspace() {
           <IconButton label="Fit" icon={<Maximize />} onClick={() => setView(fitView())} />
         </div>
       )}
+
+      {grid && view && <MosaicDrawOverlay view={view} grid={grid} />}
 
       <MosaicCropper size={size} />
 

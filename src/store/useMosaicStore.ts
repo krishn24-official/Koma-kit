@@ -10,6 +10,7 @@ import {
   averageDifference,
   characterLayer,
   hiddenCells,
+  shapesMask,
   DEFAULT_MOSAIC_SETTINGS,
   fitTileBrightness,
   matchTiles,
@@ -22,6 +23,7 @@ import {
   suggestCols,
   type CharacterMode,
   type MosaicGrid,
+  type MosaicShape,
   type MosaicSettings,
   type MosaicTarget,
   type MosaicTile,
@@ -54,6 +56,10 @@ interface MosaicStore {
   characterMask: HTMLCanvasElement | null;
   /** The part of the main picture drawn over the tiles (character mode), or null. */
   layer: HTMLCanvasElement | null;
+  /** Shapes drawn by hand on the main picture (the kept part when `settings.area` is 'drawn'). */
+  shapes: MosaicShape[];
+  /** Drawing shapes on the preview. */
+  drawing: boolean;
   status: Status;
   /** Crop frame while cropping the main picture (fractions), or null. */
   cropDraft: CellRect | null;
@@ -71,6 +77,12 @@ interface MosaicStore {
    * (the cut-out model, `kind`) when needed; returns false if that didn't work.
    */
   setCharacterMode: (mode: CharacterMode, kind: CutoutKind) => Promise<boolean>;
+  /** The kept part is drawn by hand: starts drawing if nothing is drawn yet. */
+  drawArea: () => void;
+  setDrawing: (drawing: boolean) => void;
+  addShape: (shape: MosaicShape) => void;
+  undoShape: () => void;
+  clearShapes: () => void;
   startCrop: () => void;
   setCropDraft: (rect: CellRect) => void;
   applyCrop: () => void;
@@ -80,7 +92,7 @@ interface MosaicStore {
 /** What's kept in storage (the main picture's original file, tiles as small JPEGs). */
 interface SavedMosaic {
   /** `mask`: the character found in it (PNG, transparency = mask). */
-  target: { file: File; crop: CellRect; mask?: Blob } | null;
+  target: { file: File; crop: CellRect; mask?: Blob; shapes?: MosaicShape[] } | null;
   tiles: SavedTile[];
   settings: MosaicSettings;
 }
@@ -168,7 +180,13 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
     try {
       const grid = analyzeTarget(targetImage, target, settings.cols);
       // The character (or its background) kept as it is: its cells need no tiles.
-      const mask = get().characterMask;
+      const { characterMask, shapes } = get();
+      const mask =
+        settings.area === 'drawn'
+          ? shapes.length
+            ? shapesMask(shapes, target)
+            : null
+          : characterMask;
       const layer =
         settings.character !== 'all' && mask
           ? characterLayer(targetImage, mask, target, settings.character)
@@ -211,7 +229,7 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
         const { target, img } = await readTarget(saved.target.file, saved.target.crop);
         if (!get().target) {
           targetImage = img;
-          set({ target });
+          set({ target, shapes: saved.target.shapes ?? [] });
           const mask = saved.target.mask;
           if (mask) {
             try {
@@ -250,6 +268,8 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
     fitted: null,
     characterMask: null,
     layer: null,
+    shapes: [],
+    drawing: false,
     status: { kind: 'idle' },
     cropDraft: null,
 
@@ -263,7 +283,7 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
       }
     },
 
-    close: () => set({ active: false, cropDraft: null }),
+    close: () => set({ active: false, cropDraft: null, drawing: false }),
 
     setTarget: async (file) => {
       if (!file.type.startsWith('image/')) {
@@ -285,6 +305,8 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
           cropDraft: null,
           characterMask: null,
           layer: null,
+          shapes: [],
+          drawing: false,
           settings:
             s.settings.character === 'all' ? s.settings : { ...s.settings, character: 'all' },
         }));
@@ -336,7 +358,8 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
         changed('avoidRepeats') ||
         changed('brightnessFit') ||
         changed('useAll') ||
-        changed('character')
+        changed('character') ||
+        changed('area')
       ) {
         scheduleRebuild();
       }
@@ -363,7 +386,7 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
     setCharacterMode: async (mode, kind) => {
       const { target, settings, characterMask, status } = get();
       if (mode === 'all' || (characterMask && (maskKind === null || maskKind === kind))) {
-        get().updateSettings({ character: mode });
+        get().updateSettings({ character: mode, area: 'found' });
         return true;
       }
       if (!target || !targetImage || status.kind === 'finding') return false;
@@ -403,8 +426,8 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
             'info',
           );
         }
-        if (settings.character === mode) scheduleRebuild();
-        else get().updateSettings({ character: mode });
+        if (settings.character === mode && settings.area === 'found') scheduleRebuild();
+        else get().updateSettings({ character: mode, area: 'found' });
         return true;
       } catch (error) {
         console.error(error);
@@ -418,9 +441,35 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
       }
     },
 
+    drawArea: () => {
+      const { settings, shapes } = get();
+      get().updateSettings({
+        area: 'drawn',
+        character: settings.character === 'all' ? 'clear' : settings.character,
+      });
+      if (shapes.length === 0) get().setDrawing(true);
+    },
+    setDrawing: (drawing) => {
+      if (drawing) useUiStore.getState().closeMobilePanel();
+      set({ drawing, cropDraft: null });
+    },
+    addShape: (shape) => {
+      if (shape.length < 3) return;
+      set((s) => ({ shapes: [...s.shapes, shape] }));
+      if (get().settings.area === 'drawn') scheduleRebuild();
+    },
+    undoShape: () => {
+      set((s) => ({ shapes: s.shapes.slice(0, -1) }));
+      if (get().settings.area === 'drawn') scheduleRebuild();
+    },
+    clearShapes: () => {
+      set({ shapes: [] });
+      if (get().settings.area === 'drawn') scheduleRebuild();
+    },
+
     startCrop: () => {
       const { target } = get();
-      if (target) set({ cropDraft: { ...target.crop } });
+      if (target) set({ cropDraft: { ...target.crop }, drawing: false });
     },
     setCropDraft: (cropDraft) => set({ cropDraft }),
     applyCrop: () => {
@@ -447,13 +496,14 @@ useMosaicStore.subscribe((s, prev) => {
     (s.target === prev.target &&
       s.tiles === prev.tiles &&
       s.settings === prev.settings &&
-      s.characterMask === prev.characterMask)
+      s.characterMask === prev.characterMask &&
+      s.shapes === prev.shapes)
   ) {
     return;
   }
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
-    const { target, tiles, settings, characterMask } = useMosaicStore.getState();
+    const { target, tiles, settings, characterMask, shapes } = useMosaicStore.getState();
     if (characterMask && !maskBlob) {
       maskBlob = await new Promise<Blob | null>((resolve) =>
         characterMask.toBlob(resolve, 'image/png'),
@@ -461,7 +511,7 @@ useMosaicStore.subscribe((s, prev) => {
     }
     const mask = characterMask ? (maskBlob ?? undefined) : undefined;
     const saved: SavedMosaic = {
-      target: target ? { file: target.file, crop: target.crop, mask } : null,
+      target: target ? { file: target.file, crop: target.crop, mask, shapes } : null,
       tiles: tiles.map(saveTile),
       settings,
     };

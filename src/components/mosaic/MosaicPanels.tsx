@@ -1,6 +1,14 @@
-import { ArrowLeft, Crop, ImagePlus, Images, Settings2, Trash2, Wand2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Crop,
+  ImagePlus,
+  Images,
+  PenLine,
+  Settings2,
+  Trash2,
+  Wand2,
+} from 'lucide-react';
 import { useRef, useState } from 'react';
-import { CutoutKindPicker } from '@/components/editor/CutoutKindPicker';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { PanelSection } from '@/components/ui/PanelSection';
@@ -128,6 +136,13 @@ export function MosaicPicturesPanel() {
 
 const px = (v: number) => `${Math.round(v)} px`;
 
+type FindWith = CutoutKind | 'draw';
+const FIND_OPTIONS: ReadonlyArray<{ value: FindWith; label: string; hint: string }> = [
+  { value: 'anime', label: 'Anime', hint: 'Find it' },
+  { value: 'general', label: 'Photo', hint: 'Find it' },
+  { value: 'draw', label: 'Draw', hint: 'Trace it' },
+];
+
 const CHARACTER_OPTIONS = [
   { value: 'all', label: 'Everywhere' },
   { value: 'clear', label: 'Around', hint: 'Character clear' },
@@ -140,13 +155,22 @@ const CHARACTER_OPTIONS = [
  */
 function CharacterChoice() {
   const mode = useMosaicStore((s) => s.settings.character);
+  const area = useMosaicStore((s) => s.settings.area);
+  const shapeCount = useMosaicStore((s) => s.shapes.length);
   const hasTarget = useMosaicStore((s) => !!s.target);
   const finding = useMosaicStore((s) => s.status.kind === 'finding');
   const { kind, setKind, recheck } = useCutoutKind();
+  const store = useMosaicStore.getState();
   const choose = async (next: CharacterMode, nextKind: CutoutKind = kind) => {
-    await useMosaicStore.getState().setCharacterMode(next, nextKind);
+    // Drawn shapes stay in use until Anime or Photo is picked.
+    if (next !== 'all' && area === 'drawn') {
+      store.updateSettings({ character: next });
+      return;
+    }
+    await store.setCharacterMode(next, nextKind);
     await recheck();
   };
+  const source: FindWith = area === 'drawn' ? 'draw' : kind;
   return (
     <div className="space-y-2">
       <p className="text-sm text-neutral-200">Tiles on</p>
@@ -160,21 +184,50 @@ function CharacterChoice() {
       </div>
       {mode !== 'all' && (
         <div className={finding ? 'pointer-events-none opacity-50' : undefined}>
-          <CutoutKindPicker
-            value={kind}
+          <SegmentedControl
+            ariaLabel="Find the character with"
+            options={FIND_OPTIONS}
+            value={source}
             onChange={(next) => {
+              if (next === 'draw') {
+                store.drawArea();
+                return;
+              }
               setKind(next);
-              void choose(mode, next);
+              void (async () => {
+                await store.setCharacterMode(mode, next);
+                await recheck();
+              })();
             }}
           />
         </div>
       )}
+      {mode !== 'all' && area === 'drawn' && (
+        <div className="grid grid-cols-2 gap-2">
+          <Button size="sm" icon={<PenLine />} onClick={() => store.setDrawing(true)}>
+            {shapeCount ? 'Draw more' : 'Draw'}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Trash2 />}
+            disabled={shapeCount === 0}
+            onClick={() => window.confirm('Remove the drawn shapes?') && store.clearShapes()}
+          >
+            Clear
+          </Button>
+        </div>
+      )}
       <p className="text-xs text-neutral-500">
         {mode === 'clear'
-          ? 'The character stays as in the main picture; the tiles fill the space around it.'
+          ? area === 'drawn'
+            ? 'The drawn part stays as in the main picture; the tiles fill the rest.'
+            : "The character stays as in the main picture; the tiles fill the space around it. If it's not found well, pick Draw and trace it."
           : mode === 'only'
-            ? 'Only the character is made of tiles; the background stays as in the main picture.'
-            : 'Keep the character clear with tiles around it, or make only the character of tiles. The character is found on this device.'}
+            ? area === 'drawn'
+              ? 'Only the drawn part is made of tiles; the rest stays as in the main picture.'
+              : 'Only the character is made of tiles; the background stays as in the main picture.'
+            : 'Keep the character clear with tiles around it, or make only the character of tiles. The character is found on this device, or drawn by you.'}
       </p>
     </div>
   );

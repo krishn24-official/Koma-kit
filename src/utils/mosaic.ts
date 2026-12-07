@@ -93,9 +93,14 @@ export interface MosaicSettings {
    * the character (it stays as in the picture), or only on the character.
    */
   character: CharacterMode;
+  /** What the kept part is: the character found by the model, or shapes drawn by hand. */
+  area: 'found' | 'drawn';
 }
 
 export type CharacterMode = 'all' | 'clear' | 'only';
+
+/** A shape drawn on the main picture: its corners, as fractions of the whole picture. */
+export type MosaicShape = Array<[number, number]>;
 
 export const DEFAULT_MOSAIC_SETTINGS: MosaicSettings = {
   cols: 60,
@@ -105,6 +110,7 @@ export const DEFAULT_MOSAIC_SETTINGS: MosaicSettings = {
   brightnessFit: 0,
   useAll: false,
   character: 'all',
+  area: 'found',
 };
 
 export const MOSAIC_LIMITS = {
@@ -347,6 +353,30 @@ export function characterLayer(
   ctx.globalCompositeOperation = mode === 'clear' ? 'destination-in' : 'destination-out';
   ctx.drawImage(mask, x, y, fullW, fullH);
   ctx.globalCompositeOperation = 'source-over';
+  return canvas;
+}
+
+/**
+ * A mask (any size: its transparency) of hand-drawn `shapes` over the whole picture,
+ * with slightly soft edges.
+ */
+export function shapesMask(shapes: MosaicShape[], target: MosaicTarget): HTMLCanvasElement {
+  const k = Math.min(1, 2048 / Math.max(target.width, target.height));
+  const w = Math.max(1, Math.round(target.width * k));
+  const h = Math.max(1, Math.round(target.height * k));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.filter = `blur(${Math.max(1, Math.round(Math.max(w, h) / 700))}px)`;
+  ctx.fillStyle = '#fff';
+  for (const shape of shapes) {
+    if (shape.length < 3) continue;
+    ctx.beginPath();
+    shape.forEach(([x, y], i) => (i ? ctx.lineTo(x * w, y * h) : ctx.moveTo(x * w, y * h)));
+    ctx.closePath();
+    ctx.fill();
+  }
   return canvas;
 }
 
