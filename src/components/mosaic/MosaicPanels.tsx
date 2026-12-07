@@ -1,15 +1,25 @@
 import { ArrowLeft, Crop, ImagePlus, Images, Settings2, Trash2, Wand2 } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { CutoutKindPicker } from '@/components/editor/CutoutKindPicker';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { PanelSection } from '@/components/ui/PanelSection';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
 import { Toggle } from '@/components/ui/Toggle';
+import type { CutoutKind } from '@/constants/cutoutModel';
+import { useCutoutKind } from '@/hooks/useCutoutKind';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import type { CellRect } from '@/types';
-import { MAX_TILES, MOSAIC_LIMITS, mosaicOutput, rowsFor } from '@/utils/mosaic';
+import {
+  MAX_TILES,
+  MOSAIC_LIMITS,
+  mosaicOutput,
+  rowsFor,
+  type CharacterMode,
+} from '@/utils/mosaic';
 
 /** Square thumbnail showing only the cropped part of the main picture. */
 function CroppedThumb({ url, crop, ratio }: { url: string; crop: CellRect; ratio: number }) {
@@ -118,6 +128,58 @@ export function MosaicPicturesPanel() {
 
 const px = (v: number) => `${Math.round(v)} px`;
 
+const CHARACTER_OPTIONS = [
+  { value: 'all', label: 'Everywhere' },
+  { value: 'clear', label: 'Around', hint: 'Character clear' },
+  { value: 'only', label: 'Character', hint: 'Only on it' },
+] as const;
+
+/**
+ * Where the tiles go: everywhere, around the character (it stays as in the picture) or
+ * only on the character (the background stays). The character is found on the device.
+ */
+function CharacterChoice() {
+  const mode = useMosaicStore((s) => s.settings.character);
+  const hasTarget = useMosaicStore((s) => !!s.target);
+  const finding = useMosaicStore((s) => s.status.kind === 'finding');
+  const { kind, setKind, recheck } = useCutoutKind();
+  const choose = async (next: CharacterMode, nextKind: CutoutKind = kind) => {
+    await useMosaicStore.getState().setCharacterMode(next, nextKind);
+    await recheck();
+  };
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-neutral-200">Tiles on</p>
+      <div className={!hasTarget || finding ? 'pointer-events-none opacity-50' : undefined}>
+        <SegmentedControl
+          ariaLabel="Tiles on"
+          options={CHARACTER_OPTIONS}
+          value={mode}
+          onChange={(next) => void choose(next)}
+        />
+      </div>
+      {mode !== 'all' && (
+        <div className={finding ? 'pointer-events-none opacity-50' : undefined}>
+          <CutoutKindPicker
+            value={kind}
+            onChange={(next) => {
+              setKind(next);
+              void choose(mode, next);
+            }}
+          />
+        </div>
+      )}
+      <p className="text-xs text-neutral-500">
+        {mode === 'clear'
+          ? 'The character stays as in the main picture; the tiles fill the space around it.'
+          : mode === 'only'
+            ? 'Only the character is made of tiles; the background stays as in the main picture.'
+            : 'Keep the character clear with tiles around it, or make only the character of tiles. The character is found on this device.'}
+      </p>
+    </div>
+  );
+}
+
 /** Grid size, tile size, blend and repeats. */
 export function MosaicSettingsPanel() {
   const settings = useMosaicStore((s) => s.settings);
@@ -153,6 +215,7 @@ export function MosaicSettingsPanel() {
         <p className="-mt-2 text-xs text-neutral-500">
           Picks the tiles across, brightness fit and color match for these pictures.
         </p>
+        <CharacterChoice />
         <Slider
           label="Tiles across"
           {...MOSAIC_LIMITS.cols}

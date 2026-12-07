@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { cutoutModelMb, isCutoutModelSaved, type CutoutKind } from '@/constants/cutoutModel';
 import { FULL_CROP } from '@/constants/elements';
 import type { CellRect } from '@/types';
 import { isQuotaError, requestPersistence, runDb } from '@/utils/db';
@@ -7,6 +8,8 @@ import { loadImage } from '@/utils/media';
 import {
   analyzeTarget,
   averageDifference,
+  characterLayer,
+  hiddenCells,
   DEFAULT_MOSAIC_SETTINGS,
   fitTileBrightness,
   matchTiles,
@@ -17,6 +20,7 @@ import {
   saveTile,
   suggestBlend,
   suggestCols,
+  type CharacterMode,
   type MosaicGrid,
   type MosaicSettings,
   type MosaicTarget,
@@ -29,7 +33,9 @@ import { useUiStore } from './useUiStore';
 type Status =
   | { kind: 'idle' }
   | { kind: 'loading'; done: number; total: number }
-  | { kind: 'matching'; progress: number };
+  | { kind: 'matching'; progress: number }
+  /** Finding the character: `progress` while the model downloads, null while it runs. */
+  | { kind: 'finding'; progress: number | null };
 
 interface MosaicStore {
   active: boolean;
@@ -44,6 +50,10 @@ interface MosaicStore {
   assignment: Int32Array | null;
   /** The tiles as drawn: with their brightness fit (same order as `tiles`). */
   fitted: MosaicTile[] | null;
+  /** The character found in the main picture (its transparency is the mask), or null. */
+  characterMask: HTMLCanvasElement | null;
+  /** The part of the main picture drawn over the tiles (character mode), or null. */
+  layer: HTMLCanvasElement | null;
   status: Status;
   /** Crop frame while cropping the main picture (fractions), or null. */
   cropDraft: CellRect | null;
@@ -56,6 +66,11 @@ interface MosaicStore {
   updateSettings: (patch: Partial<MosaicSettings>) => void;
   /** Picks the grid size, brightness fit and color match for these pictures. */
   autoFit: () => Promise<void>;
+  /**
+   * Tiles everywhere, around the character or only on it. Finds the character first
+   * (the cut-out model, `kind`) when needed; returns false if that didn't work.
+   */
+  setCharacterMode: (mode: CharacterMode, kind: CutoutKind) => Promise<boolean>;
   startCrop: () => void;
   setCropDraft: (rect: CellRect) => void;
   applyCrop: () => void;
@@ -64,7 +79,8 @@ interface MosaicStore {
 
 /** What's kept in storage (the main picture's original file, tiles as small JPEGs). */
 interface SavedMosaic {
-  target: { file: File; crop: CellRect } | null;
+  /** `mask`: the character found in it (PNG, transparency = mask). */
+  target: { file: File; crop: CellRect; mask?: Blob } | null;
   tiles: SavedTile[];
   settings: MosaicSettings;
 }
@@ -75,6 +91,39 @@ const toast = (message: string, tone: 'info' | 'error' = 'error') =>
   useUiStore.getState().showToast(message, tone);
 
 let targetImage: HTMLImageElement | null = null;
+/** The character mask as saved (PNG), kept so saving doesn't encode it again. */
+let maskBlob: Blob | null = null;
+/** Which model found the character (finding again with the other one is allowed). */
+let maskKind: CutoutKind | null = null;
+
+/**
+ * Makes the character mask firmer: the models are often only half sure inside a
+ * character (grey), which would show tiles through it. Below 0.25 is background, above
+ * 0.6 is character, smoothly in between (soft edges stay). Returns the share of the
+ * picture that is character.
+ */
+function firmMask(canvas: HTMLCanvasElement): number {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = image.data;
+  let kept = 0;
+  for (let i = 3; i < d.length; i += 4) {
+    const t = Math.min(1, Math.max(0, (d[i]! / 255 - 0.25) / 0.35));
+    const a = t * t * (3 - 2 * t);
+    d[i] = Math.round(a * 255);
+    kept += a;
+  }
+  ctx.putImageData(image, 0, 0);
+  return kept / (d.length / 4);
+}
+
+const canvasOf = (source: CanvasImageSource & { width: number; height: number }) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = source.width;
+  canvas.height = source.height;
+  canvas.getContext('2d')!.drawImage(source, 0, 0);
+  return canvas;
+};
 let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
 let currentJob: { canceled: boolean } | null = null;
 
@@ -110,7 +159,7 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
     const { target, tiles, settings } = get();
     if (currentJob) currentJob.canceled = true;
     if (!target || !targetImage || tiles.length === 0) {
-      set({ assignment: null, fitted: null, status: { kind: 'idle' } });
+      set({ assignment: null, fitted: null, layer: null, status: { kind: 'idle' } });
       return false;
     }
     const job = { canceled: false };
@@ -118,16 +167,24 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
     set({ status: { kind: 'matching', progress: 0 } });
     try {
       const grid = analyzeTarget(targetImage, target, settings.cols);
-      const fitted = fitTileBrightness(grid, tiles, settings.brightnessFit);
+      // The character (or its background) kept as it is: its cells need no tiles.
+      const mask = get().characterMask;
+      const layer =
+        settings.character !== 'all' && mask
+          ? characterLayer(targetImage, mask, target, settings.character)
+          : null;
+      const hidden = layer ? hiddenCells(layer, grid.cols, grid.rows) : undefined;
+      const fitted = fitTileBrightness(grid, tiles, settings.brightnessFit, hidden);
       const assignment = await (settings.useAll ? matchTilesFairly : matchTiles)(
         grid,
         fitted,
         settings.avoidRepeats,
         (progress) => !job.canceled && set({ status: { kind: 'matching', progress } }),
         job,
+        hidden,
       );
       if (job.canceled) return false;
-      set({ grid, assignment, fitted, status: { kind: 'idle' } });
+      set({ grid, assignment, fitted, layer, status: { kind: 'idle' } });
       return true;
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) {
@@ -155,6 +212,17 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
         if (!get().target) {
           targetImage = img;
           set({ target });
+          const mask = saved.target.mask;
+          if (mask) {
+            try {
+              const bitmap = await createImageBitmap(mask);
+              maskBlob = mask;
+              set({ characterMask: canvasOf(bitmap) });
+              bitmap.close();
+            } catch {
+              // The character is found again when needed.
+            }
+          }
         } else URL.revokeObjectURL(target.url);
       }
       if (saved.tiles.length) {
@@ -180,6 +248,8 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
     grid: null,
     assignment: null,
     fitted: null,
+    characterMask: null,
+    layer: null,
     status: { kind: 'idle' },
     cropDraft: null,
 
@@ -205,7 +275,19 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
         const old = get().target;
         if (old) URL.revokeObjectURL(old.url);
         targetImage = img;
-        set({ target, grid: null, assignment: null, cropDraft: null });
+        // A new picture: its character is found when asked (tiles everywhere until then).
+        maskBlob = null;
+        maskKind = null;
+        set((s) => ({
+          target,
+          grid: null,
+          assignment: null,
+          cropDraft: null,
+          characterMask: null,
+          layer: null,
+          settings:
+            s.settings.character === 'all' ? s.settings : { ...s.settings, character: 'all' },
+        }));
         scheduleRebuild();
       } catch {
         toast(`Couldn't open "${file.name}"`);
@@ -253,7 +335,8 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
         changed('cols') ||
         changed('avoidRepeats') ||
         changed('brightnessFit') ||
-        changed('useAll')
+        changed('useAll') ||
+        changed('character')
       ) {
         scheduleRebuild();
       }
@@ -275,6 +358,64 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
           `Auto fit: ${cols} tiles across, brightness fit 70%, color match ${Math.round(blend * 100)}%`,
           'success',
         );
+    },
+
+    setCharacterMode: async (mode, kind) => {
+      const { target, settings, characterMask, status } = get();
+      if (mode === 'all' || (characterMask && (maskKind === null || maskKind === kind))) {
+        get().updateSettings({ character: mode });
+        return true;
+      }
+      if (!target || !targetImage || status.kind === 'finding') return false;
+      if (
+        !(await isCutoutModelSaved(kind)) &&
+        !window.confirm(
+          `This downloads the ${kind === 'anime' ? 'anime' : 'photo'} cut-out model (${cutoutModelMb(kind)} MB) once and keeps it on this device, to find the character. Best on Wi-Fi. Continue?`,
+        )
+      ) {
+        return false;
+      }
+      const picture = targetImage;
+      set({ status: { kind: 'finding', progress: 0 } });
+      try {
+        // The runtime is loaded only now, the first time it's used.
+        const { cutOut, keptShare } = await import('@/utils/autoCutout');
+        const found = await cutOut(kind, picture, 2048, (progress) =>
+          set({ status: { kind: 'finding', progress: progress >= 1 ? null : progress } }),
+        );
+        if (get().target !== target) return false; // the picture was replaced meanwhile
+        set({ status: { kind: 'idle' } });
+        if (keptShare(found) < 0.01) {
+          toast(
+            kind === 'anime'
+              ? 'No character found in the main picture. For photos, pick Photo'
+              : 'Nothing found in the main picture',
+          );
+          return false;
+        }
+        const share = firmMask(found);
+        maskKind = kind;
+        maskBlob = null;
+        set({ characterMask: found });
+        if (share > 0.6) {
+          toast(
+            `Most of the picture was taken as the character. If that's wrong, try ${kind === 'anime' ? 'Photo' : 'Anime'}`,
+            'info',
+          );
+        }
+        if (settings.character === mode) scheduleRebuild();
+        else get().updateSettings({ character: mode });
+        return true;
+      } catch (error) {
+        console.error(error);
+        set({ status: { kind: 'idle' } });
+        toast(
+          error instanceof Error && /download/i.test(error.message)
+            ? error.message
+            : "Couldn't find the character on this device",
+        );
+        return false;
+      }
     },
 
     startCrop: () => {
@@ -303,15 +444,24 @@ let warned = false;
 useMosaicStore.subscribe((s, prev) => {
   if (
     !s.loaded ||
-    (s.target === prev.target && s.tiles === prev.tiles && s.settings === prev.settings)
+    (s.target === prev.target &&
+      s.tiles === prev.tiles &&
+      s.settings === prev.settings &&
+      s.characterMask === prev.characterMask)
   ) {
     return;
   }
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const { target, tiles, settings } = useMosaicStore.getState();
+  saveTimer = setTimeout(async () => {
+    const { target, tiles, settings, characterMask } = useMosaicStore.getState();
+    if (characterMask && !maskBlob) {
+      maskBlob = await new Promise<Blob | null>((resolve) =>
+        characterMask.toBlob(resolve, 'image/png'),
+      );
+    }
+    const mask = characterMask ? (maskBlob ?? undefined) : undefined;
     const saved: SavedMosaic = {
-      target: target ? { file: target.file, crop: target.crop } : null,
+      target: target ? { file: target.file, crop: target.crop, mask } : null,
       tiles: tiles.map(saveTile),
       settings,
     };

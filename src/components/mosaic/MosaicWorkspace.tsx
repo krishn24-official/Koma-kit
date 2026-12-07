@@ -27,6 +27,7 @@ export function MosaicWorkspace() {
   const grid = useMosaicStore((s) => s.grid);
   const assignment = useMosaicStore((s) => s.assignment);
   const blend = useMosaicStore((s) => s.settings.blend);
+  const layer = useMosaicStore((s) => s.layer);
   const status = useMosaicStore((s) => s.status);
   const { setTarget, addTiles } = useMosaicStore.getState();
   const targetInput = useRef<HTMLInputElement>(null);
@@ -67,11 +68,11 @@ export function MosaicWorkspace() {
       if (!ctx) return;
       if (grid && assignment && view) {
         const scaled = { tile: view.tile * dpr, x: view.x * dpr, y: view.y * dpr };
-        drawMosaic(ctx, grid, assignment, tiles, blend, scaled, w, h);
+        drawMosaic(ctx, grid, assignment, tiles, blend, scaled, w, h, layer);
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [grid, assignment, tiles, blend, view, size.width, size.height]);
+  }, [grid, assignment, tiles, blend, layer, view, size.width, size.height]);
 
   /** Zooms by `factor` keeping the point (px, py) of the canvas in place. */
   const zoomAt = useCallback(
@@ -159,7 +160,11 @@ export function MosaicWorkspace() {
           <Loader2 className="size-3.5 animate-spin" aria-hidden />
           {status.kind === 'loading'
             ? `Loading tiles ${status.done}/${status.total}`
-            : `Matching ${Math.round(status.progress * 100)}%`}
+            : status.kind === 'finding'
+              ? status.progress === null
+                ? 'Finding the character…'
+                : `Downloading the cut-out model ${Math.round(status.progress * 100)}%`
+              : `Matching ${Math.round(status.progress * 100)}%`}
         </div>
       )}
 

@@ -11,6 +11,11 @@
  * tile to its darkest parts, lightest to its lightest), so every part has tiles that
  * suit it and less color match is needed. "Use every picture" shares the cells out so
  * each tile is used about as often as the others. Auto fit picks the settings.
+ *
+ * With a character found in the main picture (the cut-out model), it can stay as it
+ * is with tiles only around it, or be the only part made of tiles: that part of the
+ * picture is drawn over the mosaic, and the cells it covers get no tile (so all the
+ * tiles go where they're seen).
  */
 import type { CellRect } from '@/types';
 import { canvasToBlob } from './download';
@@ -83,7 +88,14 @@ export interface MosaicSettings {
   brightnessFit: number;
   /** Use every tile about as often as the others (instead of the best ones most). */
   useAll: boolean;
+  /**
+   * Where tiles go when a character was found in the main picture: everywhere, around
+   * the character (it stays as in the picture), or only on the character.
+   */
+  character: CharacterMode;
 }
+
+export type CharacterMode = 'all' | 'clear' | 'only';
 
 export const DEFAULT_MOSAIC_SETTINGS: MosaicSettings = {
   cols: 60,
@@ -92,6 +104,7 @@ export const DEFAULT_MOSAIC_SETTINGS: MosaicSettings = {
   avoidRepeats: true,
   brightnessFit: 0,
   useAll: false,
+  character: 'all',
 };
 
 export const MOSAIC_LIMITS = {
@@ -296,6 +309,67 @@ export function analyzeTarget(
   return { cols, rows, lab, rgb };
 }
 
+// ─── Character ───────────────────────────────────────────────────────────────
+
+/** Longest side of the character layer (the part of the main picture kept as it is). */
+const LAYER_MAX = 4096;
+/** Cells at least this much under the layer get no tile (it covers them). */
+const HIDDEN = 0.97;
+
+/**
+ * The part of the main picture drawn over the mosaic, as it is: the character
+ * ('clear') or everything but the character ('only'), cropped like the mosaic.
+ * `mask` is the character's mask over the whole picture (any size: its transparency).
+ */
+export function characterLayer(
+  image: CanvasImageSource,
+  mask: CanvasImageSource,
+  target: MosaicTarget,
+  mode: Exclude<CharacterMode, 'all'>,
+): HTMLCanvasElement {
+  const { crop } = target;
+  const cw = crop.w * target.width;
+  const ch = crop.h * target.height;
+  const k = Math.min(1, LAYER_MAX / Math.max(cw, ch));
+  const w = Math.max(1, Math.round(cw * k));
+  const h = Math.max(1, Math.round(ch * k));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  // The whole picture and mask, placed so the cropped part fills the canvas.
+  const fullW = w / crop.w;
+  const fullH = h / crop.h;
+  const x = -crop.x * fullW;
+  const y = -crop.y * fullH;
+  ctx.drawImage(image, x, y, fullW, fullH);
+  ctx.globalCompositeOperation = mode === 'clear' ? 'destination-in' : 'destination-out';
+  ctx.drawImage(mask, x, y, fullW, fullH);
+  ctx.globalCompositeOperation = 'source-over';
+  return canvas;
+}
+
+/** Cells the layer covers (1) and the ones tiles show in (0), for a cols × rows grid. */
+export function hiddenCells(layer: CanvasImageSource, cols: number, rows: number): Uint8Array {
+  const w = cols * 4;
+  const h = rows * 4;
+  const { ctx } = canvas2d(w, h);
+  ctx.drawImage(layer, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h).data;
+  const hidden = new Uint8Array(cols * rows);
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      let sum = 0;
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) sum += data[((row * 4 + y) * w + col * 4 + x) * 4 + 3]!;
+      }
+      hidden[row * cols + col] = sum / (16 * 255) >= HIDDEN ? 1 : 0;
+    }
+  }
+  return hidden;
+}
+
 // ─── Matching ────────────────────────────────────────────────────────────────
 
 /** How many of the closest tiles are considered for each cell. */
@@ -329,6 +403,7 @@ export async function matchTiles(
   avoidRepeats: boolean,
   onProgress?: (done: number) => void,
   signal?: { canceled: boolean },
+  hidden?: Uint8Array,
 ): Promise<Int32Array> {
   const { cols, rows, lab } = grid;
   const count = tiles.length;
@@ -347,6 +422,10 @@ export async function matchTiles(
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
       const cell = row * cols + col;
+      if (hidden?.[cell]) {
+        result[cell] = -1; // under the character layer: no tile
+        continue;
+      }
       nearby.clear();
       if (radius > 0) {
         for (let dy = -radius; dy <= 0; dy++) {
@@ -413,13 +492,16 @@ export async function matchTilesFairly(
   avoidRepeats: boolean,
   onProgress?: (done: number) => void,
   signal?: { canceled: boolean },
+  hidden?: Uint8Array,
 ): Promise<Int32Array> {
   const { cols, rows, lab } = grid;
   const cells = cols * rows;
+  let shown = cells;
+  if (hidden) for (const h of hidden) shown -= h;
   const count = tiles.length;
   const tileLab = new Float32Array(count * VALUES);
   tiles.forEach((t, i) => tileLab.set(t.lab, i * VALUES));
-  const cap = Math.ceil(cells / Math.max(1, count));
+  const cap = Math.ceil(shown / Math.max(1, count));
   const used = new Int32Array(count);
   const result = new Int32Array(cells).fill(-1);
   const radius = avoidRepeats && count > (REPEAT_RADIUS * 2 + 1) ** 2 / 2 ? REPEAT_RADIUS : 0;
@@ -453,6 +535,10 @@ export async function matchTilesFairly(
   const bestTile = new Int32Array(K);
   let last = performance.now();
   for (let cell = 0; cell < cells; cell++) {
+    if (hidden?.[cell]) {
+      for (let i = 0; i < K; i++) pairDist[cell * K + i] = Infinity;
+      continue;
+    }
     let n = 0;
     for (let t = 0; t < count; t++) {
       const d = distance(cell, t);
@@ -497,7 +583,7 @@ export async function matchTilesFairly(
 
   // Cells whose close tiles were all full: the closest tile with room.
   for (let cell = 0; cell < cells; cell++) {
-    if (result[cell] !== -1) continue;
+    if (result[cell] !== -1 || hidden?.[cell]) continue;
     // Best: room and not nearby; then room (a repeat side by side); then the closest.
     let pick = -1;
     let pickD = Infinity;
@@ -552,12 +638,16 @@ export function fitTileBrightness(
   grid: MosaicGrid,
   tiles: MosaicTile[],
   strength: number,
+  hidden?: Uint8Array,
 ): MosaicTile[] {
   if (strength <= 0 || tiles.length < 2) return tiles;
-  const cells = grid.cols * grid.rows;
-  const cellL = new Float32Array(cells);
-  for (let c = 0; c < cells; c++) cellL[c] = meanL(grid.lab, c * VALUES);
-  cellL.sort();
+  // Only the cells tiles show in.
+  const all = grid.cols * grid.rows;
+  const values: number[] = [];
+  for (let c = 0; c < all; c++) if (!hidden?.[c]) values.push(meanL(grid.lab, c * VALUES));
+  const cells = values.length;
+  if (cells === 0) return tiles;
+  const cellL = Float32Array.from(values).sort();
   const quantile = (q: number) => cellL[Math.min(cells - 1, Math.floor(q * cells))]!;
 
   const ranked = tiles.map((t, i) => ({ i, L: meanL(t.lab, 0) })).sort((a, b) => a.L - b.L);
@@ -654,6 +744,8 @@ export function drawMosaic(
   view: MosaicView,
   width: number,
   height: number,
+  /** Part of the main picture kept as it is (see characterLayer), drawn on top. */
+  layer?: CanvasImageSource | null,
 ): void {
   const { cols, rows } = grid;
   const s = view.tile;
@@ -691,6 +783,7 @@ export function drawMosaic(
     if (x1 > x0 && y1 > y0)
       matchColors(ctx, grid, assignment, tiles, blend, view, x0, y0, x1 - x0, y1 - y0);
   }
+  if (layer) ctx.drawImage(layer, view.x, view.y, cols * s, rows * s);
 }
 
 /**
@@ -823,6 +916,7 @@ export async function renderMosaic(
   tiles: MosaicTile[],
   settings: MosaicSettings,
   onProgress?: (done: number) => void,
+  layer?: CanvasImageSource | null,
 ): Promise<HTMLCanvasElement> {
   const out = mosaicOutput(grid, settings.tileSize);
   const pixelPass = settings.blend > 0 || tiles.some((t) => t.tone);
@@ -871,6 +965,7 @@ export async function renderMosaic(
       await yieldToBrowser();
     }
   }
+  if (layer) ctx.drawImage(layer, 0, 0, out.width, out.height);
   onProgress?.(1);
   return canvas;
 }
