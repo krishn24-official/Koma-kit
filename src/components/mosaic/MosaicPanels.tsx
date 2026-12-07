@@ -3,6 +3,7 @@ import {
   Crop,
   ImagePlus,
   Images,
+  Brush,
   PenLine,
   Settings2,
   Trash2,
@@ -157,6 +158,8 @@ function CharacterChoice() {
   const mode = useMosaicStore((s) => s.settings.character);
   const area = useMosaicStore((s) => s.settings.area);
   const shapeCount = useMosaicStore((s) => s.shapes.length);
+  const hasMask = useMosaicStore((s) => !!s.characterMask);
+  const fixes = useMosaicStore((s) => s.strokes[s.settings.area].length);
   const hasTarget = useMosaicStore((s) => !!s.target);
   const finding = useMosaicStore((s) => s.status.kind === 'finding');
   const { kind, setKind, recheck } = useCutoutKind();
@@ -216,6 +219,29 @@ function CharacterChoice() {
           >
             Clear
           </Button>
+        </div>
+      )}
+      {mode !== 'all' && (area === 'drawn' ? shapeCount > 0 : hasMask) && (
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            fullWidth
+            icon={<Brush />}
+            disabled={finding}
+            onClick={() => store.setBrushing(true)}
+          >
+            {fixes ? `Fix with brush (${fixes})` : 'Fix with brush'}
+          </Button>
+          {fixes > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Trash2 />}
+              onClick={() => window.confirm('Remove the brush fixes?') && store.clearStrokes()}
+            >
+              Remove
+            </Button>
+          )}
         </div>
       )}
       <p className="text-xs text-neutral-500">

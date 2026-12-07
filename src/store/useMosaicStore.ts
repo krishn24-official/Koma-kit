@@ -10,6 +10,7 @@ import {
   averageDifference,
   characterLayer,
   hiddenCells,
+  keptMask,
   shapesMask,
   DEFAULT_MOSAIC_SETTINGS,
   fitTileBrightness,
@@ -21,6 +22,7 @@ import {
   saveTile,
   suggestBlend,
   suggestCols,
+  type BrushStroke,
   type CharacterMode,
   type MosaicGrid,
   type MosaicShape,
@@ -60,6 +62,14 @@ interface MosaicStore {
   shapes: MosaicShape[];
   /** Drawing shapes on the preview. */
   drawing: boolean;
+  /** Brush fixes on top of the found character / the drawn shapes. */
+  strokes: Record<MosaicSettings['area'], BrushStroke[]>;
+  /** Fixing the kept part with the brush on the preview. */
+  brushing: boolean;
+  /** The kept part's mask over the whole picture (with the brush fixes), or null. */
+  keptMask: HTMLCanvasElement | null;
+  /** Height of the bar over the preview while drawing or brushing (the mosaic fits below it). */
+  barHeight: number;
   status: Status;
   /** Crop frame while cropping the main picture (fractions), or null. */
   cropDraft: CellRect | null;
@@ -83,6 +93,11 @@ interface MosaicStore {
   addShape: (shape: MosaicShape) => void;
   undoShape: () => void;
   clearShapes: () => void;
+  setBrushing: (brushing: boolean) => void;
+  addStroke: (stroke: BrushStroke) => void;
+  undoStroke: () => void;
+  /** Removes every brush fix of the current kept part. */
+  clearStrokes: () => void;
   startCrop: () => void;
   setCropDraft: (rect: CellRect) => void;
   applyCrop: () => void;
@@ -92,7 +107,13 @@ interface MosaicStore {
 /** What's kept in storage (the main picture's original file, tiles as small JPEGs). */
 interface SavedMosaic {
   /** `mask`: the character found in it (PNG, transparency = mask). */
-  target: { file: File; crop: CellRect; mask?: Blob; shapes?: MosaicShape[] } | null;
+  target: {
+    file: File;
+    crop: CellRect;
+    mask?: Blob;
+    shapes?: MosaicShape[];
+    strokes?: MosaicStore['strokes'];
+  } | null;
   tiles: SavedTile[];
   settings: MosaicSettings;
 }
@@ -180,13 +201,15 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
     try {
       const grid = analyzeTarget(targetImage, target, settings.cols);
       // The character (or its background) kept as it is: its cells need no tiles.
-      const { characterMask, shapes } = get();
-      const mask =
+      const { characterMask, shapes, strokes } = get();
+      const base =
         settings.area === 'drawn'
           ? shapes.length
             ? shapesMask(shapes, target)
             : null
           : characterMask;
+      const fixes = strokes[settings.area];
+      const mask = base || fixes.length ? keptMask(base, target, fixes) : null;
       const layer =
         settings.character !== 'all' && mask
           ? characterLayer(targetImage, mask, target, settings.character)
@@ -202,7 +225,7 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
         hidden,
       );
       if (job.canceled) return false;
-      set({ grid, assignment, fitted, layer, status: { kind: 'idle' } });
+      set({ grid, assignment, fitted, layer, keptMask: mask, status: { kind: 'idle' } });
       return true;
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) {
@@ -229,7 +252,11 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
         const { target, img } = await readTarget(saved.target.file, saved.target.crop);
         if (!get().target) {
           targetImage = img;
-          set({ target, shapes: saved.target.shapes ?? [] });
+          set({
+            target,
+            shapes: saved.target.shapes ?? [],
+            strokes: { found: [], drawn: [], ...saved.target.strokes },
+          });
           const mask = saved.target.mask;
           if (mask) {
             try {
@@ -270,6 +297,10 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
     layer: null,
     shapes: [],
     drawing: false,
+    strokes: { found: [], drawn: [] },
+    brushing: false,
+    keptMask: null,
+    barHeight: 0,
     status: { kind: 'idle' },
     cropDraft: null,
 
@@ -283,7 +314,7 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
       }
     },
 
-    close: () => set({ active: false, cropDraft: null, drawing: false }),
+    close: () => set({ active: false, cropDraft: null, drawing: false, brushing: false }),
 
     setTarget: async (file) => {
       if (!file.type.startsWith('image/')) {
@@ -307,6 +338,9 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
           layer: null,
           shapes: [],
           drawing: false,
+          strokes: { found: [], drawn: [] },
+          brushing: false,
+          keptMask: null,
           settings:
             s.settings.character === 'all' ? s.settings : { ...s.settings, character: 'all' },
         }));
@@ -419,7 +453,8 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
         const share = firmMask(found);
         maskKind = kind;
         maskBlob = null;
-        set({ characterMask: found });
+        // Fixes made to the last character found don't fit this one.
+        set((s) => ({ characterMask: found, strokes: { ...s.strokes, found: [] } }));
         if (share > 0.6) {
           toast(
             `Most of the picture was taken as the character. If that's wrong, try ${kind === 'anime' ? 'Photo' : 'Anime'}`,
@@ -451,7 +486,27 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
     },
     setDrawing: (drawing) => {
       if (drawing) useUiStore.getState().closeMobilePanel();
-      set({ drawing, cropDraft: null });
+      set(drawing ? { drawing, brushing: false, cropDraft: null } : { drawing });
+    },
+    setBrushing: (brushing) => {
+      if (brushing) useUiStore.getState().closeMobilePanel();
+      set(brushing ? { brushing, drawing: false, cropDraft: null } : { brushing });
+    },
+    addStroke: (stroke) => {
+      if (stroke.points.length === 0) return;
+      const { area } = get().settings;
+      set((s) => ({ strokes: { ...s.strokes, [area]: [...s.strokes[area], stroke] } }));
+      scheduleRebuild();
+    },
+    undoStroke: () => {
+      const { area } = get().settings;
+      set((s) => ({ strokes: { ...s.strokes, [area]: s.strokes[area].slice(0, -1) } }));
+      scheduleRebuild();
+    },
+    clearStrokes: () => {
+      const { area } = get().settings;
+      set((s) => ({ strokes: { ...s.strokes, [area]: [] } }));
+      scheduleRebuild();
     },
     addShape: (shape) => {
       if (shape.length < 3) return;
@@ -469,7 +524,7 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
 
     startCrop: () => {
       const { target } = get();
-      if (target) set({ cropDraft: { ...target.crop }, drawing: false });
+      if (target) set({ cropDraft: { ...target.crop }, drawing: false, brushing: false });
     },
     setCropDraft: (cropDraft) => set({ cropDraft }),
     applyCrop: () => {
@@ -497,13 +552,14 @@ useMosaicStore.subscribe((s, prev) => {
       s.tiles === prev.tiles &&
       s.settings === prev.settings &&
       s.characterMask === prev.characterMask &&
-      s.shapes === prev.shapes)
+      s.shapes === prev.shapes &&
+      s.strokes === prev.strokes)
   ) {
     return;
   }
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
-    const { target, tiles, settings, characterMask, shapes } = useMosaicStore.getState();
+    const { target, tiles, settings, characterMask, shapes, strokes } = useMosaicStore.getState();
     if (characterMask && !maskBlob) {
       maskBlob = await new Promise<Blob | null>((resolve) =>
         characterMask.toBlob(resolve, 'image/png'),
@@ -511,7 +567,7 @@ useMosaicStore.subscribe((s, prev) => {
     }
     const mask = characterMask ? (maskBlob ?? undefined) : undefined;
     const saved: SavedMosaic = {
-      target: target ? { file: target.file, crop: target.crop, mask, shapes } : null,
+      target: target ? { file: target.file, crop: target.crop, mask, shapes, strokes } : null,
       tiles: tiles.map(saveTile),
       settings,
     };

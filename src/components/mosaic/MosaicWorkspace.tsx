@@ -9,7 +9,9 @@ import { useMosaicStore } from '@/store/useMosaicStore';
 import { clamp } from '@/utils/math';
 import { drawMosaic, TILE_RES, type MosaicView } from '@/utils/mosaic';
 import { MosaicCropper } from './MosaicCropper';
+import { MosaicBrushOverlay } from './MosaicBrushOverlay';
 import { MosaicDrawOverlay } from './MosaicDrawOverlay';
+import type { ViewControls } from './useTwoFingerView';
 
 /** Largest zoom: a tile at a bit more than its stored size. */
 const MAX_TILE_PX = TILE_RES * 1.5;
@@ -30,6 +32,8 @@ export function MosaicWorkspace() {
   const blend = useMosaicStore((s) => s.settings.blend);
   const layer = useMosaicStore((s) => s.layer);
   const status = useMosaicStore((s) => s.status);
+  // While drawing or brushing, a bar sits on top: the mosaic fits below it.
+  const top = useMosaicStore((s) => (s.drawing || s.brushing ? s.barHeight + 12 : 0));
   const { setTarget, addTiles } = useMosaicStore.getState();
   const targetInput = useRef<HTMLInputElement>(null);
   const tilesInput = useRef<HTMLInputElement>(null);
@@ -37,21 +41,22 @@ export function MosaicWorkspace() {
 
   const fitView = useCallback((): MosaicView | null => {
     // A zero-size moment (e.g. while the screen rotates) would give a zero zoom.
-    if (!grid || size.width <= 0 || size.height <= 0) return null;
-    const tile = Math.min(size.width / grid.cols, size.height / grid.rows) * 0.94;
+    const height = size.height - top;
+    if (!grid || size.width <= 0 || height <= 0) return null;
+    const tile = Math.min(size.width / grid.cols, height / grid.rows) * 0.94;
     return {
       tile,
       x: (size.width - grid.cols * tile) / 2,
-      y: (size.height - grid.rows * tile) / 2,
+      y: top + (height - grid.rows * tile) / 2,
     };
-  }, [grid, size.width, size.height]);
+  }, [grid, size.width, size.height, top]);
 
   // Fit again when the grid's shape or the space changes.
   const shape = grid ? `${grid.cols}x${grid.rows}` : '';
   useEffect(() => {
     const fit = fitView();
     if (fit) setView(fit);
-  }, [shape, size.width, size.height]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shape, size.width, size.height, top]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Draw (once per frame at most).
   useEffect(() => {
@@ -115,6 +120,11 @@ export function MosaicWorkspace() {
     },
   );
 
+  const controls: ViewControls = {
+    pan: (dx, dy) => setView((v) => (v ? { ...v, x: v.x + dx, y: v.y + dy } : v)),
+    zoom: zoomAt,
+  };
+
   const fit = fitView();
   const zoomPercent = view && fit ? Math.round((view.tile / fit.tile) * 100) : 100;
 
@@ -170,7 +180,7 @@ export function MosaicWorkspace() {
       )}
 
       {grid && assignment && view && (
-        <div className="absolute right-3 bottom-3 flex items-center gap-1 rounded-xl bg-neutral-900/90 p-1">
+        <div className="absolute right-3 bottom-3 z-10 flex items-center gap-1 rounded-xl bg-neutral-900/90 p-1">
           <IconButton
             label="Zoom out"
             icon={<Minus />}
@@ -188,7 +198,10 @@ export function MosaicWorkspace() {
         </div>
       )}
 
-      {grid && view && <MosaicDrawOverlay view={view} grid={grid} />}
+      {grid && view && <MosaicDrawOverlay view={view} grid={grid} controls={controls} />}
+      {grid && view && (
+        <MosaicBrushOverlay view={view} grid={grid} size={size} controls={controls} />
+      )}
 
       <MosaicCropper size={size} />
 

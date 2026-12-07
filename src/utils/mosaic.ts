@@ -380,6 +380,65 @@ export function shapesMask(shapes: MosaicShape[], target: MosaicTarget): HTMLCan
   return canvas;
 }
 
+/** A brush fix to the kept part: painted in (or erased), in fractions of the whole picture. */
+export interface BrushStroke {
+  erase: boolean;
+  /** Brush width, as a share of the picture's longest side. */
+  size: number;
+  points: Array<[number, number]>;
+}
+
+/** Draws one brush stroke on a mask of `w` × `h` (the whole picture). */
+export function drawStroke(
+  ctx: CanvasRenderingContext2D,
+  stroke: BrushStroke,
+  w: number,
+  h: number,
+  color = '#fff',
+): void {
+  const { points } = stroke;
+  if (points.length === 0) return;
+  const width = stroke.size * Math.max(w, h);
+  ctx.save();
+  ctx.globalCompositeOperation = stroke.erase ? 'destination-out' : 'source-over';
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (points.length === 1) {
+    const [x, y] = points[0]!;
+    ctx.arc(x * w, y * h, width / 2, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    points.forEach(([x, y], i) => (i ? ctx.lineTo(x * w, y * h) : ctx.moveTo(x * w, y * h)));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * The kept part's mask over the whole picture: `base` (the found character or the
+ * drawn shapes, any size; null = nothing yet) with the brush fixes on top.
+ */
+export function keptMask(
+  base: CanvasImageSource | null,
+  target: MosaicTarget,
+  strokes: BrushStroke[],
+): HTMLCanvasElement {
+  const k = Math.min(1, 2048 / Math.max(target.width, target.height));
+  const w = Math.max(1, Math.round(target.width * k));
+  const h = Math.max(1, Math.round(target.height * k));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  if (base) ctx.drawImage(base, 0, 0, w, h);
+  for (const stroke of strokes) drawStroke(ctx, stroke, w, h);
+  return canvas;
+}
+
 /** Cells the layer covers (1) and the ones tiles show in (0), for a cols × rows grid. */
 export function hiddenCells(layer: CanvasImageSource, cols: number, rows: number): Uint8Array {
   const w = cols * 4;

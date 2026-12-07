@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/Button';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { simplifyOutline } from '@/utils/cutout';
 import type { MosaicGrid, MosaicShape, MosaicView } from '@/utils/mosaic';
+import { useBarHeight } from './useBarHeight';
+import { useTwoFingerView, type ViewControls } from './useTwoFingerView';
 
 type Point = [number, number];
 
@@ -15,13 +17,23 @@ const STEP = 4;
  * with a finger or the mouse (lifting closes the shape); several shapes add up.
  * Shapes are kept as fractions of the whole main picture, so zoom and crop don't move them.
  */
-export function MosaicDrawOverlay({ view, grid }: { view: MosaicView; grid: MosaicGrid }) {
+export function MosaicDrawOverlay({
+  view,
+  grid,
+  controls,
+}: {
+  view: MosaicView;
+  grid: MosaicGrid;
+  controls: ViewControls;
+}) {
+  const fingers = useTwoFingerView(controls);
   const drawing = useMosaicStore((s) => s.drawing);
   const shapes = useMosaicStore((s) => s.shapes);
   const target = useMosaicStore((s) => s.target);
   const mode = useMosaicStore((s) => s.settings.character);
   const [trace, setTrace] = useState<Point[] | null>(null);
   const pointer = useRef<number | null>(null);
+  const barRef = useBarHeight<HTMLDivElement>(drawing);
   if (!drawing || !target) return null;
   const { crop } = target;
   const width = grid.cols * view.tile;
@@ -62,20 +74,31 @@ export function MosaicDrawOverlay({ view, grid }: { view: MosaicView; grid: Mosa
       <svg
         className="absolute inset-0 size-full cursor-crosshair touch-none"
         aria-label="Draw the part to keep"
+        onWheel={fingers.wheel}
         onPointerDown={(e) => {
+          if (fingers.down(e)) {
+            // A second finger: moving the view, not drawing.
+            pointer.current = null;
+            setTrace(null);
+            return;
+          }
           if (pointer.current !== null) return;
           pointer.current = e.pointerId;
           e.currentTarget.setPointerCapture(e.pointerId);
           setTrace([local(e)]);
         }}
         onPointerMove={(e) => {
+          if (fingers.move(e)) return;
           if (e.pointerId !== pointer.current || !trace) return;
           const p = local(e);
           const last = trace[trace.length - 1]!;
           if (Math.hypot(p[0] - last[0], p[1] - last[1]) >= STEP) setTrace([...trace, p]);
         }}
-        onPointerUp={(e) => e.pointerId === pointer.current && finish()}
-        onPointerCancel={() => {
+        onPointerUp={(e) => {
+          if (!fingers.up(e) && e.pointerId === pointer.current) finish();
+        }}
+        onPointerCancel={(e) => {
+          fingers.up(e);
           pointer.current = null;
           setTrace(null);
         }}
@@ -99,12 +122,17 @@ export function MosaicDrawOverlay({ view, grid }: { view: MosaicView; grid: Mosa
           />
         )}
       </svg>
-      <div className="absolute top-3 left-1/2 flex w-[min(92%,30rem)] -translate-x-1/2 items-center gap-2 rounded-xl bg-neutral-900/95 p-2 pl-3 text-xs text-neutral-200 shadow-lg">
+      <div
+        ref={barRef}
+        className="absolute top-3 left-1/2 flex w-[min(92%,30rem)] -translate-x-1/2 items-center gap-2 rounded-xl bg-neutral-900/95 p-2 pl-3 text-xs text-neutral-200 shadow-lg"
+      >
         <p className="min-w-0 flex-1">
           {mode === 'only'
             ? 'Trace around the part to make of tiles.'
             : 'Trace around the part to keep clear (no tiles).'}{' '}
-          <span className="text-neutral-400">Lift to close it; draw more to add.</span>
+          <span className="text-neutral-400">
+            Lift to close it; draw more to add. Two fingers move and zoom.
+          </span>
         </p>
         <Button
           size="sm"
