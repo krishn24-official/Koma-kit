@@ -6,10 +6,21 @@ import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Toggle } from '@/components/ui/Toggle';
 import { UPSCALE_MODEL_BYTES, isUpscaleModelSaved } from '@/constants/upscaleModel';
-import { MAX_PICKS, makeTodayPoster, makeTodayPosts } from '@/store/todayPoster';
+import { MAX_GRID, MAX_PICKS, makeTodayPoster, makeTodayPosts } from '@/store/todayPoster';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
-import { dayLabel, fetchToday, subLine, type TodayItem, type TodayTab } from '@/utils/animeToday';
+import {
+  addDays,
+  daysOf,
+  fetchDays,
+  rangeLabel,
+  shortDay,
+  subLine,
+  utcDay,
+  type DayRange,
+  type TodayItem,
+  type TodayTab,
+} from '@/utils/animeToday';
 import { cn } from '@/utils/cn';
 
 const SHARP_KEY = 'koma-today-sharp';
@@ -32,15 +43,32 @@ const saveSharp = (on: boolean) => {
 const TABS: ReadonlyArray<{ value: TodayTab; label: string }> = [
   { value: 'birthdays', label: 'Birthdays' },
   { value: 'released', label: 'On this day' },
-  { value: 'screen', label: 'Movies & TV' },
+  { value: 'new', label: 'New out' },
 ];
+
+/** The days to choose from: today, the next six, and the whole week. */
+function dayChoices(today: string): Array<{ label: string; range: DayRange }> {
+  return [
+    { label: 'Today', range: { start: today, days: 1 } },
+    { label: 'Tomorrow', range: { start: addDays(today, 1), days: 1 } },
+    ...[2, 3, 4, 5, 6].map((n) => ({
+      label: shortDay(addDays(today, n)),
+      range: { start: addDays(today, n), days: 1 },
+    })),
+    { label: 'Next 7 days', range: { start: today, days: 7 } },
+  ];
+}
+
+const sameRange = (a: DayRange, b: DayRange) => a.start === b.start && a.days === b.days;
 
 type Status =
   { kind: 'loading'; slow: boolean } | { kind: 'error'; message: string } | { kind: 'ready' };
 
 /**
- * Today in anime: today's birthdays and releases from the anime-ai server. Picking one
- * makes a single poster, several make a grid with a name on each picture.
+ * Today in anime: birthdays and releases from the anime-ai server, for today, another
+ * day or the week ahead (to plan posts). Picking one makes a single poster, several a
+ * grid with a name on each picture, or one post each. Picks can come from different
+ * days: each poster is dated for its own day.
  */
 export function TodayAnimeDialog() {
   const open = useUiStore((s) => s.todayAnime);
@@ -49,11 +77,18 @@ export function TodayAnimeDialog() {
   const [status, setStatus] = useState<Status>({ kind: 'loading', slow: false });
   const [tab, setTab] = useState<TodayTab>('birthdays');
   const [search, setSearch] = useState('');
-  const [picks, setPicks] = useState<string[]>([]);
+  const [range, setRange] = useState<DayRange>(() => ({ start: utcDay(), days: 1 }));
+  /** Picked items, in order (they can be from different days). */
+  const [picks, setPicks] = useState<TodayItem[]>([]);
   /** What's happening while a poster is being made (null = idle). */
   const [making, setMaking] = useState<string | null>(null);
   const [sharp, setSharp] = useState(readSharp);
   const [attempt, setAttempt] = useState(0);
+
+  // A day that has gone by since the last visit: back to today.
+  useEffect(() => {
+    if (open && range.start < utcDay()) setRange({ start: utcDay(), days: 1 });
+  }, [open, range.start]);
 
   useEffect(() => {
     if (!open) return;
@@ -63,7 +98,7 @@ export function TodayAnimeDialog() {
     const slow = window.setTimeout(() => setStatus({ kind: 'loading', slow: true }), 4000);
     // Give up after two minutes (a sleeping server usually wakes within one).
     const giveUp = window.setTimeout(() => controller.abort(), 120_000);
-    fetchToday(controller.signal)
+    fetchDays(range, controller.signal)
       .then((list) => {
         setItems(list);
         setStatus({ kind: 'ready' });
@@ -73,7 +108,7 @@ export function TodayAnimeDialog() {
           ? "The anime-ai server didn't wake up in time. Try again"
           : error instanceof Error
             ? error.message
-            : "Couldn't load today's list";
+            : "Couldn't load the list";
         setStatus({ kind: 'error', message });
       })
       .finally(() => {
@@ -90,10 +125,11 @@ export function TodayAnimeDialog() {
       window.clearTimeout(giveUp);
       window.removeEventListener('keydown', onKey);
     };
-  }, [open, attempt]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `range` is rebuilt each time
+  }, [open, attempt, range.start, range.days]);
 
   const counts = useMemo(() => {
-    const c: Record<TodayTab, number> = { birthdays: 0, released: 0, screen: 0 };
+    const c: Record<TodayTab, number> = { birthdays: 0, released: 0, new: 0 };
     items.forEach((i) => (c[i.tab] += 1));
     return c;
   }, [items]);
@@ -109,20 +145,26 @@ export function TodayAnimeDialog() {
 
   if (!open) return null;
 
-  const toggle = (key: string) =>
+  const today = utcDay();
+  const days = daysOf(range);
+  const week = range.days > 1;
+  const label = rangeLabel(days[0]!, days[days.length - 1]!);
+  const tooManyForGrid = picks.length > MAX_GRID;
+
+  const toggle = (item: TodayItem) =>
     setPicks((p) => {
-      if (p.includes(key)) return p.filter((k) => k !== key);
+      if (p.some((x) => x.key === item.key)) return p.filter((x) => x.key !== item.key);
       if (p.length >= MAX_PICKS) {
-        useUiStore.getState().showToast(`Up to ${MAX_PICKS} pictures in one poster`, 'info');
+        useUiStore.getState().showToast(`Up to ${MAX_PICKS} picks at once`, 'info');
         return p;
       }
-      return [...p, key];
+      return [...p, item];
     });
 
   /** `each`: one post per pick (a post set) instead of one poster. */
   const make = async (each: boolean) => {
-    const chosen = picks.flatMap((k) => items.find((i) => i.key === k) ?? []);
-    if (chosen.length === 0 || making) return;
+    const chosen = picks;
+    if (chosen.length === 0 || making || (!each && tooManyForGrid)) return;
     const s = useEditorStore.getState();
     const hasWork = Object.keys(s.cells).length > 0 || s.elements.length > 0;
     if (
@@ -193,9 +235,49 @@ Cancel makes the poster without sharpening.`,
       >
         <div className="flex shrink-0 items-center justify-between border-b border-neutral-800 px-4 py-3">
           <h2 id="today-title" className="font-semibold">
-            Today in anime · {dayLabel()}
+            Today in anime · {label}
           </h2>
           <IconButton label="Close" icon={<X />} onClick={close} />
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label="Which day"
+          className="flex shrink-0 gap-1.5 overflow-x-auto px-4 pt-3 [scrollbar-width:none]"
+        >
+          {dayChoices(today).map((choice) => {
+            const active = sameRange(choice.range, range);
+            return (
+              <button
+                key={choice.label}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setRange(choice.range)}
+                className={cn(
+                  'shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                  active
+                    ? 'border-brand-500 bg-brand-500 text-white'
+                    : 'border-neutral-700 text-neutral-300 hover:border-neutral-500',
+                )}
+              >
+                {choice.label}
+              </button>
+            );
+          })}
+          <input
+            type="date"
+            aria-label="Another day"
+            value={
+              range.days === 1 && !dayChoices(today).some((c) => sameRange(c.range, range))
+                ? range.start
+                : ''
+            }
+            onChange={(e) => {
+              if (e.target.value) setRange({ start: e.target.value, days: 1 });
+            }}
+            className="shrink-0 rounded-full border border-neutral-700 bg-transparent px-3 py-1 text-xs text-neutral-300 [color-scheme:dark]"
+          />
         </div>
 
         {status.kind === 'loading' && (
@@ -204,7 +286,7 @@ Cancel makes the poster without sharpening.`,
             <p className="text-sm text-neutral-300">
               {status.slow
                 ? 'Waking up the anime-ai server. This can take up to a minute the first time…'
-                : "Getting today's list…"}
+                : 'Getting the list…'}
             </p>
           </div>
         )}
@@ -235,22 +317,30 @@ Cancel makes the poster without sharpening.`,
               />
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+              {tab === 'released' && !days.includes(today) && (
+                <p className="mb-3 text-xs text-neutral-500">
+                  Anime, manga, movie and TV anniversaries are only listed for today. Episodes and
+                  chapters are listed for every day.
+                </p>
+              )}
               {shown.length === 0 ? (
                 <p className="py-8 text-center text-sm text-neutral-500">
-                  {search ? 'Nothing matches your search' : 'Nothing here today'}
+                  {search
+                    ? 'Nothing matches your search'
+                    : `Nothing here for ${week ? 'these days' : 'this day'}`}
                 </p>
               ) : (
                 <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                   {shown.map((item) => {
-                    const at = picks.indexOf(item.key);
-                    const sub = subLine(item);
+                    const at = picks.findIndex((p) => p.key === item.key);
+                    const sub = subLine(item, week);
                     return (
                       <li key={item.key}>
                         <button
                           type="button"
                           aria-pressed={at >= 0}
                           aria-label={`${item.name}${item.detail ? `, ${item.detail}` : ''}${sub ? `, ${sub}` : ''}`}
-                          onClick={() => toggle(item.key)}
+                          onClick={() => toggle(item)}
                           className={cn(
                             'relative flex w-full flex-col overflow-hidden rounded-lg border text-left transition-colors',
                             at >= 0
@@ -297,8 +387,10 @@ Cancel makes the poster without sharpening.`,
               <p className="flex-1 text-xs text-neutral-400" aria-live="polite">
                 {making ??
                   (picks.length === 0
-                    ? `Pick 1 for a poster, or up to ${MAX_PICKS} for a grid`
-                    : `${picks.length} picked`)}
+                    ? 'Pick 1 for a poster, several for a grid or one post each'
+                    : tooManyForGrid
+                      ? `${picks.length} picked: up to ${MAX_GRID} fit in one grid`
+                      : `${picks.length} picked`)}
               </p>
               {picks.length > 0 && (
                 <Button
@@ -323,7 +415,7 @@ Cancel makes the poster without sharpening.`,
                 <Button
                   className="flex-1"
                   variant="primary"
-                  disabled={picks.length === 0 || making !== null}
+                  disabled={picks.length === 0 || tooManyForGrid || making !== null}
                   onClick={() => void make(false)}
                 >
                   {making ? 'Making…' : picks.length > 1 ? 'One grid poster' : 'Make poster'}

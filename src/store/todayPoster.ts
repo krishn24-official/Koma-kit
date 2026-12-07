@@ -2,7 +2,15 @@ import { toDesignSize } from '@/constants/canvasSizes';
 import { createText } from '@/constants/elements';
 import { LAYOUTS } from '@/constants/layouts';
 import type { CanvasStyle, CellMedia, PixelRect, TextBox, TextElement } from '@/types';
-import { caption, dayLabel, posterTitle, singleDetail, type TodayItem } from '@/utils/animeToday';
+import {
+  caption,
+  manyDays,
+  posterDay,
+  posterTitle,
+  shortDay,
+  singleDetail,
+  type TodayItem,
+} from '@/utils/animeToday';
 import { getCellRects } from '@/utils/layoutMath';
 import { resolveLayout } from '@/utils/layoutTree';
 import { canvasToBlob } from '@/utils/download';
@@ -17,8 +25,10 @@ import { usePostSetStore } from './usePostSetStore';
 import { useStyleKitStore } from './useStyleKitStore';
 import { useTemplatesStore } from './useTemplatesStore';
 
-/** More than this and the names get too small to read. */
-export const MAX_PICKS = 12;
+/** Pictures in one grid poster: more and the names get too small to read. */
+export const MAX_GRID = 12;
+/** Picks at once (one post each: a week of posts). */
+export const MAX_PICKS = 30;
 
 /** Downloads a pick's picture as a file. */
 async function download(item: TodayItem): Promise<File> {
@@ -181,9 +191,11 @@ async function loadAll(
 /** The design parts of a poster of `loaded` (layout, pictures, texts) for this canvas. */
 function posterParts(loaded: Loaded[], canvasSize: EditorState['canvasSize'], style: CanvasStyle) {
   const design = toDesignSize(canvasSize);
-  const day = dayLabel();
+  const items = loaded.map((l) => l.item);
+  const day = posterDay(items);
+  const days = manyDays(items);
   const shapes = loaded.map(({ media }) => media.naturalWidth / Math.max(1, media.naturalHeight));
-  const title = posterTitle(loaded.map((l) => l.item));
+  const title = posterTitle(items);
 
   const n = loaded.length;
   const candidates = [...LAYOUTS, ...evenGrids(n)];
@@ -202,7 +214,7 @@ function posterParts(loaded: Loaded[], canvasSize: EditorState['canvasSize'], st
     const titleSize = fitSize(title, W * 0.9, 110, 48);
     elements.push(text(title, 0.5, (titleSize * 0.9) / H, titleSize, { box: band(0.75) }));
     const nameSize = fitSize(item.name, W * 0.9, 120, 44);
-    const detail = singleDetail(item, day);
+    const detail = singleDetail(item);
     const detailSize = fitSize(detail, W * 0.9, 44, 24);
     const detailY = H - detailSize * 1.4;
     elements.push(
@@ -217,7 +229,7 @@ function posterParts(loaded: Loaded[], canvasSize: EditorState['canvasSize'], st
     const captions = rects.flatMap((rect, box) => {
       const picture = fit.order[box];
       if (picture === undefined) return [];
-      const words = caption(loaded[picture]!.item)
+      const words = caption(loaded[picture]!.item, days)
         .split('\n')
         .map((line, i) => (i === 0 ? wrap(line, 20) : line))
         .join('\n');
@@ -288,7 +300,7 @@ export async function makeTodayPosts(
   if (loaded.length === 0) return result;
   const s = useEditorStore.getState();
   const posts = loaded.map((l) => ({
-    name: l.item.name,
+    name: manyDays(picks) ? `${shortDay(l.item.date)} · ${l.item.name}` : l.item.name,
     design: captureDesign({ ...s, ...posterParts([l], s.canvasSize, s.style) }, true),
   }));
   // The saved designs keep the files; these first page URLs aren't needed.
