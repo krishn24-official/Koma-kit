@@ -4,11 +4,30 @@ import { Button } from '@/components/ui/Button';
 import { TextInput } from '@/components/ui/Field';
 import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Toggle } from '@/components/ui/Toggle';
+import { UPSCALE_MODEL_BYTES, isUpscaleModelSaved } from '@/constants/upscaleModel';
 import { MAX_PICKS, makeTodayPoster, makeTodayPosts } from '@/store/todayPoster';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
 import { dayLabel, fetchToday, subLine, type TodayItem, type TodayTab } from '@/utils/animeToday';
 import { cn } from '@/utils/cn';
+
+const SHARP_KEY = 'koma-today-sharp';
+/** "Make small pictures sharper": on unless turned off (kept in this browser). */
+const readSharp = () => {
+  try {
+    return localStorage.getItem(SHARP_KEY) !== '0';
+  } catch {
+    return true;
+  }
+};
+const saveSharp = (on: boolean) => {
+  try {
+    localStorage.setItem(SHARP_KEY, on ? '1' : '0');
+  } catch {
+    // Storage blocked: the choice lasts for this visit only.
+  }
+};
 
 const TABS: ReadonlyArray<{ value: TodayTab; label: string }> = [
   { value: 'birthdays', label: 'Birthdays' },
@@ -31,7 +50,9 @@ export function TodayAnimeDialog() {
   const [tab, setTab] = useState<TodayTab>('birthdays');
   const [search, setSearch] = useState('');
   const [picks, setPicks] = useState<string[]>([]);
-  const [making, setMaking] = useState(false);
+  /** What's happening while a poster is being made (null = idle). */
+  const [making, setMaking] = useState<string | null>(null);
+  const [sharp, setSharp] = useState(readSharp);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -111,29 +132,49 @@ export function TodayAnimeDialog() {
     ) {
       return;
     }
-    setMaking(true);
+    // The sharpening model is a one-time download: ask first.
+    let sharpen = sharp;
+    if (sharpen && !(await isUpscaleModelSaved())) {
+      const mb = (UPSCALE_MODEL_BYTES / 1e6).toFixed(1);
+      sharpen = window.confirm(
+        `To make small pictures sharper, this downloads the anime upscaler (${mb} MB) once and keeps it on this device. Download it?
+
+Cancel makes the poster without sharpening.`,
+      );
+      if (!sharpen) {
+        setSharp(false);
+        saveSharp(false);
+      }
+    }
+    setMaking('Getting the pictures…');
     const ui = useUiStore.getState();
     try {
-      const { failed } = each ? await makeTodayPosts(chosen) : await makeTodayPoster(chosen);
+      const options = { sharpen, onStatus: setMaking };
+      const { failed, sharpened, sharpenFailed } = each
+        ? await makeTodayPosts(chosen, options)
+        : await makeTodayPoster(chosen, options);
       const made = chosen.length - failed.length;
       if (made === 0) {
         ui.showToast("Couldn't load the pictures. Check your connection", 'error');
         return;
       }
+      const plural = (n: number) => `${n} picture${n === 1 ? '' : 's'}`;
       const missing =
-        failed.length > 0
-          ? ` ${failed.length} picture${failed.length === 1 ? '' : 's'} couldn't load`
-          : '';
+        (failed.length > 0 ? ` ${plural(failed.length)} couldn't load.` : '') +
+        (sharpenFailed > 0 ? ` ${plural(sharpenFailed)} couldn't be sharpened.` : '') +
+        (sharpened > 0 && failed.length + sharpenFailed === 0
+          ? ` ${plural(sharpened)} made sharper.`
+          : '');
       ui.showToast(
         each
           ? `${made} posts made: tap a number above the picture to edit each.${missing}`
           : `Poster made.${missing || ' Undo brings your design back'}`,
-        failed.length > 0 ? 'info' : 'success',
+        failed.length + sharpenFailed > 0 ? 'info' : 'success',
       );
       setPicks([]);
       close();
     } finally {
-      setMaking(false);
+      setMaking(null);
     }
   };
 
@@ -243,26 +284,46 @@ export function TodayAnimeDialog() {
               )}
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-neutral-800 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-              <p className="flex-1 text-xs text-neutral-400">
-                {picks.length === 0
-                  ? `Pick 1 for a poster, or up to ${MAX_PICKS} for a grid`
-                  : `${picks.length} picked`}
+              <div className="w-full">
+                <Toggle
+                  label="Make small pictures sharper (on this device)"
+                  checked={sharp}
+                  onChange={(on) => {
+                    setSharp(on);
+                    saveSharp(on);
+                  }}
+                />
+              </div>
+              <p className="flex-1 text-xs text-neutral-400" aria-live="polite">
+                {making ??
+                  (picks.length === 0
+                    ? `Pick 1 for a poster, or up to ${MAX_PICKS} for a grid`
+                    : `${picks.length} picked`)}
               </p>
               {picks.length > 0 && (
-                <Button variant="ghost" size="sm" onClick={() => setPicks([])}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={making !== null}
+                  onClick={() => setPicks([])}
+                >
                   Clear
                 </Button>
               )}
               <div className="flex w-full gap-2 sm:w-auto">
                 {picks.length > 1 && (
-                  <Button className="flex-1" disabled={making} onClick={() => void make(true)}>
+                  <Button
+                    className="flex-1"
+                    disabled={making !== null}
+                    onClick={() => void make(true)}
+                  >
                     One post each
                   </Button>
                 )}
                 <Button
                   className="flex-1"
                   variant="primary"
-                  disabled={picks.length === 0 || making}
+                  disabled={picks.length === 0 || making !== null}
                   onClick={() => void make(false)}
                 >
                   {making ? 'Making…' : picks.length > 1 ? 'One grid poster' : 'Make poster'}
