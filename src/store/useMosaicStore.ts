@@ -6,12 +6,17 @@ import { createId } from '@/utils/id';
 import { loadImage } from '@/utils/media';
 import {
   analyzeTarget,
+  averageDifference,
   DEFAULT_MOSAIC_SETTINGS,
+  fitTileBrightness,
   matchTiles,
+  matchTilesFairly,
   MAX_TILES,
   prepareTile,
   restoreTile,
   saveTile,
+  suggestBlend,
+  suggestCols,
   type MosaicGrid,
   type MosaicSettings,
   type MosaicTarget,
@@ -37,6 +42,8 @@ interface MosaicStore {
   grid: MosaicGrid | null;
   /** Tile index per cell (null until built). */
   assignment: Int32Array | null;
+  /** The tiles as drawn: with their brightness fit (same order as `tiles`). */
+  fitted: MosaicTile[] | null;
   status: Status;
   /** Crop frame while cropping the main picture (fractions), or null. */
   cropDraft: CellRect | null;
@@ -47,6 +54,8 @@ interface MosaicStore {
   addTiles: (files: File[]) => Promise<void>;
   clearTiles: () => void;
   updateSettings: (patch: Partial<MosaicSettings>) => void;
+  /** Picks the grid size, brightness fit and color match for these pictures. */
+  autoFit: () => Promise<void>;
   startCrop: () => void;
   setCropDraft: (rect: CellRect) => void;
   applyCrop: () => void;
@@ -95,32 +104,38 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
     rebuildTimer = setTimeout(() => void rebuild(), 250);
   };
 
-  const rebuild = async () => {
+  /** Returns true when a new mosaic was built (not canceled or failed). */
+  const rebuild = async (): Promise<boolean> => {
+    clearTimeout(rebuildTimer);
     const { target, tiles, settings } = get();
     if (currentJob) currentJob.canceled = true;
     if (!target || !targetImage || tiles.length === 0) {
-      set({ assignment: null, status: { kind: 'idle' } });
-      return;
+      set({ assignment: null, fitted: null, status: { kind: 'idle' } });
+      return false;
     }
     const job = { canceled: false };
     currentJob = job;
     set({ status: { kind: 'matching', progress: 0 } });
     try {
       const grid = analyzeTarget(targetImage, target, settings.cols);
-      const assignment = await matchTiles(
+      const fitted = fitTileBrightness(grid, tiles, settings.brightnessFit);
+      const assignment = await (settings.useAll ? matchTilesFairly : matchTiles)(
         grid,
-        tiles,
+        fitted,
         settings.avoidRepeats,
         (progress) => !job.canceled && set({ status: { kind: 'matching', progress } }),
         job,
       );
-      if (!job.canceled) set({ grid, assignment, status: { kind: 'idle' } });
+      if (job.canceled) return false;
+      set({ grid, assignment, fitted, status: { kind: 'idle' } });
+      return true;
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) {
         console.error(e);
         toast("Couldn't build the mosaic");
         set({ status: { kind: 'idle' } });
       }
+      return false;
     } finally {
       if (currentJob === job) currentJob = null;
     }
@@ -164,6 +179,7 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
     settings: { ...DEFAULT_MOSAIC_SETTINGS },
     grid: null,
     assignment: null,
+    fitted: null,
     status: { kind: 'idle' },
     cropDraft: null,
 
@@ -223,20 +239,42 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
     },
 
     clearTiles: () => {
-      set({ tiles: [], assignment: null });
+      set({ tiles: [], assignment: null, fitted: null });
       scheduleRebuild();
     },
 
     updateSettings: (patch) => {
       const before = get().settings;
       set({ settings: { ...before, ...patch } });
-      // Only the grid size and repeat rule change which tiles go where.
+      // These change which tiles go where (color match and tile size only change drawing).
+      const changed = (key: keyof MosaicSettings) =>
+        patch[key] !== undefined && patch[key] !== before[key];
       if (
-        (patch.cols !== undefined && patch.cols !== before.cols) ||
-        (patch.avoidRepeats !== undefined && patch.avoidRepeats !== before.avoidRepeats)
+        changed('cols') ||
+        changed('avoidRepeats') ||
+        changed('brightnessFit') ||
+        changed('useAll')
       ) {
         scheduleRebuild();
       }
+    },
+
+    autoFit: async () => {
+      const { target, tiles, settings } = get();
+      if (!target || tiles.length === 0) return;
+      const cols = suggestCols(tiles.length, target);
+      set({ settings: { ...settings, cols, brightnessFit: 0.7 } });
+      if (!(await rebuild())) return;
+      const { grid, assignment, fitted } = get();
+      if (!grid || !assignment || !fitted) return;
+      const blend = suggestBlend(averageDifference(grid, assignment, fitted));
+      set((s) => ({ settings: { ...s.settings, blend } }));
+      useUiStore
+        .getState()
+        .showToast(
+          `Auto fit: ${cols} tiles across, brightness fit 70%, color match ${Math.round(blend * 100)}%`,
+          'success',
+        );
     },
 
     startCrop: () => {

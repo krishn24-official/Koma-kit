@@ -22,7 +22,8 @@ export function MosaicWorkspace() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const size = useContainerSize(boxRef);
   const target = useMosaicStore((s) => s.target);
-  const tiles = useMosaicStore((s) => s.tiles);
+  // The tiles as drawn (with their brightness fit).
+  const tiles = useMosaicStore((s) => s.fitted ?? s.tiles);
   const grid = useMosaicStore((s) => s.grid);
   const assignment = useMosaicStore((s) => s.assignment);
   const blend = useMosaicStore((s) => s.settings.blend);

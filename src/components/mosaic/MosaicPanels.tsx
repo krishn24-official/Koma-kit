@@ -1,4 +1,4 @@
-import { ArrowLeft, Crop, ImagePlus, Images, Settings2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Crop, ImagePlus, Images, Settings2, Trash2, Wand2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
@@ -123,12 +123,36 @@ export function MosaicSettingsPanel() {
   const settings = useMosaicStore((s) => s.settings);
   const target = useMosaicStore((s) => s.target);
   const update = useMosaicStore((s) => s.updateSettings);
+  const canFit = useMosaicStore((s) => !!s.target && s.tiles.length > 0);
+  const building = useMosaicStore((s) => s.status.kind === 'matching');
+  const [fitting, setFitting] = useState(false);
+  const autoFit = async () => {
+    setFitting(true);
+    try {
+      await useMosaicStore.getState().autoFit();
+    } finally {
+      setFitting(false);
+    }
+  };
   const rows = target ? rowsFor(target, settings.cols) : null;
   const out = rows ? mosaicOutput({ cols: settings.cols, rows }, settings.tileSize) : null;
 
   return (
     <PanelSection title="Mosaic">
       <div className="space-y-4">
+        <Button
+          variant="primary"
+          fullWidth
+          icon={<Wand2 />}
+          loading={fitting}
+          disabled={!canFit || (building && !fitting)}
+          onClick={() => void autoFit()}
+        >
+          Auto fit
+        </Button>
+        <p className="-mt-2 text-xs text-neutral-500">
+          Picks the tiles across, brightness fit and color match for these pictures.
+        </p>
         <Slider
           label="Tiles across"
           {...MOSAIC_LIMITS.cols}
@@ -159,6 +183,23 @@ export function MosaicSettingsPanel() {
           value={settings.blend}
           onChange={(blend) => update({ blend })}
           formatValue={(v) => `${Math.round(v * 100)}%`}
+        />
+        <Slider
+          label="Brightness fit"
+          {...MOSAIC_LIMITS.brightnessFit}
+          step={0.05}
+          value={settings.brightnessFit}
+          onChange={(brightnessFit) => update({ brightnessFit })}
+          formatValue={(v) => `${Math.round(v * 100)}%`}
+        />
+        <p className="-mt-2 text-xs text-neutral-500">
+          Makes tile pictures lighter or darker so they cover the main picture's dark and light
+          parts.
+        </p>
+        <Toggle
+          label="Use every picture about equally"
+          checked={settings.useAll}
+          onChange={(useAll) => update({ useAll })}
         />
         <Toggle
           label="Avoid repeats side by side"

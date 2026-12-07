@@ -6,6 +6,11 @@
  * look. Each cell gets the tile with the closest 4 colors; optionally a tile isn't
  * reused right next to itself. Color match then moves each tile quarter toward the
  * main picture's color there, so it stays recognisable even with few or similar tiles.
+ *
+ * Brightness fit spreads the tiles' brightness over the main picture's range (darkest
+ * tile to its darkest parts, lightest to its lightest), so every part has tiles that
+ * suit it and less color match is needed. "Use every picture" shares the cells out so
+ * each tile is used about as often as the others. Auto fit picks the settings.
  */
 import type { CellRect } from '@/types';
 import { canvasToBlob } from './download';
@@ -33,7 +38,20 @@ export interface MosaicTile {
    * stored so tiles survive closing the browser.
    */
   blob: Blob;
+  /** Brightness fit: how the tile is made lighter or darker (see toneValue). */
+  tone?: Tone;
 }
+
+/**
+ * A brightness change that keeps colors and never clips: darker scales values down
+ * (v · k), lighter scales the distance to white down (255 − (255 − v) · k).
+ */
+export interface Tone {
+  darker: boolean;
+  k: number;
+}
+
+const toneValue = (v: number, tone: Tone) => (tone.darker ? v * tone.k : 255 - (255 - v) * tone.k);
 
 export interface MosaicTarget {
   file: File;
@@ -61,6 +79,10 @@ export interface MosaicSettings {
   /** How strongly tiles take on the main picture's brightness and colors, 0–1. */
   blend: number;
   avoidRepeats: boolean;
+  /** How far tiles are made lighter or darker to cover the main picture's range, 0–1. */
+  brightnessFit: number;
+  /** Use every tile about as often as the others (instead of the best ones most). */
+  useAll: boolean;
 }
 
 export const DEFAULT_MOSAIC_SETTINGS: MosaicSettings = {
@@ -68,12 +90,15 @@ export const DEFAULT_MOSAIC_SETTINGS: MosaicSettings = {
   tileSize: 48,
   blend: 0.5,
   avoidRepeats: true,
+  brightnessFit: 0,
+  useAll: false,
 };
 
 export const MOSAIC_LIMITS = {
   cols: { min: 10, max: 150 },
   tileSize: { min: 16, max: TILE_SOURCE_RES },
   blend: { min: 0, max: 1 },
+  brightnessFit: { min: 0, max: 1 },
 } as const;
 
 export const MAX_TILES = 1000;
@@ -376,6 +401,236 @@ export async function matchTiles(
   return result;
 }
 
+/**
+ * Like matchTiles, but every tile is used about as often as the others: each may fill
+ * at most ⌈cells ÷ tiles⌉ cells. The closest pairs of cell and tile are placed first
+ * (over the whole picture), so the best matches still win; cells left over take the
+ * closest tile that still has room.
+ */
+export async function matchTilesFairly(
+  grid: MosaicGrid,
+  tiles: MosaicTile[],
+  avoidRepeats: boolean,
+  onProgress?: (done: number) => void,
+  signal?: { canceled: boolean },
+): Promise<Int32Array> {
+  const { cols, rows, lab } = grid;
+  const cells = cols * rows;
+  const count = tiles.length;
+  const tileLab = new Float32Array(count * VALUES);
+  tiles.forEach((t, i) => tileLab.set(t.lab, i * VALUES));
+  const cap = Math.ceil(cells / Math.max(1, count));
+  const used = new Int32Array(count);
+  const result = new Int32Array(cells).fill(-1);
+  const radius = avoidRepeats && count > (REPEAT_RADIUS * 2 + 1) ** 2 / 2 ? REPEAT_RADIUS : 0;
+  const distance = (cell: number, t: number) => {
+    let d = 0;
+    for (let k = 0; k < VALUES; k++) {
+      const diff = lab[cell * VALUES + k]! - tileLab[t * VALUES + k]!;
+      d += diff * diff;
+    }
+    return d;
+  };
+  /** True if tile `t` is already used within the repeat radius of `cell`. */
+  const usedNearby = (cell: number, t: number) => {
+    if (radius === 0) return false;
+    const col = cell % cols;
+    const row = (cell - col) / cols;
+    for (let y = Math.max(0, row - radius); y <= Math.min(rows - 1, row + radius); y++) {
+      for (let x = Math.max(0, col - radius); x <= Math.min(cols - 1, col + radius); x++) {
+        if (result[y * cols + x] === t) return true;
+      }
+    }
+    return false;
+  };
+
+  // The closest tiles of every cell, as (distance, cell, tile) pairs.
+  const K = Math.min(count, 24);
+  const pairDist = new Float64Array(cells * K);
+  const pairCell = new Int32Array(cells * K);
+  const pairTile = new Int32Array(cells * K);
+  const best = new Float64Array(K);
+  const bestTile = new Int32Array(K);
+  let last = performance.now();
+  for (let cell = 0; cell < cells; cell++) {
+    let n = 0;
+    for (let t = 0; t < count; t++) {
+      const d = distance(cell, t);
+      if (n === K && d >= best[K - 1]!) continue;
+      let at = Math.min(n, K - 1);
+      while (at > 0 && best[at - 1]! > d) {
+        best[at] = best[at - 1]!;
+        bestTile[at] = bestTile[at - 1]!;
+        at--;
+      }
+      best[at] = d;
+      bestTile[at] = t;
+      if (n < K) n++;
+    }
+    for (let i = 0; i < n; i++) {
+      pairDist[cell * K + i] = best[i]!;
+      pairCell[cell * K + i] = cell;
+      pairTile[cell * K + i] = bestTile[i]!;
+    }
+    for (let i = n; i < K; i++) pairDist[cell * K + i] = Infinity;
+    if (performance.now() - last > 30) {
+      onProgress?.((cell / cells) * 0.7);
+      await yieldToBrowser();
+      if (signal?.canceled) throw new DOMException('Canceled', 'AbortError');
+      last = performance.now();
+    }
+  }
+
+  const order = new Uint32Array(cells * K);
+  for (let i = 0; i < order.length; i++) order[i] = i;
+  order.sort((a, b) => pairDist[a]! - pairDist[b]!);
+  for (const i of order) {
+    if (pairDist[i] === Infinity) break;
+    const cell = pairCell[i]!;
+    const t = pairTile[i]!;
+    if (result[cell] !== -1 || used[t]! >= cap || usedNearby(cell, t)) continue;
+    result[cell] = t;
+    used[t]! += 1;
+  }
+  onProgress?.(0.85);
+  await yieldToBrowser();
+
+  // Cells whose close tiles were all full: the closest tile with room.
+  for (let cell = 0; cell < cells; cell++) {
+    if (result[cell] !== -1) continue;
+    // Best: room and not nearby; then room (a repeat side by side); then the closest.
+    let pick = -1;
+    let pickD = Infinity;
+    let roomy = -1;
+    let roomyD = Infinity;
+    let any = 0;
+    let anyD = Infinity;
+    for (let t = 0; t < count; t++) {
+      const d = distance(cell, t);
+      if (d < anyD) {
+        anyD = d;
+        any = t;
+      }
+      if (used[t]! >= cap) continue;
+      if (d < roomyD) {
+        roomyD = d;
+        roomy = t;
+      }
+      if (d < pickD && !usedNearby(cell, t)) {
+        pickD = d;
+        pick = t;
+      }
+    }
+    result[cell] = pick >= 0 ? pick : roomy >= 0 ? roomy : any;
+    used[result[cell]!]! += 1;
+  }
+  onProgress?.(1);
+  return result;
+}
+
+// ─── Auto fit ────────────────────────────────────────────────────────────────
+
+/** Average lightness (Lab L) of the 4 zones at `at` in a Lab array. */
+const meanL = (lab: Float32Array, at: number) =>
+  (lab[at]! + lab[at + 3]! + lab[at + 6]! + lab[at + 9]!) / 4;
+
+/** Lab lightness → the sRGB gray value (0–255) with that lightness. */
+function lightnessToGray(L: number): number {
+  const Y = L > 8 ? ((L + 16) / 116) ** 3 : L / 903.3;
+  const c = Y <= 0.0031308 ? 12.92 * Y : 1.055 * Y ** (1 / 2.4) - 0.055;
+  return Math.min(255, Math.max(0, c * 255));
+}
+
+/**
+ * Brightness fit: copies of `tiles` made lighter or darker so that, as a set, they
+ * cover the main picture's range: the tiles are ranked by brightness and each moves
+ * `strength` of the way to the main picture's brightness at the same rank. Their
+ * measured colors are updated (so matching uses them); the pictures are changed when
+ * drawn. `strength` 0 returns `tiles` as they are.
+ */
+export function fitTileBrightness(
+  grid: MosaicGrid,
+  tiles: MosaicTile[],
+  strength: number,
+): MosaicTile[] {
+  if (strength <= 0 || tiles.length < 2) return tiles;
+  const cells = grid.cols * grid.rows;
+  const cellL = new Float32Array(cells);
+  for (let c = 0; c < cells; c++) cellL[c] = meanL(grid.lab, c * VALUES);
+  cellL.sort();
+  const quantile = (q: number) => cellL[Math.min(cells - 1, Math.floor(q * cells))]!;
+
+  const ranked = tiles.map((t, i) => ({ i, L: meanL(t.lab, 0) })).sort((a, b) => a.L - b.L);
+  const out = tiles.slice();
+  ranked.forEach(({ i, L }, rank) => {
+    const want = L + (quantile((rank + 0.5) / tiles.length) - L) * strength;
+    const from = lightnessToGray(L);
+    const to = lightnessToGray(want);
+    if (Math.abs(to - from) < 1) return;
+    const tone: Tone =
+      to < from
+        ? { darker: true, k: from > 0 ? to / from : 0 }
+        : { darker: false, k: from < 255 ? (255 - to) / (255 - from) : 0 };
+    const tile = tiles[i]!;
+    const rgb = new Uint8ClampedArray(VALUES);
+    const lab = new Float32Array(VALUES);
+    for (let k = 0; k < VALUES; k++) rgb[k] = toneValue(tile.rgb[k]!, tone);
+    for (let z = 0; z < ZONES; z++) {
+      rgbToLab(rgb[z * 3]!, rgb[z * 3 + 1]!, rgb[z * 3 + 2]!, lab, z * 3);
+    }
+    out[i] = { ...tile, rgb, lab, tone };
+  });
+  return out;
+}
+
+/** Average color difference (Lab ΔE) between each cell and its tile, over the 4 zones. */
+export function averageDifference(
+  grid: MosaicGrid,
+  assignment: Int32Array,
+  tiles: MosaicTile[],
+): number {
+  let sum = 0;
+  let n = 0;
+  assignment.forEach((t, cell) => {
+    const tile = tiles[t];
+    if (!tile) return;
+    for (let z = 0; z < ZONES; z++) {
+      let d = 0;
+      for (let k = 0; k < 3; k++) {
+        const diff = grid.lab[cell * VALUES + z * 3 + k]! - tile.lab[z * 3 + k]!;
+        d += diff * diff;
+      }
+      sum += Math.sqrt(d);
+      n++;
+    }
+  });
+  return n ? sum / n : 0;
+}
+
+/** How close the mosaic should look to the main picture (average ΔE after color match). */
+const GOAL_DIFFERENCE = 9;
+
+/**
+ * The least color match that makes the mosaic about GOAL_DIFFERENCE from the main
+ * picture (the match moves each zone that share of the way, so the difference shrinks
+ * in proportion), so tiles keep as much of their own look as possible.
+ */
+export function suggestBlend(difference: number): number {
+  if (difference <= GOAL_DIFFERENCE) return 0.1;
+  const blend = 1 - GOAL_DIFFERENCE / difference;
+  return Math.round(Math.min(0.85, Math.max(0.1, blend)) * 20) / 20;
+}
+
+/**
+ * Tiles across for a clear picture: enough cells to show the main picture (about
+ * 3600) and to use many tiles several times, within 48–100 across.
+ */
+export function suggestCols(tileCount: number, target: MosaicTarget): number {
+  const aspect = (target.width * target.crop.w) / (target.height * target.crop.h);
+  const cells = Math.max(3600, tileCount * 4);
+  return Math.round(Math.min(100, Math.max(48, Math.sqrt(cells * aspect))));
+}
+
 // ─── Drawing ─────────────────────────────────────────────────────────────────
 
 export interface MosaicView {
@@ -427,7 +682,7 @@ export function drawMosaic(
     }
   }
 
-  if (blend > 0) {
+  if (blend > 0 || tiles.some((t) => t.tone)) {
     // The drawn area, clipped to the canvas.
     const x0 = Math.max(0, Math.round(view.x + c0 * s));
     const y0 = Math.max(0, Math.round(view.y + r0 * s));
@@ -485,6 +740,8 @@ function matchColors(
   const darker = new Uint8Array(12);
   let lastCell = -1;
 
+  let tone: Tone | undefined;
+
   /** The matched value of channel value `v` with quarter-and-channel `q`'s rule. */
   const match = (v: number, q: number) =>
     darker[q] ? v * factor[q]! : 255 - (255 - v) * factor[q]!;
@@ -500,6 +757,7 @@ function matchColors(
       if (cell !== lastCell) {
         lastCell = cell;
         const tile = tiles[assignment[cell]!];
+        tone = tile?.tone;
         for (let q = 0; q < 12; q++) {
           const target = rgb[cell * 12 + q]!;
           const own = tile ? tile.rgb[q]! : target;
@@ -519,7 +777,12 @@ function matchColors(
       const br = wx * wy;
       const p = (j * w + i) * 4;
       for (let k = 0; k < 3; k++) {
-        const v = d[p + k]!;
+        // The tile's brightness fit first; its colors (tile.rgb) are already fitted.
+        const v = tone ? toneValue(d[p + k]!, tone) : d[p + k]!;
+        if (blend === 0) {
+          d[p + k] = v;
+          continue;
+        }
         const matched =
           tl * match(v, k) + tr * match(v, 3 + k) + bl * match(v, 6 + k) + br * match(v, 9 + k);
         d[p + k] = v + (matched - v) * blend;
@@ -562,6 +825,7 @@ export async function renderMosaic(
   onProgress?: (done: number) => void,
 ): Promise<HTMLCanvasElement> {
   const out = mosaicOutput(grid, settings.tileSize);
+  const pixelPass = settings.blend > 0 || tiles.some((t) => t.tone);
   const { canvas, ctx } = canvas2d(out.width, out.height);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
@@ -591,13 +855,13 @@ export async function renderMosaic(
     bitmap?.close();
     done += cells.length;
     if (performance.now() - last > 50) {
-      onProgress?.((done / assignment.length) * (settings.blend > 0 ? 0.6 : 1));
+      onProgress?.((done / assignment.length) * (pixelPass ? 0.6 : 1));
       await yieldToBrowser();
       last = performance.now();
     }
   }
 
-  if (settings.blend > 0) {
+  if (pixelPass) {
     const view = { tile: s, x: 0, y: 0 };
     const band = Math.max(1, Math.floor(2048 / s)) * s; // whole rows of tiles per strip
     for (let y = 0; y < out.height; y += band) {

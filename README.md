@@ -110,6 +110,14 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - Add a meme-style caption at the top or bottom: any font, size, text and outline color.
 - Only the frames the GIF needs are read from the video, so long episodes work too. No watermark.
 
+### Photo mosaic
+
+- *Photo mosaic* on the home screen builds one big picture out of many small ones: choose a main picture (crop it if you like) and add tile pictures; each tile goes where its colors match the main picture best. Drag and pinch to look closely; download as JPEG or PNG at a chosen tile size, share it, or put it in a design.
+- **Auto fit:** one button picks the tiles across, brightness fit and color match for your pictures (the color match is set from how close the tiles already are, so it changes the tiles only as much as needed). Every setting can still be changed after.
+- **Brightness fit:** makes tile pictures lighter or darker so the set covers the main picture's dark and light parts (tile pictures are often all mid-tones, which leaves the mosaic flat and grey). The tiles keep their own look; only their brightness is spread out.
+- **Use every picture about equally:** each tile picture is used close to the same number of times, instead of the few closest ones filling most of the mosaic. A little less exact, but every picture shows.
+- **Avoid repeats side by side** keeps the same picture from sitting next to itself.
+
 ### Download
 - **Download** opens a dialog: PNG or JPG at 1×, 1.5×, 2× or the exact platform size, or, when there is a timeline, **MP4** (H.264) or **WebM** (VP9) at 30 fps in 720p or 1080p, or an animated **GIF** (360p to 720p, 10 to 25 fps, no sound; the dialog shows about how big the file will be, and *Keep under 15 MB* lowers the speed or size just enough to fit X's limit). Videos and GIFs can cover the whole timeline or just a part (*From*/*To*, or set from the playhead). You can also set the file name, copy to the clipboard or share (on phones).
 - Videos are encoded on the device with WebCodecs, frame by frame, so pictures change exactly on time. GIFs use a small built-in encoder that only stores the pixels that changed from one frame to the next, which keeps them small.

@@ -46,7 +46,8 @@ export function MosaicDownloadOptions({ onDone }: { onDone: () => void }) {
   const create = async (tileSize: number, type: Format) => {
     // Let the button show its spinner before the heavy drawing starts.
     await new Promise((r) => setTimeout(r, 30));
-    const { tiles } = useMosaicStore.getState();
+    const { fitted, tiles: plain } = useMosaicStore.getState();
+    const tiles = fitted ?? plain;
     const canvas = await renderMosaic(grid, assignment, tiles, { ...settings, tileSize }, (p) =>
       setProgress(Math.round(p * 100)),
     );
