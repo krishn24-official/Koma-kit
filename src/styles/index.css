@@ -25,3 +25,13 @@ body {
 button {
   cursor: pointer;
 }
+
+/* Frame grabber: a short white flash when a frame is grabbed. */
+@keyframes grab-flash {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 0;
+  }
+}

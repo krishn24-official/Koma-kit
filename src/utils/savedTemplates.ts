@@ -8,7 +8,7 @@
  */
 import { DESIGN_WIDTH } from '@/constants/canvasSizes';
 import type { EditorState, TemplateDesign } from '@/store/useEditorStore';
-import type { CanvasElement, CellMedia, CanvasStyle } from '@/types';
+import type { CanvasElement, CellMedia, CanvasStyle, VoiceNote } from '@/types';
 import { requestPersistence, runDb } from './db';
 import { createEffects, createPost, createSticker } from '@/constants/elements';
 import { canvasToBlob } from './download';
@@ -69,6 +69,8 @@ export function captureDesign(s: EditorState, withMedia: boolean): TemplateDesig
     boxEffects: s.boxEffects,
     elements: s.elements.map(stripElement),
     cells,
+    // Page URLs die with the page; the file is what gets stored and played again.
+    voiceNote: s.voiceNote ? { ...s.voiceNote, src: '' } : null,
   };
 }
 
@@ -113,7 +115,13 @@ export function restoreDesign(design: TemplateDesign): TemplateDesign {
       ]),
     ),
     cells,
+    voiceNote: restoreVoice(design.voiceNote),
   };
+}
+
+/** A fresh page URL for a stored voice note, or null when there isn't one. */
+function restoreVoice(note: VoiceNote | null | undefined): VoiceNote | null {
+  return note?.file ? { ...note, src: URL.createObjectURL(note.file) } : null;
 }
 
 const THUMB_WIDTH = 360;

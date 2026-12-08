@@ -1,5 +1,11 @@
 import { useEffect } from 'react';
 import { lastDesignRestored } from '@/store/autosave';
+import { addPostFromText } from '@/store/postActions';
+import { useChartStore } from '@/store/useChartStore';
+import { useMangaStore } from '@/store/useMangaStore';
+import { useTierStore } from '@/store/useTierStore';
+import { useFrameGrabStore } from '@/store/useFrameGrabStore';
+import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
 import { useUiStore, type PanelId } from '@/store/useUiStore';
@@ -14,18 +20,50 @@ const PANELS: Record<string, PanelId> = {
   templates: 'templates',
 };
 
+/** What the phone's Share menu sends to the installed app (see manifest.webmanifest). */
+const SHARE_PARAMS = ['share_title', 'share_text', 'share_url'];
+
 /**
- * Links like koma-kit.vercel.app/?open=mosaic open that tool straight away (used by the
- * search landing pages). The parameter is removed from the address afterwards, so a
- * reload or a shared link shows the plain editor.
+ * Something shared to the installed app (e.g. Share → Koma Kit on a post in the X app):
+ * a link to a post becomes a post card. The X app puts the link in the text or the URL.
+ */
+function handleShared(url: URL): boolean {
+  const shared = SHARE_PARAMS.map((key) => url.searchParams.get(key) ?? '').join(' ');
+  if (!shared.trim()) return false;
+  // Added after the last design is back, or restoring it would replace the new card.
+  void lastDesignRestored.then(() => {
+    if (!addPostFromText(shared)) {
+      useUiStore
+        .getState()
+        .showToast("That isn't a link to a post on X. Share a post from the X app", 'info');
+    }
+  });
+  return true;
+}
+
+/**
+ * Links like komakit.site/?open=mosaic open that tool straight away (used by the
+ * search landing pages), and things shared to the installed app arrive here too. The
+ * parameters are removed from the address afterwards, so a reload or a shared link
+ * shows the plain editor.
  */
 export function useDeepLink(): void {
   useEffect(() => {
     const url = new URL(window.location.href);
+    if (handleShared(url)) {
+      SHARE_PARAMS.forEach((key) => url.searchParams.delete(key));
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      return;
+    }
     const open = url.searchParams.get('open')?.toLowerCase();
     if (!open) return;
 
     if (open === 'mosaic') void useMosaicStore.getState().open();
+    else if (open === 'gif') void useGifStore.getState().open();
+    else if (open === 'chart') useChartStore.getState().open();
+    else if (open === 'tier') useTierStore.getState().open();
+    else if (open === 'manga') useMangaStore.getState().open();
+    else if (open === 'frames') void useFrameGrabStore.getState().show();
     // The sheet starts with the open design: wait until the last one is back.
     else if (open === 'sheet') void lastDesignRestored.then(() => useSheetStore.getState().open());
     else {

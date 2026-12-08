@@ -5,6 +5,7 @@ import type {
   BadgeElement,
   CanvasElement,
   CellRect,
+  ShapeKind,
   Size,
   StickerElement,
   TextAlign,
@@ -69,6 +70,15 @@ export function scaleElement(el: CanvasElement, factor: number): Partial<CanvasE
     const k = clamp(factor, 200 / el.width, 2700 / el.width);
     return { width: el.width * k, fontSize: el.fontSize * k, radius: el.radius * k };
   }
+  if (el.type === 'shape') {
+    // Everything grows together; keep it between 20 and 2700 units.
+    const k = clamp(
+      factor,
+      20 / Math.min(el.width, el.height),
+      2700 / Math.max(el.width, el.height),
+    );
+    return { width: el.width * k, height: el.height * k, strokeWidth: el.strokeWidth * k };
+  }
   if (el.type === 'manga') {
     // Everything grows together; keep the box between 40 and 2700 units.
     const k = clamp(
@@ -87,10 +97,18 @@ export function scaleElement(el: CanvasElement, factor: number): Partial<CanvasE
   return { fontSize: clamp(el.fontSize * factor, min, max) };
 }
 
+const SHAPE_NAMES: Record<ShapeKind, string> = {
+  arrow: 'Arrow',
+  line: 'Line',
+  rect: 'Box',
+  ellipse: 'Circle',
+};
+
 /** Short name for lists. */
 export function describeElement(el: CanvasElement): string {
   if (el.type === 'sticker') return el.src ? (el.file?.name ?? 'Picture') : `${el.label} (empty)`;
   if (el.type === 'post') return `Post: ${el.name || el.text.split('\n')[0] || 'empty'}`;
+  if (el.type === 'shape') return SHAPE_NAMES[el.kind];
   if (el.type === 'manga' && !el.text.trim()) {
     return el.kind === 'speed' ? 'Speed lines' : el.kind === 'focus' ? 'Focus lines' : 'Bubble';
   }
@@ -105,7 +123,7 @@ export function describeElement(el: CanvasElement): string {
 export const elementFonts = (elements: CanvasElement[]): Array<{ font: string; text: string }> => {
   const byFont = new Map<string, string>();
   for (const el of elements) {
-    if (el.type === 'sticker') continue;
+    if (el.type === 'sticker' || el.type === 'shape') continue;
     if (el.type === 'post') {
       for (const font of POST_FONTS) byFont.set(font, (byFont.get(font) ?? '') + postText(el));
       continue;

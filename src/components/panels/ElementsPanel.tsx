@@ -1,4 +1,6 @@
 import {
+  CalendarHeart,
+  Check,
   Eye,
   EyeOff,
   GalleryHorizontalEnd,
@@ -8,7 +10,9 @@ import {
   LockOpen,
   MessageCircle,
   MessageSquareQuote,
+  MoveUpRight,
   RectangleHorizontal,
+  Smile,
   Timer,
   Triangle,
   Type,
@@ -31,10 +35,14 @@ import { cn } from '@/utils/cn';
 import { isCharacter, MAX_CHARACTERS, setCharacterCount } from '@/utils/characterSlots';
 import { describeElement } from '@/utils/elements';
 import { ElementEditor } from './ElementEditor';
+import { ImagesSection } from './ImagesSection';
 import { TimedImageDialog } from './TimedImageDialog';
 import { MangaAddButtons } from './MangaSection';
 import { PostAddButton } from './PostSection';
+import { ShapeAddButtons } from './ShapeSection';
 import { VoiceNoteSection } from './VoiceNoteSection';
+import { kitBadgePatch, kitTextPatch } from '@/store/styleKitActions';
+import { useUiStore } from '@/store/useUiStore';
 
 const TYPE_ICON: Record<ElementType, LucideIcon> = {
   text: Type,
@@ -42,9 +50,10 @@ const TYPE_ICON: Record<ElementType, LucideIcon> = {
   badge: RectangleHorizontal,
   manga: MessageCircle,
   post: MessageSquareQuote,
+  shape: MoveUpRight,
 };
 
-/** Add and edit text, pictures (logos) and badges placed on top of the canvas. */
+/** Everything that can be added to a design, and the settings of the picked piece. */
 export function ElementsPanel() {
   const elements = useEditorStore((s) => s.elements);
   const addElement = useEditorStore((s) => s.addElement);
@@ -77,9 +86,39 @@ export function ElementsPanel() {
 
   return (
     <div className="space-y-6">
-      <PanelSection title="Add">
+      {selected && (
+        <PanelSection
+          title={`Editing: ${describeElement(selected)}`}
+          action={
+            <Button size="sm" variant="ghost" icon={<Check />} onClick={() => select(null)}>
+              Done
+            </Button>
+          }
+        >
+          <ElementEditor key={selected.id} element={selected} />
+        </PanelSection>
+      )}
+
+      <ImagesSection />
+
+      <PanelSection title="Today in anime">
+        <p className="mb-2 text-xs text-neutral-400">
+          Today's character birthdays, and episodes, chapters and movies that came out on this day.
+          Pick one for a poster, or several for a grid.
+        </p>
+        <Button
+          size="sm"
+          fullWidth
+          icon={<CalendarHeart />}
+          onClick={() => useUiStore.getState().setTodayAnime(true)}
+        >
+          Today in anime
+        </Button>
+      </PanelSection>
+
+      <PanelSection title="Text & pictures on top">
         <div className="grid grid-cols-3 gap-2">
-          <Button size="sm" icon={<Type />} onClick={() => addElement(createText())}>
+          <Button size="sm" icon={<Type />} onClick={() => addElement(createText(kitTextPatch()))}>
             Text
           </Button>
           <Button size="sm" icon={<ImagePlus />} onClick={() => inputRef.current?.click()}>
@@ -88,7 +127,7 @@ export function ElementsPanel() {
           <Button
             size="sm"
             icon={<RectangleHorizontal />}
-            onClick={() => addElement(createBadge())}
+            onClick={() => addElement(createBadge(kitBadgePatch()))}
           >
             Badge
           </Button>
@@ -97,48 +136,25 @@ export function ElementsPanel() {
           size="sm"
           fullWidth
           className="mt-2"
-          icon={<Images />}
-          onClick={() => picturesRef.current?.click()}
+          icon={<Smile />}
+          onClick={() => useUiStore.getState().setEmojiPicker(true)}
         >
-          Characters
+          Emoji
         </Button>
-        <PostAddButton />
         <div className="mt-2 grid grid-cols-2 gap-2">
           <FrameButtons />
         </div>
-        <p className="mt-4 mb-2 text-xs font-medium tracking-wide text-neutral-400 uppercase">
-          Manga
-        </p>
-        <MangaAddButtons />
-        <Button
-          size="sm"
-          fullWidth
-          className="mt-2"
-          icon={<GalleryHorizontalEnd />}
-          title="Pictures that change over time, in the top area"
-          onClick={() => slideshowRef.current?.click()}
-        >
-          Slideshow
+      </PanelSection>
+
+      <PanelSection title="Arrows & shapes">
+        <ShapeAddButtons />
+      </PanelSection>
+
+      <PanelSection title="Characters">
+        <Button size="sm" fullWidth icon={<Images />} onClick={() => picturesRef.current?.click()}>
+          Add character pictures
         </Button>
-        <Button
-          size="sm"
-          fullWidth
-          className="mt-2"
-          icon={<Timer />}
-          title="Add a picture that shows between two times you type"
-          onClick={() => setTimerOpen(true)}
-        >
-          Image with timer
-        </Button>
-        {timerOpen && <TimedImageDialog onClose={() => setTimerOpen(false)} />}
-        <HiddenFileInput ref={slideshowRef} accept="image/*" multiple onFiles={addSlideshow} />
-        <HiddenFileInput
-          ref={inputRef}
-          accept="image/*"
-          onFiles={(files) => uploadSticker(null, files)}
-        />
-        <HiddenFileInput ref={picturesRef} accept="image/*" multiple onFiles={addPictures} />
-        <div className="mt-4 space-y-2">
+        <div className="mt-2 space-y-2">
           <NumberStepper
             label="Character boxes"
             value={characterCount}
@@ -160,6 +176,45 @@ export function ElementsPanel() {
         </div>
       </PanelSection>
 
+      <PanelSection title="Manga bubbles & effects">
+        <MangaAddButtons />
+      </PanelSection>
+
+      <PanelSection title="Post from X">
+        <div className="-mt-2">
+          <PostAddButton />
+        </div>
+      </PanelSection>
+
+      <PanelSection title="For videos">
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            size="sm"
+            icon={<GalleryHorizontalEnd />}
+            title="Pictures that change over time, in the top area"
+            onClick={() => slideshowRef.current?.click()}
+          >
+            Slideshow
+          </Button>
+          <Button
+            size="sm"
+            icon={<Timer />}
+            title="Add a picture that shows between two times you type"
+            onClick={() => setTimerOpen(true)}
+          >
+            Timed picture
+          </Button>
+        </div>
+      </PanelSection>
+      {timerOpen && <TimedImageDialog onClose={() => setTimerOpen(false)} />}
+      <HiddenFileInput ref={slideshowRef} accept="image/*" multiple onFiles={addSlideshow} />
+      <HiddenFileInput
+        ref={inputRef}
+        accept="image/*"
+        onFiles={(files) => uploadSticker(null, files)}
+      />
+      <HiddenFileInput ref={picturesRef} accept="image/*" multiple onFiles={addPictures} />
+
       <VoiceNoteSection />
 
       {elements.length > 0 && (
@@ -178,8 +233,6 @@ export function ElementsPanel() {
           </ul>
         </PanelSection>
       )}
-
-      {selected && <ElementEditor key={selected.id} element={selected} />}
     </div>
   );
 }

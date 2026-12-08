@@ -81,6 +81,18 @@ export const isPostLink = (text: string): boolean =>
     text.trim(),
   );
 
+/**
+ * The first link to a post on X inside some text, e.g. what the X app shares:
+ * "Look at this https://x.com/user/status/123?s=46". Null if there is none.
+ */
+export function findPostLink(text: string): string | null {
+  const match =
+    /(https?:\/\/)?([\w-]+\.)*(x|twitter|fxtwitter|vxtwitter|fixupx)\.com\/[^/\s]+\/status(es)?\/\d{5,25}/i.exec(
+      text,
+    );
+  return match ? match[0] : null;
+}
+
 /** A card picture from a file or blob (its own URL, and its size). */
 export async function pictureFromBlob(blob: Blob): Promise<PostPicture> {
   const src = URL.createObjectURL(blob);

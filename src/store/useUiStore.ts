@@ -12,6 +12,10 @@ export interface MediaCrop {
 export type DrawTarget =
   { kind: 'element'; id: string } | { kind: 'cell'; index: number; itemId: string };
 
+/** A picture on the canvas, or one picture in a box. */
+export type ObjectRemoveTarget =
+  { kind: 'element'; id: string } | { kind: 'cell'; index: number; itemId: string };
+
 export type PanelId = 'layout' | 'canvas' | 'style' | 'elements' | 'templates';
 export type ToastTone = 'info' | 'success' | 'error';
 
@@ -28,6 +32,8 @@ export interface VideoExportProgress {
 }
 
 interface UiStore {
+  /** The Home screen (pick what to make) instead of the editor. */
+  home: boolean;
   activePanel: PanelId;
   /** Whether the settings panel is expanded on small screens. */
   mobilePanelOpen: boolean;
@@ -70,9 +76,37 @@ interface UiStore {
    * panel is put back afterwards if it was open.
    */
   colorPick: { label: string; onPick: (color: string) => void; reopenPanel: boolean } | null;
-  /** Picture (on the canvas) open in the Remove background dialog. */
-  bgRemoveId: string | null;
+  /** The picture whose background is being removed, or null. */
+  bgRemove: ObjectRemoveTarget | null;
+  /** The picture being cleaned up with Remove object, or null. */
+  objectRemove: ObjectRemoveTarget | null;
+  /** The picture being made sharper and larger with Upscale, or null. */
+  upscale: ObjectRemoveTarget | null;
+  /** The picture whose background is being blurred, or null. */
+  bgBlur: ObjectRemoveTarget | null;
+  /** The picture getting the manga screentone look, or null. */
+  screentone: ObjectRemoveTarget | null;
+  /** The picture getting the line art look, or null. */
+  lineArt: ObjectRemoveTarget | null;
+  /** The picture whose character is being put in front of the text, or null. */
+  charFront: ObjectRemoveTarget | null;
+  /** The picture getting a poster look (duotone, glitch, pixel), or null. */
+  posterLook: ObjectRemoveTarget | null;
+  /** Remove background from several pictures at once: open or not. */
+  batchCutout: boolean;
+  /** One post per picture: open or not. */
+  batchPosts: boolean;
+  /** The emoji picker: open or not. */
+  emojiPicker: boolean;
+  /** Today in anime (birthdays and releases to make a poster): open or not. */
+  todayAnime: boolean;
+  /**
+   * A finished file waiting for a tap to share it (the share sheet only opens right
+   * after a tap, and long video exports outlast that).
+   */
+  readyToShare: File | File[] | null;
 
+  setHome: (home: boolean) => void;
   setActivePanel: (id: PanelId) => void;
   setDownloadDialogOpen: (open: boolean) => void;
   setCropRect: (rect: CellRect | null) => void;
@@ -82,7 +116,19 @@ interface UiStore {
   setFrameDraw: (draw: UiStore['frameDraw']) => void;
   setDrawUndo: (undo: UiStore['drawUndo']) => void;
   setVideoExport: (state: VideoExportProgress | null) => void;
-  setBgRemoveId: (id: string | null) => void;
+  setBgRemove: (target: ObjectRemoveTarget | null) => void;
+  setObjectRemove: (target: ObjectRemoveTarget | null) => void;
+  setUpscale: (target: ObjectRemoveTarget | null) => void;
+  setBgBlur: (target: ObjectRemoveTarget | null) => void;
+  setScreentone: (target: ObjectRemoveTarget | null) => void;
+  setLineArt: (target: ObjectRemoveTarget | null) => void;
+  setCharFront: (target: ObjectRemoveTarget | null) => void;
+  setPosterLook: (target: ObjectRemoveTarget | null) => void;
+  setBatchCutout: (open: boolean) => void;
+  setBatchPosts: (open: boolean) => void;
+  setEmojiPicker: (open: boolean) => void;
+  setTodayAnime: (open: boolean) => void;
+  setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
   /** Ends the eyedropper, using `color` if one was picked. */
   endColorPick: (color: string | null) => void;
@@ -94,8 +140,22 @@ interface UiStore {
 
 let toastId = 0;
 
+/**
+ * Home shows first, except for links that go straight somewhere: a tool (?open=…) or
+ * something shared to the installed app. It's hidden again if the last design comes back.
+ */
+function startsAtHome(): boolean {
+  try {
+    const params = new URL(window.location.href).searchParams;
+    return !['open', 'share_text', 'share_url', 'share_title'].some((key) => params.has(key));
+  } catch {
+    return true;
+  }
+}
+
 export const useUiStore = create<UiStore>()((set) => ({
-  activePanel: 'layout',
+  home: startsAtHome(),
+  activePanel: 'elements',
   mobilePanelOpen: false,
   toast: null,
   videoExport: null,
@@ -107,8 +167,21 @@ export const useUiStore = create<UiStore>()((set) => ({
   frameDraw: null,
   drawUndo: null,
   colorPick: null,
-  bgRemoveId: null,
+  bgRemove: null,
+  objectRemove: null,
+  upscale: null,
+  bgBlur: null,
+  screentone: null,
+  lineArt: null,
+  charFront: null,
+  posterLook: null,
+  batchCutout: false,
+  batchPosts: false,
+  emojiPicker: false,
+  todayAnime: false,
+  readyToShare: null,
 
+  setHome: (home) => set({ home, mobilePanelOpen: false }),
   setActivePanel: (activePanel) => set({ activePanel }),
   setDownloadDialogOpen: (downloadDialogOpen) => set({ downloadDialogOpen }),
   setCropRect: (cropRect) => set({ cropRect }),
@@ -118,7 +191,19 @@ export const useUiStore = create<UiStore>()((set) => ({
   setFrameDraw: (frameDraw) => set({ frameDraw }),
   setDrawUndo: (drawUndo) => set({ drawUndo }),
   setVideoExport: (videoExport) => set({ videoExport }),
-  setBgRemoveId: (bgRemoveId) => set({ bgRemoveId }),
+  setBgRemove: (bgRemove) => set({ bgRemove }),
+  setObjectRemove: (objectRemove) => set({ objectRemove }),
+  setUpscale: (upscale) => set({ upscale }),
+  setBgBlur: (bgBlur) => set({ bgBlur }),
+  setScreentone: (screentone) => set({ screentone }),
+  setLineArt: (lineArt) => set({ lineArt }),
+  setCharFront: (charFront) => set({ charFront }),
+  setPosterLook: (posterLook) => set({ posterLook }),
+  setBatchCutout: (batchCutout) => set({ batchCutout }),
+  setBatchPosts: (batchPosts) => set({ batchPosts }),
+  setEmojiPicker: (emojiPicker) => set({ emojiPicker }),
+  setTodayAnime: (todayAnime) => set({ todayAnime }),
+  setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>
     // The phone panel covers part of the design: hide it while picking.
     set((s) => ({

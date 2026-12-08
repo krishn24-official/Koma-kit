@@ -4,7 +4,10 @@ import type {
   MangaElement,
   MangaKind,
   PostElement,
+  ShapeElement,
+  ShapeKind,
   PictureBorder,
+  PictureStroke,
   PictureEffects,
   StickerAdjust,
   StickerFade,
@@ -45,8 +48,18 @@ const base = () => ({
 export const NO_FADE: StickerFade = { top: 0, bottom: 0, left: 0, right: 0 };
 export const DEFAULT_GLOW: StickerGlow = { color: '#a855f7', strength: 0, size: 40 };
 export const DEFAULT_SHADOW: StickerShadow = { strength: 0, blur: 30, distance: 12 };
-export const NO_ADJUST: StickerAdjust = { brightness: 1, contrast: 1, saturation: 1 };
+export const NO_ADJUST: Required<StickerAdjust> = {
+  brightness: 1,
+  contrast: 1,
+  saturation: 1,
+  temperature: 0,
+  tint: 0,
+  fade: 0,
+  blur: 0,
+  sharpen: 0,
+};
 export const NO_BORDER: PictureBorder = { width: 0, color: '#ffffff' };
+export const NO_STROKE: PictureStroke = { width: 0, color: '#ffffff' };
 
 /** Fresh effects with everything off. */
 export const createEffects = (): PictureEffects => ({
@@ -109,6 +122,29 @@ export const createBadge = (patch: Partial<BadgeElement> = {}): BadgeElement => 
   paddingX: 1.6,
   paddingY: 0.45,
   roundness: 1,
+  ...patch,
+});
+
+const SHAPE_DEFAULTS: Record<ShapeKind, Partial<ShapeElement>> = {
+  arrow: { width: 360, height: 60, strokeWidth: 16, rotation: -30 },
+  line: { width: 400, height: 12, strokeWidth: 12, color: '#ffffff' },
+  rect: { width: 420, height: 280, strokeWidth: 10 },
+  ellipse: { width: 320, height: 320, strokeWidth: 10 },
+};
+
+/** An arrow, line, box or circle (red by default: for pointing at things). */
+export const createShape = (kind: ShapeKind, patch: Partial<ShapeElement> = {}): ShapeElement => ({
+  ...base(),
+  type: 'shape',
+  kind,
+  width: 300,
+  height: 300,
+  color: '#ef4444',
+  strokeWidth: 10,
+  fill: null,
+  roundness: 0.15,
+  dashed: false,
+  ...SHAPE_DEFAULTS[kind],
   ...patch,
 });
 

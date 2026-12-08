@@ -15,7 +15,19 @@ export interface CanvasSize {
    * offers an "exact size" option.
    */
   exact: boolean;
+  /**
+   * Set when the canvas is one wide picture to be cut into slides: an Instagram carousel
+   * or the 2–4 pictures of a post on X. Any other size change drops it.
+   */
+  split?: SlideSplit;
 }
+
+/** Shape of each Instagram carousel slide. */
+export type SlideShape = '4:5' | '1:1' | '3:4';
+
+export type SlideSplit =
+  | { platform: 'instagram'; slides: number; shape: SlideShape }
+  | { platform: 'x'; pictures: 2 | 3 | 4 };
 
 export interface CanvasPreset {
   id: string;
@@ -99,6 +111,10 @@ export interface CanvasStyle {
   backgroundBlur: number;
   /** Darkening over the image, 0–1, so the boxes stand out. */
   backgroundDim: number;
+  /** Darker edges over the whole design, 0–1. Missing in older designs. */
+  vignette?: number;
+  /** Film grain over the whole design, 0–1. */
+  grain?: number;
 }
 
 export interface FontOption {
@@ -179,6 +195,25 @@ export interface TextElement extends ElementBase {
   box?: TextBox | null;
   /** Two-color fill instead of `color`. Missing or null = plain color. */
   gradient?: TextGradient | null;
+  /**
+   * Bend along an arc, as a share of a full circle (−100 to 100): positive arches up,
+   * negative bends down. Missing or 0 = straight.
+   */
+  curve?: number;
+  /** Letters that move: how the text is revealed and a motion while shown. Missing = still. */
+  animation?: TextAnimation;
+}
+
+/** How a text is revealed, letter by letter or word by word. */
+export type TextReveal = 'none' | 'typewriter' | 'words' | 'pop' | 'drop';
+/** A motion the letters keep doing while the text is shown. */
+export type TextLoop = 'none' | 'wave' | 'bounce' | 'shake' | 'pulse';
+
+export interface TextAnimation {
+  reveal: TextReveal;
+  loop: TextLoop;
+  /** 0.5 (slow) to 2 (fast); 1 = normal. */
+  speed: number;
 }
 
 /** A colored box behind a text, around all its lines. */
@@ -201,6 +236,10 @@ export interface TextGradient {
 }
 
 /** An uploaded picture (logo, sticker). `src` is null for an empty placeholder. */
+/** The picture a "character in front" copy stays on top of. */
+export type FollowLink =
+  { kind: 'cell'; index: number; itemId: string } | { kind: 'element'; id: string };
+
 export interface StickerElement extends ElementBase {
   type: 'sticker';
   src: string | null;
@@ -223,7 +262,14 @@ export interface StickerElement extends ElementBase {
   points: Array<[number, number]> | null;
   /** For a piece taken out of a picture: where it came from (to remove the original). */
   cutFrom?: CutSource;
+  /**
+   * "Character in front": this is a cut-out copy of a picture, kept exactly on top of
+   * it (re-placed whenever that picture moves), so text can sit behind the character.
+   */
+  follows?: FollowLink;
   border: PictureBorder;
+  /** Sticker outline around the picture's own shape. Missing (older designs) = none. */
+  stroke?: PictureStroke;
   /** How far each edge fades out to transparent, as a share of the picture (0 = none). */
   fade: StickerFade;
   /** Soft colored light around the picture's outline. */
@@ -237,6 +283,8 @@ export interface StickerElement extends ElementBase {
 /** Blending effects shared by pictures on the canvas and grid boxes. */
 export interface PictureEffects {
   border: PictureBorder;
+  /** Sticker outline around the picture's own shape. Missing (older designs) = none. */
+  stroke?: PictureStroke;
   fade: StickerFade;
   glow: StickerGlow;
   shadow: StickerShadow;
@@ -260,6 +308,16 @@ export type StickerShape =
 /** The picture a cut-out piece was taken from: one on the canvas, or one in a box. */
 export type CutSource =
   { kind: 'element'; id: string } | { kind: 'cell'; index: number; itemId: string };
+
+/**
+ * Sticker outline: a solid band around the picture's visible shape (its transparent
+ * parts included, so a cut-out character gets a die-cut sticker edge).
+ */
+export interface PictureStroke {
+  /** Design units (0 = none). */
+  width: number;
+  color: string;
+}
 
 /** Outline drawn just inside a picture's or box's edge (follows its shape). */
 export interface PictureBorder {
@@ -296,6 +354,16 @@ export interface StickerAdjust {
   brightness: number;
   contrast: number;
   saturation: number;
+  /** −1 (cool, blue) to 1 (warm, orange); 0 = unchanged. Missing in older designs. */
+  temperature?: number;
+  /** −1 (green) to 1 (magenta); 0 = unchanged. */
+  tint?: number;
+  /** 0–1: lifts the blacks for a faded film look. */
+  fade?: number;
+  /** Blur radius in design units (0 = sharp). */
+  blur?: number;
+  /** 0–1: how much edges are sharpened (unsharp mask). */
+  sharpen?: number;
 }
 
 /** A label in a rounded box, e.g. "NEW INFO". */
@@ -410,8 +478,28 @@ export interface PostElement extends ElementBase {
   sourceUrl: string;
 }
 
+export type ShapeKind = 'arrow' | 'line' | 'rect' | 'ellipse';
+
+/** An arrow, line, box or circle drawn on top, e.g. to point at something. */
+export interface ShapeElement extends ElementBase {
+  type: 'shape';
+  kind: ShapeKind;
+  /** Box size in design units. Arrows and lines run along the width (rotate to aim them). */
+  width: number;
+  height: number;
+  /** Line color. */
+  color: string;
+  /** Line thickness in design units. */
+  strokeWidth: number;
+  /** Inside of a box or circle, or null for none. */
+  fill: string | null;
+  /** Box corners: 0 = square, 1 = as round as the box allows. */
+  roundness: number;
+  dashed: boolean;
+}
+
 export type CanvasElement =
-  TextElement | StickerElement | BadgeElement | MangaElement | PostElement;
+  TextElement | StickerElement | BadgeElement | MangaElement | PostElement | ShapeElement;
 export type ElementType = CanvasElement['type'];
 
 /**
@@ -445,11 +533,17 @@ export interface ExportOptions {
   quality: number;
   /** MP4/WebM resolution, the "p" number (720, 1080): the video's short side in pixels. */
   videoWidth: number;
-  /** GIF resolution, the "p" number (360, 480). */
+  /** GIF resolution, the "p" number (360 to 720). */
   gifWidth: number;
+  /** GIF frames per second. */
+  gifFps: number;
+  /** Lower the GIF's size or speed as needed to stay under X's 15 MB limit. */
+  gifFit: boolean;
   /** Part of the timeline a video or GIF covers, in seconds; null for all of it. */
   clip: { from: number; to: number } | null;
   fileName: string;
+  /** On a carousel canvas: download one wide picture instead of the slides. */
+  keepWhole?: boolean;
 }
 
 /**

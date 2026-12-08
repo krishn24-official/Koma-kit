@@ -4,6 +4,7 @@ import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import type { CanvasElement } from '@/types';
 import { cn } from '@/utils/cn';
+import { describeElement } from '@/utils/elements';
 import { formatTime } from '@/utils/timeline';
 
 const pct = (value: number) => `${value * 100}%`;
@@ -136,7 +137,9 @@ export function TimelineTracks({ duration }: { duration: number }) {
               const name =
                 el.type === 'sticker'
                   ? (el.file?.name ?? el.label)
-                  : el.text.split(String.fromCharCode(10))[0] || 'Text';
+                  : el.type === 'shape'
+                    ? describeElement(el)
+                    : el.text.split(String.fromCharCode(10))[0] || 'Text';
               return (
                 <button
                   key={el.id}

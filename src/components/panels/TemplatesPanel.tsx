@@ -1,16 +1,18 @@
-import { MosaicEntrySection } from '@/components/mosaic/MosaicPanels';
-import { SheetEntrySection } from '@/components/sheet/SheetChrome';
+import { House } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { goHome } from '@/store/navigation';
 import { MyTemplatesSection } from './MyTemplatesSection';
 import { TemplatesSection } from './TemplatesSection';
 
-/** Saved designs (My templates), ready-made starter templates and the card sheet. */
+/** Saved designs (My templates) and ready-made starter templates. The tools live on Home. */
 export function TemplatesPanel() {
   return (
     <div className="space-y-6">
       <MyTemplatesSection />
       <TemplatesSection />
-      <SheetEntrySection />
-      <MosaicEntrySection />
+      <Button fullWidth variant="ghost" icon={<House />} onClick={goHome}>
+        Tier list, season chart, GIF and more on Home
+      </Button>
     </div>
   );
 }

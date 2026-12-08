@@ -1,15 +1,34 @@
-import { ArrowLeft, Crop, Grid3x3, ImagePlus, Images, Settings2, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Crop,
+  ImagePlus,
+  Images,
+  Brush,
+  PenLine,
+  Settings2,
+  Trash2,
+  Wand2,
+} from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { PanelSection } from '@/components/ui/PanelSection';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
 import { Toggle } from '@/components/ui/Toggle';
+import type { CutoutKind } from '@/constants/cutoutModel';
+import { useCutoutKind } from '@/hooks/useCutoutKind';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import type { CellRect } from '@/types';
-import { MAX_TILES, MOSAIC_LIMITS, mosaicOutput, rowsFor } from '@/utils/mosaic';
+import {
+  MAX_TILES,
+  MOSAIC_LIMITS,
+  mosaicOutput,
+  rowsFor,
+  type CharacterMode,
+} from '@/utils/mosaic';
 
 /** Square thumbnail showing only the cropped part of the main picture. */
 function CroppedThumb({ url, crop, ratio }: { url: string; crop: CellRect; ratio: number }) {
@@ -118,17 +137,164 @@ export function MosaicPicturesPanel() {
 
 const px = (v: number) => `${Math.round(v)} px`;
 
+type FindWith = CutoutKind | 'draw';
+const FIND_OPTIONS: ReadonlyArray<{ value: FindWith; label: string; hint: string }> = [
+  { value: 'anime', label: 'Anime', hint: 'Find it' },
+  { value: 'general', label: 'Photo', hint: 'Find it' },
+  { value: 'draw', label: 'Draw', hint: 'Trace it' },
+];
+
+const CHARACTER_OPTIONS = [
+  { value: 'all', label: 'Everywhere' },
+  { value: 'clear', label: 'Around', hint: 'Character clear' },
+  { value: 'only', label: 'Character', hint: 'Only on it' },
+] as const;
+
+/**
+ * Where the tiles go: everywhere, around the character (it stays as in the picture) or
+ * only on the character (the background stays). The character is found on the device.
+ */
+function CharacterChoice() {
+  const mode = useMosaicStore((s) => s.settings.character);
+  const area = useMosaicStore((s) => s.settings.area);
+  const shapeCount = useMosaicStore((s) => s.shapes.length);
+  const hasMask = useMosaicStore((s) => !!s.characterMask);
+  const fixes = useMosaicStore((s) => s.strokes[s.settings.area].length);
+  const hasTarget = useMosaicStore((s) => !!s.target);
+  const finding = useMosaicStore((s) => s.status.kind === 'finding');
+  const { kind, setKind, recheck } = useCutoutKind();
+  const store = useMosaicStore.getState();
+  const choose = async (next: CharacterMode, nextKind: CutoutKind = kind) => {
+    // Drawn shapes stay in use until Anime or Photo is picked.
+    if (next !== 'all' && area === 'drawn') {
+      store.updateSettings({ character: next });
+      return;
+    }
+    await store.setCharacterMode(next, nextKind);
+    await recheck();
+  };
+  const source: FindWith = area === 'drawn' ? 'draw' : kind;
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-neutral-200">Tiles on</p>
+      <div className={!hasTarget || finding ? 'pointer-events-none opacity-50' : undefined}>
+        <SegmentedControl
+          ariaLabel="Tiles on"
+          options={CHARACTER_OPTIONS}
+          value={mode}
+          onChange={(next) => void choose(next)}
+        />
+      </div>
+      {mode !== 'all' && (
+        <div className={finding ? 'pointer-events-none opacity-50' : undefined}>
+          <SegmentedControl
+            ariaLabel="Find the character with"
+            options={FIND_OPTIONS}
+            value={source}
+            onChange={(next) => {
+              if (next === 'draw') {
+                store.drawArea();
+                return;
+              }
+              setKind(next);
+              void (async () => {
+                await store.setCharacterMode(mode, next);
+                await recheck();
+              })();
+            }}
+          />
+        </div>
+      )}
+      {mode !== 'all' && area === 'drawn' && (
+        <div className="grid grid-cols-2 gap-2">
+          <Button size="sm" icon={<PenLine />} onClick={() => store.setDrawing(true)}>
+            {shapeCount ? 'Draw more' : 'Draw'}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Trash2 />}
+            disabled={shapeCount === 0}
+            onClick={() => window.confirm('Remove the drawn shapes?') && store.clearShapes()}
+          >
+            Clear
+          </Button>
+        </div>
+      )}
+      {mode !== 'all' && (area === 'drawn' ? shapeCount > 0 : hasMask) && (
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            fullWidth
+            icon={<Brush />}
+            disabled={finding}
+            onClick={() => store.setBrushing(true)}
+          >
+            {fixes ? `Fix with brush (${fixes})` : 'Fix with brush'}
+          </Button>
+          {fixes > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Trash2 />}
+              onClick={() => window.confirm('Remove the brush fixes?') && store.clearStrokes()}
+            >
+              Remove
+            </Button>
+          )}
+        </div>
+      )}
+      <p className="text-xs text-neutral-500">
+        {mode === 'clear'
+          ? area === 'drawn'
+            ? 'The drawn part stays as in the main picture; the tiles fill the rest.'
+            : "The character stays as in the main picture; the tiles fill the space around it. If it's not found well, pick Draw and trace it."
+          : mode === 'only'
+            ? area === 'drawn'
+              ? 'Only the drawn part is made of tiles; the rest stays as in the main picture.'
+              : 'Only the character is made of tiles; the background stays as in the main picture.'
+            : 'Keep the character clear with tiles around it, or make only the character of tiles. The character is found on this device, or drawn by you.'}
+      </p>
+    </div>
+  );
+}
+
 /** Grid size, tile size, blend and repeats. */
 export function MosaicSettingsPanel() {
   const settings = useMosaicStore((s) => s.settings);
   const target = useMosaicStore((s) => s.target);
   const update = useMosaicStore((s) => s.updateSettings);
+  const canFit = useMosaicStore((s) => !!s.target && s.tiles.length > 0);
+  const building = useMosaicStore((s) => s.status.kind === 'matching');
+  const [fitting, setFitting] = useState(false);
+  const autoFit = async () => {
+    setFitting(true);
+    try {
+      await useMosaicStore.getState().autoFit();
+    } finally {
+      setFitting(false);
+    }
+  };
   const rows = target ? rowsFor(target, settings.cols) : null;
   const out = rows ? mosaicOutput({ cols: settings.cols, rows }, settings.tileSize) : null;
 
   return (
     <PanelSection title="Mosaic">
       <div className="space-y-4">
+        <Button
+          variant="primary"
+          fullWidth
+          icon={<Wand2 />}
+          loading={fitting}
+          disabled={!canFit || (building && !fitting)}
+          onClick={() => void autoFit()}
+        >
+          Auto fit
+        </Button>
+        <p className="-mt-2 text-xs text-neutral-500">
+          Picks the tiles across, brightness fit and color match for these pictures.
+        </p>
+        <CharacterChoice />
         <Slider
           label="Tiles across"
           {...MOSAIC_LIMITS.cols}
@@ -159,6 +325,23 @@ export function MosaicSettingsPanel() {
           value={settings.blend}
           onChange={(blend) => update({ blend })}
           formatValue={(v) => `${Math.round(v * 100)}%`}
+        />
+        <Slider
+          label="Brightness fit"
+          {...MOSAIC_LIMITS.brightnessFit}
+          step={0.05}
+          value={settings.brightnessFit}
+          onChange={(brightnessFit) => update({ brightnessFit })}
+          formatValue={(v) => `${Math.round(v * 100)}%`}
+        />
+        <p className="-mt-2 text-xs text-neutral-500">
+          Makes tile pictures lighter or darker so they cover the main picture's dark and light
+          parts.
+        </p>
+        <Toggle
+          label="Use every picture about equally"
+          checked={settings.useAll}
+          onChange={(useAll) => update({ useAll })}
         />
         <Toggle
           label="Avoid repeats side by side"
@@ -227,16 +410,5 @@ export function MosaicMobilePanel() {
         })}
       </nav>
     </div>
-  );
-}
-
-/** Templates tab entry point. */
-export function MosaicEntrySection() {
-  return (
-    <PanelSection title="Photo mosaic">
-      <Button fullWidth icon={<Grid3x3 />} onClick={() => void useMosaicStore.getState().open()}>
-        Open photo mosaic
-      </Button>
-    </PanelSection>
   );
 }

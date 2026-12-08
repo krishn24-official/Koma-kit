@@ -7,12 +7,15 @@ import { useTimelineDuration } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { getAppearance } from '@/utils/elementTiming';
+import { hasAnimation } from '@/utils/textMotion';
 import { useUiStore } from '@/store/useUiStore';
 import type { BadgeElement, CanvasElement, Size, StickerElement, TextElement } from '@/types';
 import { cn } from '@/utils/cn';
 import { anchorFraction, scaleElement, stickerHeight } from '@/utils/elements';
 import { clamp } from '@/utils/math';
-import { adjustFilter, fadeMaskStyle, outlineFilter } from '@/utils/pictureEffects';
+import { adjustFilter, fadeMaskStyle, outlineFilter, strokeFilter } from '@/utils/pictureEffects';
+import { ToneFilter, useToneFilterId } from './ToneFilter';
+import { ShapeContent } from './ShapeView';
 import {
   clipsPicture,
   panSticker,
@@ -30,8 +33,27 @@ import {
 import { CropFrame } from './CropFrame';
 import { MangaContent, TailHandle } from './MangaView';
 import { PostContent } from './PostView';
+import { StrokeFilter } from './StrokeFilter';
+import { CurvedTextView } from './CurvedTextView';
+import { hasCurve } from '@/utils/curvedText';
 
-function TextContent({ text, unit }: { text: TextElement; unit: number }) {
+function TextContent({
+  text,
+  unit,
+  time,
+}: {
+  text: TextElement;
+  unit: number;
+  time: number | null;
+}) {
+  // Animated text is drawn letter by letter (as in the download), moving or not.
+  if (hasCurve(text) || hasAnimation(text)) {
+    return <CurvedTextView text={text} unit={unit} time={time} />;
+  }
+  return <StraightText text={text} unit={unit} />;
+}
+
+function StraightText({ text, unit }: { text: TextElement; unit: number }) {
   const s = getTextRenderStyle(text, unit);
   const font: CSSProperties = {
     fontFamily: `"${s.font.family}"`,
@@ -194,6 +216,7 @@ function StickerContent({
   const width = sticker.width * unit;
   const height = stickerHeight(sticker) * unit;
   const clipPath = shapeClipPath(sticker.shape, width, height, sticker.points);
+  const toneId = useToneFilterId();
 
   if (sticker.src) {
     // Show only the cropped part: the full picture, shifted inside a clipping box.
@@ -202,7 +225,23 @@ function StickerContent({
     const full = fullPictureSize(sticker, unit);
     return (
       <div style={{ filter: plain ? undefined : outlineFilter(sticker, unit) }}>
-        <div className="relative" style={{ width, height }}>
+        {!plain && (
+          <StrokeFilter
+            id={`${toneId}-stroke`}
+            stroke={sticker.stroke}
+            unit={unit}
+            width={width}
+            height={height}
+          />
+        )}
+        <div
+          className="relative"
+          style={{
+            width,
+            height,
+            filter: plain ? undefined : strokeFilter(sticker.stroke, `${toneId}-stroke`),
+          }}
+        >
           <div style={plain ? undefined : fadeMaskStyle(sticker.fade)}>
             <div
               className="relative overflow-hidden"
@@ -222,9 +261,10 @@ function StickerContent({
                     height: full.height,
                     left: -sticker.crop.x * full.width,
                     top: -sticker.crop.y * full.height,
-                    filter: plain ? undefined : adjustFilter(sticker.adjust),
+                    filter: plain ? undefined : adjustFilter(sticker.adjust, toneId),
                   }}
                 />
+                {!plain && <ToneFilter id={toneId} adjust={sticker.adjust} unit={unit} />}
               </div>
             </div>
           </div>
@@ -436,7 +476,10 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
   );
 
   // Timed elements follow the playhead (others don't re-render while playing).
-  const time = usePlaybackStore((s) => (element.timing ? s.currentTime : 0));
+  const animated = element.type === 'text' && hasAnimation(element);
+  const time = usePlaybackStore((s) => (element.timing || animated ? s.currentTime : 0));
+  /** Letters move while playing or away from the start; at the start they rest, readable. */
+  const moving = usePlaybackStore((s) => animated && (s.isPlaying || s.currentTime > 0));
   const timelineEnd = useTimelineDuration();
 
   if (element.hidden) return null;
@@ -473,12 +516,15 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
       )}
       style={style}
     >
-      {element.type === 'text' && <TextContent text={element} unit={unit} />}
+      {element.type === 'text' && (
+        <TextContent text={element} unit={unit} time={moving ? time : null} />
+      )}
       {element.type === 'sticker' && (
         <StickerContent sticker={element} unit={unit} plain={isCropping} selected={isSelected} />
       )}
       {element.type === 'badge' && <BadgeContent badge={element} unit={unit} />}
       {element.type === 'manga' && <MangaContent manga={element} unit={unit} />}
+      {element.type === 'shape' && <ShapeContent shape={element} unit={unit} />}
       {element.type === 'post' && <PostContent post={element} unit={unit} />}
       {element.type === 'manga' && isSelected && !element.locked && (
         <TailHandle manga={element} unit={unit} />

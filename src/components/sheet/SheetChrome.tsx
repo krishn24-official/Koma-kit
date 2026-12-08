@@ -1,7 +1,6 @@
 import { Check, LayoutGrid, Settings2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import { PanelSection } from '@/components/ui/PanelSection';
 import { useSheetStore } from '@/store/useSheetStore';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
@@ -96,18 +95,5 @@ export function EditingCardBar() {
         Done
       </Button>
     </div>
-  );
-}
-
-/** Layout panel entry point. */
-export function SheetEntrySection() {
-  const editing = useSheetStore((s) => s.editingId !== null);
-  if (editing) return null;
-  return (
-    <PanelSection title="Card sheet">
-      <Button fullWidth icon={<LayoutGrid />} onClick={() => void useSheetStore.getState().open()}>
-        Open card sheet
-      </Button>
-    </PanelSection>
   );
 }

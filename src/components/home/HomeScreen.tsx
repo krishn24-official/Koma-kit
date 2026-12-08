@@ -1,0 +1,235 @@
+import {
+  ArrowRight,
+  BookOpen,
+  CalendarDays,
+  Clapperboard,
+  FilePlus2,
+  ImagePlus,
+  LayoutGrid,
+  LayoutTemplate,
+  ListOrdered,
+  Sparkles,
+  type LucideIcon,
+} from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
+import { useMediaUpload } from '@/hooks/useMediaUpload';
+import { lastDesignRestored } from '@/store/autosave';
+import { restorePostSet } from '@/store/usePostSetStore';
+import { openEditor } from '@/store/navigation';
+import { useChartStore } from '@/store/useChartStore';
+import { useEditorStore } from '@/store/useEditorStore';
+import { useGifStore } from '@/store/useGifStore';
+import { useMangaStore } from '@/store/useMangaStore';
+import { useMosaicStore } from '@/store/useMosaicStore';
+import { usePlaybackStore } from '@/store/usePlaybackStore';
+import { useSheetStore } from '@/store/useSheetStore';
+import { useTemplatesStore } from '@/store/useTemplatesStore';
+import { useTierStore } from '@/store/useTierStore';
+import { useUiStore } from '@/store/useUiStore';
+import { cn } from '@/utils/cn';
+
+const hasContent = () => {
+  const s = useEditorStore.getState();
+  return Object.keys(s.cells).length > 0 || s.elements.length > 0;
+};
+
+/** Someone coming back to a design they were making goes straight to it, not to Home. */
+export function useSkipHomeForLastDesign(): void {
+  useEffect(() => {
+    void lastDesignRestored.then(async () => {
+      await restorePostSet();
+      if (hasContent()) useUiStore.getState().setHome(false);
+    });
+  }, []);
+}
+
+interface Tool {
+  icon: LucideIcon;
+  title: string;
+  text: string;
+  open: () => void;
+}
+
+const TOOLS: Tool[] = [
+  {
+    icon: ListOrdered,
+    title: 'Tier list',
+    text: 'Search shows or characters, drag them into S to D',
+    open: () => useTierStore.getState().open(),
+  },
+  {
+    icon: CalendarDays,
+    title: 'Season chart',
+    text: "This season's shows by airing day",
+    open: () => useChartStore.getState().open(),
+  },
+  {
+    icon: BookOpen,
+    title: 'Manga page to video',
+    text: 'Moves through the panels of your pages or a PDF',
+    open: () => useMangaStore.getState().open(),
+  },
+  {
+    icon: Clapperboard,
+    title: 'Make a GIF',
+    text: 'A moment from a clip or episode, with a caption',
+    open: () => void useGifStore.getState().open(),
+  },
+  {
+    icon: Sparkles,
+    title: 'Photo mosaic',
+    text: 'One big picture made of many small ones',
+    open: () => void useMosaicStore.getState().open(),
+  },
+  {
+    icon: LayoutGrid,
+    title: 'Card sheet',
+    text: 'Several designs side by side on one page',
+    open: () => void useSheetStore.getState().open(),
+  },
+];
+
+/** The start page: carry on with the design, start a new one, or open one of the tools. */
+export function HomeScreen() {
+  const started = useEditorStore((s) => Object.keys(s.cells).length > 0 || s.elements.length > 0);
+  const { uploadMany } = useMediaUpload();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const newDesign = (then: () => void) => {
+    if (
+      started &&
+      !window.confirm(
+        'Start a new design? The one you were making is cleared (Undo brings it back).',
+      )
+    ) {
+      return;
+    }
+    if (started) {
+      usePlaybackStore.getState().pause();
+      usePlaybackStore.getState().seek(0);
+      useEditorStore.getState().resetProject();
+      useTemplatesStore.getState().clearCurrent();
+    }
+    then();
+  };
+
+  const openTool = (tool: Tool) => {
+    useUiStore.getState().setHome(false);
+    tool.open();
+  };
+
+  return (
+    <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="mx-auto w-full max-w-3xl px-4 pt-6 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-10">
+        <h1 className="text-2xl leading-tight font-bold text-white sm:text-3xl">
+          What are you making?
+        </h1>
+        <p className="mt-1 text-sm text-neutral-400">
+          Free, no sign-up, no watermark. Your pictures never leave your device.
+        </p>
+
+        <h2 className="mt-7 mb-3 text-xs font-semibold tracking-wider text-neutral-400 uppercase">
+          Post design
+        </h2>
+        {started && (
+          <button
+            type="button"
+            onClick={() => openEditor()}
+            className="mb-3 flex w-full items-center gap-3 rounded-2xl bg-brand-500 p-4 text-left text-white shadow-lg shadow-brand-500/20 transition-colors hover:bg-brand-400"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">Continue my design</span>
+              <span className="block text-sm text-white/80">Right where you left it</span>
+            </span>
+            <ArrowRight className="size-5 shrink-0" aria-hidden />
+          </button>
+        )}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <StartCard
+            icon={ImagePlus}
+            title="From my pictures"
+            text="Pick pictures or videos, they fill the boxes"
+            primary={!started}
+            onClick={() => newDesign(() => inputRef.current?.click())}
+          />
+          <StartCard
+            icon={LayoutTemplate}
+            title="From a template"
+            text="Ready-made layouts, add your pictures"
+            onClick={() => newDesign(() => openEditor('templates'))}
+          />
+          <StartCard
+            icon={FilePlus2}
+            title="Blank"
+            text="An empty 2×2 grid to build on"
+            onClick={() => newDesign(() => openEditor('layout'))}
+          />
+        </div>
+
+        <h2 className="mt-8 mb-3 text-xs font-semibold tracking-wider text-neutral-400 uppercase">
+          Tools
+        </h2>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {TOOLS.map((tool) => (
+            <button
+              key={tool.title}
+              type="button"
+              onClick={() => openTool(tool)}
+              className="flex flex-col items-start gap-2 rounded-2xl border border-neutral-800 bg-neutral-900 p-3.5 text-left transition-colors hover:border-brand-500 active:bg-neutral-800"
+            >
+              <span className="flex size-10 items-center justify-center rounded-xl bg-brand-500/15 text-brand-400">
+                <tool.icon className="size-5" aria-hidden />
+              </span>
+              <span className="block text-sm font-semibold text-white">{tool.title}</span>
+              <span className="block text-xs leading-snug text-neutral-400">{tool.text}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <HiddenFileInput
+        ref={inputRef}
+        multiple
+        onFiles={(files) => {
+          openEditor('layout');
+          void uploadMany(files);
+        }}
+      />
+    </main>
+  );
+}
+
+function StartCard({
+  icon: Icon,
+  title,
+  text,
+  primary = false,
+  onClick,
+}: {
+  icon: LucideIcon;
+  title: string;
+  text: string;
+  primary?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'flex items-center gap-3 rounded-2xl border p-3.5 text-left transition-colors sm:flex-col sm:items-start',
+        primary
+          ? 'border-brand-500 bg-brand-500/10 hover:bg-brand-500/15'
+          : 'border-neutral-800 bg-neutral-900 hover:border-brand-500 active:bg-neutral-800',
+      )}
+    >
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-500/15 text-brand-400">
+        <Icon className="size-5" aria-hidden />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold text-white">{title}</span>
+        <span className="block text-xs leading-snug text-neutral-400">{text}</span>
+      </span>
+    </button>
+  );
+}

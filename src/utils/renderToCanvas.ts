@@ -12,6 +12,7 @@ import type {
 } from '@/types';
 import { drawBackground, drawBoxFade } from './background';
 import { drawElements, postImageKey } from './drawElements';
+import { drawFinish } from './finish';
 import { elementFonts } from './elements';
 import { getImageRect, getImageSize } from './imageTransform';
 import { cellOutlinePath, getCellShapes } from './layoutMath';
@@ -96,7 +97,7 @@ function drawBoxWithEffects(
   box.ctx.imageSmoothingQuality = 'high';
   box.ctx.clip(new Path2D(outline));
   drawMedia(box.ctx, local, item, source);
-  if (hasAdjust(effects.adjust)) applyAdjust(box.ctx, w, h, effects.adjust);
+  if (hasAdjust(effects.adjust)) applyAdjust(box.ctx, w, h, effects.adjust, unit);
   if (fade) drawBoxFade(box.ctx, local, fade);
   if (hasFade(effects.fade)) applyFade(box.ctx, w, h, effects.fade);
   strokeShapeBorder(box.ctx, outline, effects.border.width * unit, effects.border.color);
@@ -157,6 +158,8 @@ export function drawTemplate(
   time: number,
   resolve: MediaResolver,
   assets: DrawAssets,
+  /** Animated texts move (videos and GIFs); stills show them at rest. */
+  motion = false,
 ): void {
   const { layout, aspectRatio, style, cells, boxFades, boxEffects, elements } = snapshot;
   const unit = size.width / aspectRatio.width;
@@ -194,7 +197,8 @@ export function drawTemplate(
     elements,
     snapshot.voiceNote?.duration,
   );
-  drawElements(ctx, elements, size, unit, assets.stickers, time, end);
+  drawElements(ctx, elements, size, unit, assets.stickers, time, end, motion);
+  drawFinish(ctx, style, size);
 }
 
 /** Renders a still image of the template at timeline `time` and resolution `scale`. */
@@ -202,6 +206,7 @@ export async function renderStill(
   snapshot: TemplateSnapshot,
   scale: number,
   time: number,
+  motion = false,
 ): Promise<HTMLCanvasElement> {
   const width = Math.round(snapshot.aspectRatio.width * scale);
   const height = Math.round(snapshot.aspectRatio.height * scale);
@@ -250,6 +255,7 @@ export async function renderStill(
       time,
       (item) => sources.get(item.id) ?? null,
       assets,
+      motion,
     );
     return canvas;
   } finally {

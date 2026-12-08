@@ -32,6 +32,7 @@ import { postImageKey } from './drawElements';
 import { AUDIO_SAMPLE_RATE, decodeAudioFile } from './audio';
 import { GifEncoder } from './gifEncoder';
 import { loadImage } from './media';
+import { getAppearance } from './elementTiming';
 import { drawTemplate, loadDrawAssets, type TemplateSnapshot } from './renderToCanvas';
 import {
   getActiveItem,
@@ -136,6 +137,8 @@ export async function exportVideo(
   };
   const readers = new Map<string, FrameReader>();
   let warning: string | null = null;
+  /** A clip played in the preview, but this browser has no picture track for it. */
+  let unreadPicture = false;
 
   const output = new Output({
     format:
@@ -162,18 +165,23 @@ export async function exportVideo(
     for (const items of visibleCells) {
       for (const item of items) {
         if (item.kind !== 'video') continue;
-        const track = await openInput(item.file).getPrimaryVideoTrack();
-        if (!track) continue;
-
-        const firstTimestamp = await track.getFirstTimestamp();
-        const times: number[] = [];
+        const shownAt: number[] = [];
         for (let f = 0; f < frameCount; f++) {
           const t = from + f / fps;
-          if (getActiveItem(items, t)?.id === item.id) {
-            times.push(Math.max(firstTimestamp, getVideoLocalTime(item, t)));
-          }
+          if (getActiveItem(items, t)?.id === item.id) shownAt.push(t);
         }
-        if (times.length === 0) continue;
+        if (shownAt.length === 0) continue;
+
+        const track = await openInput(item.file).getPrimaryVideoTrack();
+        // No track, or one this browser can't decode: the box is left empty. Say so,
+        // the way a clip with unreadable sound is reported below.
+        if (!track || !(await track.canDecode())) {
+          unreadPicture = true;
+          continue;
+        }
+
+        const firstTimestamp = await track.getFirstTimestamp();
+        const times = shownAt.map((t) => Math.max(firstTimestamp, getVideoLocalTime(item, t)));
 
         // Decode no larger than the output to save memory on phones.
         const shrink = Math.min(
@@ -190,9 +198,16 @@ export async function exportVideo(
       }
     }
     for (const post of clipPosts) {
+      const onScreen = Array.from({ length: frameCount }, (_, f) => from + f / fps).some((t) =>
+        getAppearance(post, t, duration).visible,
+      );
+      if (!onScreen) continue;
       const timing = postClipTiming(post)!;
       const track = await openInput(post.clip.file).getPrimaryVideoTrack();
-      if (!track) continue;
+      if (!track || !(await track.canDecode())) {
+        unreadPicture = true;
+        continue;
+      }
       const firstTimestamp = await track.getFirstTimestamp();
       const times = Array.from({ length: frameCount }, (_, f) =>
         Math.max(firstTimestamp, getVideoLocalTime(timing, from + f / fps)),
@@ -310,6 +325,7 @@ export async function exportVideo(
               ? (images.get(item.id) ?? null)
               : (readers.get(item.id)?.current ?? null),
           assets,
+          true,
         );
         if (videoSource) {
           await videoSource.add(f / fps, 1 / fps);
@@ -328,6 +344,9 @@ export async function exportVideo(
     // Audio and video are written in parallel, so Mediabunny can interleave them.
     await Promise.all([writeVideo(), writeAudio?.()]);
     throwIfAborted(signal);
+    if (unreadPicture) {
+      warning = "This browser can't read some clips' picture, so they are left out";
+    }
     if (gifEncoder) return { blob: gifEncoder.finish(), warning };
     await output.finalize();
 

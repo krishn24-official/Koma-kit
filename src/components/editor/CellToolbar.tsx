@@ -1,7 +1,14 @@
 import {
+  Aperture,
+  Eraser,
+  ImageUpscale,
+  ScanFace,
+  Wand2,
   ClipboardPaste,
+  SlidersHorizontal,
   ArrowLeftRight,
   CalendarClock,
+  Clapperboard,
   Check,
   Crop as CropIcon,
   Expand,
@@ -28,6 +35,10 @@ import {
   ZoomIn,
   X,
   ZoomOut,
+  Grip,
+  PencilLine,
+  PersonStanding,
+  Blend,
 } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -53,9 +64,12 @@ import {
   useTimelineDuration,
 } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
+import { useGifStore } from '@/store/useGifStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { useUiStore } from '@/store/useUiStore';
+import { cn } from '@/utils/cn';
 import type { CellMedia, ImageTransform, PixelRect } from '@/types';
+import { centerOnFaces } from '@/store/faceActions';
 
 /** Pastes a copied picture (shown only where the browser can read the clipboard). */
 function PasteButton({
@@ -121,7 +135,7 @@ import { hasBars } from '@/utils/detectBars';
 import { clamp } from '@/utils/math';
 import { zoomSticker } from '@/utils/stickerShape';
 import { DEFAULT_TIMING } from '@/utils/elementTiming';
-import { formatTime, getPlayLength, getPlayStart } from '@/utils/timeline';
+import { formatTime, getPlayLength, getPlayStart, getVideoLocalTime } from '@/utils/timeline';
 
 const ZOOM_STEP = 1.1;
 
@@ -192,6 +206,16 @@ function MediaControls({ index, item, cellRect }: MediaControlsProps) {
             onClick={() => setItemMuted(index, item.id, !item.muted)}
           />
         )}
+        {item.kind === 'video' && (
+          <IconButton
+            label="Make a GIF from this clip"
+            icon={<Clapperboard />}
+            onClick={() => {
+              const at = getVideoLocalTime(item, usePlaybackStore.getState().currentTime);
+              void useGifStore.getState().open(item.file, at);
+            }}
+          />
+        )}
         <IconButton
           label={item.kind === 'video' ? 'Crop this clip' : 'Crop this picture'}
           icon={<CropIcon />}
@@ -208,11 +232,95 @@ function MediaControls({ index, item, cellRect }: MediaControlsProps) {
           onClick={() => setTransform(DEFAULT_TRANSFORM)}
         />
         <IconButton
+          label="Colors & effects"
+          icon={<SlidersHorizontal />}
+          onClick={() => useUiStore.setState({ activePanel: 'style', mobilePanelOpen: true })}
+        />
+        <IconButton
           label="Replace"
           icon={<RefreshCw />}
           onClick={() => inputRef.current?.click()}
         />
         <PasteButton target={{ kind: 'cell', index }} label="Paste to replace" />
+        {item.kind === 'image' && (
+          <IconButton
+            label="Remove background"
+            icon={<Eraser />}
+            onClick={() =>
+              useUiStore.getState().setBgRemove({ kind: 'cell', index, itemId: item.id })
+            }
+          />
+        )}
+        {item.kind === 'image' && (
+          <IconButton
+            label="Center on the face"
+            icon={<ScanFace />}
+            onClick={() => void centerOnFaces({ index, itemId: item.id })}
+          />
+        )}
+        {item.kind === 'image' && (
+          <IconButton
+            label="Character in front of text"
+            icon={<PersonStanding />}
+            onClick={() =>
+              useUiStore.getState().setCharFront({ kind: 'cell', index, itemId: item.id })
+            }
+          />
+        )}
+        {item.kind === 'image' && (
+          <IconButton
+            label="Blur background"
+            icon={<Aperture />}
+            onClick={() =>
+              useUiStore.getState().setBgBlur({ kind: 'cell', index, itemId: item.id })
+            }
+          />
+        )}
+        {item.kind === 'image' && (
+          <IconButton
+            label="Manga screentone"
+            icon={<Grip />}
+            onClick={() =>
+              useUiStore.getState().setScreentone({ kind: 'cell', index, itemId: item.id })
+            }
+          />
+        )}
+        {item.kind === 'image' && (
+          <IconButton
+            label="Poster looks"
+            icon={<Blend />}
+            onClick={() =>
+              useUiStore.getState().setPosterLook({ kind: 'cell', index, itemId: item.id })
+            }
+          />
+        )}
+        {item.kind === 'image' && (
+          <IconButton
+            label="Line art"
+            icon={<PencilLine />}
+            onClick={() =>
+              useUiStore.getState().setLineArt({ kind: 'cell', index, itemId: item.id })
+            }
+          />
+        )}
+        {item.kind === 'image' && (
+          <IconButton
+            label="Remove object (paint over it)"
+            icon={<Wand2 />}
+            onClick={() =>
+              useUiStore.getState().setObjectRemove({ kind: 'cell', index, itemId: item.id })
+            }
+          />
+        )}
+        {item.kind === 'image' && (
+          <IconButton
+            label="Upscale (larger and sharper)"
+            icon={<ImageUpscale />}
+            onClick={() =>
+              useUiStore.getState().setUpscale({ kind: 'cell', index, itemId: item.id })
+            }
+          />
+        )}
         {item.kind === 'image' && (
           <IconButton
             label="Cut out (draw around the part to keep)"
@@ -461,6 +569,9 @@ export function CellToolbar() {
   const addLayer = useEditorStore((s) => s.addLayer);
   const fitToPictures = useFitToPictures();
   const isCropping = useUiStore((s) => s.cropRect !== null);
+  // On phones the open settings panel has all of the idle bar's buttons: the canvas gets the room.
+  const panelOpen = useUiStore((s) => s.mobilePanelOpen);
+  let idle = false;
   const crop = useCrop();
   const stickerCrop = useStickerCrop();
   const mediaCrop = useMediaCrop();
@@ -691,6 +802,7 @@ export function CellToolbar() {
       </div>
     );
   } else {
+    idle = true;
     content = (
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
         <Hint>Tap a box to choose or paste a picture · Drag a line to resize</Hint>
@@ -712,7 +824,12 @@ export function CellToolbar() {
   }
 
   return (
-    <div className="flex min-h-16 shrink-0 items-center justify-center border-t border-neutral-800 bg-neutral-900/60 px-3 py-2">
+    <div
+      className={cn(
+        'flex min-h-16 shrink-0 items-center justify-center border-t border-neutral-800 bg-neutral-900/60 px-3 py-2',
+        idle && panelOpen && 'max-md:hidden',
+      )}
+    >
       {content}
     </div>
   );

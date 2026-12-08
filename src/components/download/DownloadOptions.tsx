@@ -8,14 +8,14 @@ import { Slider } from '@/components/ui/Slider';
 import { getExactScale } from '@/constants/canvasSizes';
 import {
   EXPORT_SCALES,
-  GIF_FPS,
-  GIF_WIDTHS,
   isVideoFormat,
   VIDEO_FPS,
   VIDEO_WIDTHS,
   X_MAX_VIDEO_SECONDS,
 } from '@/constants/editor';
 import { TimeInput } from '@/components/ui/TimeInput';
+import { GifQualityFields } from './GifQualityFields';
+import { useGifEstimate } from '@/hooks/useGifEstimate';
 import { canCopyImage, canShareFiles, useExport } from '@/hooks/useExport';
 import {
   useCurrentAspectRatio,
@@ -25,11 +25,26 @@ import {
   useHasVideo,
   useTimelineDuration,
 } from '@/store/selectors';
+import { getTemplateSnapshot } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
-import type { ExportFormat } from '@/types';
+import type { ExportFormat, SlideSplit } from '@/types';
+import { describeSplit, splitPieces } from '@/utils/slideSplit';
 import { formatTime } from '@/utils/timeline';
 import { videoSize } from '@/utils/videoSize';
+
+/** "each 1080×1350" for the slides of a split. */
+function slideHint(split: SlideSplit, size: { width: number; height: number }): string {
+  const first = splitPieces(split)[0]!;
+  const sizes = new Set(
+    splitPieces(split).map(
+      (p) => `${Math.round(p.w * size.width)}×${Math.round(p.h * size.height)}`,
+    ),
+  );
+  return sizes.size === 1
+    ? `each ${Math.round(first.w * size.width)}×${Math.round(first.h * size.height)}`
+    : 'full size';
+}
 
 const LENGTH_OPTIONS = [
   { value: 'all', label: 'Whole video' },
@@ -55,6 +70,36 @@ interface DownloadOptionsProps {
   onDone?: () => void;
 }
 
+/** GIF size, speed and "keep under 15 MB", with an estimate of the design's GIF. */
+function DesignGifFields({ range }: { range: { from: number; to: number } }) {
+  const options = useEditorStore((s) => s.exportOptions);
+  const updateOptions = useEditorStore((s) => s.updateExportOptions);
+  const aspectRatio = useCurrentAspectRatio();
+  const quality = { resolution: options.gifWidth, fps: options.gifFps };
+  const estimate = useGifEstimate(
+    [quality.resolution, quality.fps, range.from, range.to].join('|'),
+    async () => {
+      const { estimateDesignGif } = await import('@/utils/designGif');
+      return estimateDesignGif(getTemplateSnapshot(), range, quality, aspectRatio);
+    },
+  );
+  return (
+    <GifQualityFields
+      quality={quality}
+      fit={options.gifFit}
+      aspectRatio={aspectRatio}
+      estimate={estimate}
+      onChange={({ resolution, fps, fit }) =>
+        updateOptions({
+          ...(resolution !== undefined && { gifWidth: resolution }),
+          ...(fps !== undefined && { gifFps: fps }),
+          ...(fit !== undefined && { gifFit: fit }),
+        })
+      }
+    />
+  );
+}
+
 /** Format, resolution and file name, plus the Download / Copy / Share buttons. */
 export function DownloadOptions({ onDone }: DownloadOptionsProps) {
   const options = useEditorStore((s) => s.exportOptions);
@@ -76,6 +121,9 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
     isVideoFormat(options.format) && !hasTimeline ? 'png' : options.format;
   const isVideo = isVideoFormat(format);
   const isGif = format === 'gif';
+  // A carousel canvas downloads as its slides (pictures only).
+  const split = canvasSize.split ?? null;
+  const pieces = split && !isVideo && !options.keepWhole ? splitPieces(split).length : 0;
 
   // The part of the timeline a video covers (the whole of it unless a part is set).
   const clip = options.clip;
@@ -110,7 +158,7 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
     ...EXPORT_SCALES.map((s) => ({ value: s.value, label: s.label, hint: pixels(s.value) })),
   ];
 
-  const videoOptions = (isGif ? GIF_WIDTHS : VIDEO_WIDTHS).map((w) => {
+  const videoOptions = VIDEO_WIDTHS.map((w) => {
     const size = videoSize(w.value, aspectRatio);
     return { value: w.value, label: w.label, hint: `${size.width}×${size.height}` };
   });
@@ -126,23 +174,49 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
         />
       </PanelSection>
 
-      <PanelSection title="Resolution">
-        {isVideo ? (
+      {split && !isVideo && (
+        <PanelSection title="Slides">
           <SegmentedControl
-            ariaLabel="Video resolution"
-            options={videoOptions}
-            value={isGif ? options.gifWidth : options.videoWidth}
-            onChange={(value) => updateOptions(isGif ? { gifWidth: value } : { videoWidth: value })}
+            ariaLabel="Slides or one picture"
+            options={[
+              {
+                value: 'split',
+                label: describeSplit(split),
+                hint: slideHint(split, canvasSize),
+              },
+              {
+                value: 'whole',
+                label: 'One picture',
+                hint: `${canvasSize.width}×${canvasSize.height}`,
+              },
+            ]}
+            value={options.keepWhole ? 'whole' : 'split'}
+            onChange={(v) => updateOptions({ keepWhole: v === 'whole' })}
           />
-        ) : (
-          <SegmentedControl
-            ariaLabel="Resolution"
-            options={scaleOptions}
-            value={options.scale}
-            onChange={(scale) => updateOptions({ scale })}
-          />
-        )}
-      </PanelSection>
+        </PanelSection>
+      )}
+
+      {isGif ? (
+        <DesignGifFields range={{ from: clipFrom, to: clipTo }} />
+      ) : pieces > 0 ? null : (
+        <PanelSection title="Resolution">
+          {isVideo ? (
+            <SegmentedControl
+              ariaLabel="Video resolution"
+              options={videoOptions}
+              value={options.videoWidth}
+              onChange={(videoWidth) => updateOptions({ videoWidth })}
+            />
+          ) : (
+            <SegmentedControl
+              ariaLabel="Resolution"
+              options={scaleOptions}
+              value={options.scale}
+              onChange={(scale) => updateOptions({ scale })}
+            />
+          )}
+        </PanelSection>
+      )}
 
       {isVideo && (
         <PanelSection title="Length">
@@ -212,11 +286,7 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
       </Field>
 
       <div className="space-y-2">
-        {isVideo && isGif && (
-          <Note>
-            {formatTime(length)} · {GIF_FPS} fps · GIF, loops, no sound
-          </Note>
-        )}
+        {isVideo && isGif && <Note>{formatTime(length)} · GIF, loops, no sound</Note>}
         {isVideo && !isGif && (
           <Note>
             {formatTime(length)} · {VIDEO_FPS} fps · {format === 'webm' ? 'VP9' : 'H.264'}
@@ -238,6 +308,18 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
           <Note tone="warn">
             Longer than {formatTime(X_MAX_VIDEO_SECONDS)}. X may reject it for most accounts.
           </Note>
+        )}
+        {split && isVideo && (
+          <Note>
+            Videos come out as one wide video. Pick PNG or JPG to get the{' '}
+            {split.platform === 'instagram' ? 'slides' : 'pictures'}.
+          </Note>
+        )}
+        {pieces > 0 && split?.platform === 'x' && (
+          <Note>Add them to one post in this order: X keeps the order you pick them in.</Note>
+        )}
+        {pieces > 0 && split?.platform === 'instagram' && (
+          <Note>Pick them in this order when you post (1, 2, 3…) so the slides join up.</Note>
         )}
         {!isVideo && hasTimeline && (
           <Note>
@@ -265,11 +347,13 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
             ? 'Create & download GIF'
             : isVideo
               ? 'Create & download video'
-              : `Download ${format === 'jpeg' ? 'JPG' : 'PNG'}`}
+              : pieces > 0
+                ? `Download ${pieces} ${format === 'jpeg' ? 'JPGs' : 'PNGs'}`
+                : `Download ${format === 'jpeg' ? 'JPG' : 'PNG'}`}
         </Button>
-        {((capabilities.copy && !isVideo) || capabilities.share) && (
+        {((capabilities.copy && !isVideo && pieces === 0) || capabilities.share) && (
           <div className="grid grid-cols-2 gap-2">
-            {capabilities.copy && !isVideo && (
+            {capabilities.copy && !isVideo && pieces === 0 && (
               <Button
                 icon={<Copy />}
                 loading={busy === 'copy'}
@@ -284,7 +368,7 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
                 icon={<Share2 />}
                 loading={busy === 'share'}
                 onClick={() => void share().then(onDone)}
-                className={capabilities.copy && !isVideo ? undefined : 'col-span-2'}
+                className={capabilities.copy && !isVideo && pieces === 0 ? undefined : 'col-span-2'}
               >
                 Share
               </Button>

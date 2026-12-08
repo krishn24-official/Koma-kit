@@ -2,10 +2,34 @@ import { DownloadDialog } from '@/components/download/DownloadDialog';
 import { SaveTemplateDialog } from '@/components/templates/SaveTemplateDialog';
 import { CellToolbar } from '@/components/editor/CellToolbar';
 import { RemoveBackgroundDialog } from '@/components/editor/RemoveBackgroundDialog';
+import { RemoveObjectDialog } from '@/components/editor/RemoveObjectDialog';
+import { UpscaleDialog } from '@/components/editor/UpscaleDialog';
+import { BlurBackgroundDialog } from '@/components/editor/BlurBackgroundDialog';
+import { ScreentoneDialog } from '@/components/editor/ScreentoneDialog';
+import { LineArtDialog } from '@/components/editor/LineArtDialog';
+import { PosterLooksDialog } from '@/components/editor/PosterLooksDialog';
+import { CharacterFrontDialog } from '@/components/editor/CharacterFrontDialog';
+import { BatchPostsDialog } from '@/components/editor/BatchPostsDialog';
+import { EmojiPicker } from '@/components/editor/EmojiPicker';
+import { PostSetBar } from '@/components/editor/PostSetBar';
+import { TodayAnimeDialog } from '@/components/editor/TodayAnimeDialog';
+import { BatchBackgroundDialog } from '@/components/editor/BatchBackgroundDialog';
+import { FrameGrabber } from '@/components/framegrab/FrameGrabber';
+import { ShareReadyDialog } from '@/components/download/ShareReadyDialog';
+import { InstallBanner } from '@/components/layout/InstallBanner';
 import { Workspace } from '@/components/editor/Workspace';
 import { Header } from '@/components/layout/Header';
+import { HomeScreen, useSkipHomeForLastDesign } from '@/components/home/HomeScreen';
 import { MobilePanel } from '@/components/layout/MobilePanel';
 import { Sidebar } from '@/components/layout/Sidebar';
+import { ChartMobilePanel, ChartSidebar } from '@/components/chart/ChartPanels';
+import { ChartWorkspace } from '@/components/chart/ChartWorkspace';
+import { MangaMobilePanel, MangaSidebar } from '@/components/manga/MangaPanels';
+import { MangaWorkspace } from '@/components/manga/MangaWorkspace';
+import { TierMobilePanel, TierSidebar } from '@/components/tier/TierPanels';
+import { TierWorkspace } from '@/components/tier/TierWorkspace';
+import { GifMobilePanel, GifSidebar } from '@/components/gif/GifPanels';
+import { GifWorkspace } from '@/components/gif/GifWorkspace';
 import { MosaicMobilePanel, MosaicSidebar } from '@/components/mosaic/MosaicPanels';
 import { MosaicWorkspace } from '@/components/mosaic/MosaicWorkspace';
 import { EditingCardBar, SheetMobilePanel, SheetSidebar } from '@/components/sheet/SheetChrome';
@@ -20,8 +44,13 @@ import { useDeepLink } from '@/hooks/useDeepLink';
 import { usePasteShortcut } from '@/hooks/usePaste';
 import { usePlaybackLoop } from '@/hooks/usePlaybackLoop';
 import { useVideoFormatDefault } from '@/hooks/useVideoFormatDefault';
+import { useChartStore } from '@/store/useChartStore';
+import { useMangaStore } from '@/store/useMangaStore';
+import { useTierStore } from '@/store/useTierStore';
+import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
+import { useUiStore } from '@/store/useUiStore';
 
 export default function App() {
   useKeyboardShortcuts();
@@ -29,14 +58,52 @@ export default function App() {
   usePasteShortcut();
   useDeepLink();
   useVideoFormatDefault();
+  useSkipHomeForLastDesign();
+  const home = useUiStore((s) => s.home);
   const sheetOpen = useSheetStore((s) => s.active);
   const mosaicOpen = useMosaicStore((s) => s.active);
+  const gifOpen = useGifStore((s) => s.active);
+  const chartOpen = useChartStore((s) => s.active);
+  const mangaOpen = useMangaStore((s) => s.active);
+  const tierOpen = useTierStore((s) => s.active);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       <Header />
       <div className="flex min-h-0 flex-1">
-        {mosaicOpen ? (
+        {mangaOpen ? (
+          <>
+            <MangaSidebar />
+            <main className="flex min-w-0 flex-1 flex-col">
+              <MangaWorkspace />
+              <MangaMobilePanel />
+            </main>
+          </>
+        ) : tierOpen ? (
+          <>
+            <TierSidebar />
+            <main className="flex min-w-0 flex-1 flex-col">
+              <TierWorkspace />
+              <TierMobilePanel />
+            </main>
+          </>
+        ) : chartOpen ? (
+          <>
+            <ChartSidebar />
+            <main className="flex min-w-0 flex-1 flex-col">
+              <ChartWorkspace />
+              <ChartMobilePanel />
+            </main>
+          </>
+        ) : gifOpen ? (
+          <>
+            <GifSidebar />
+            <main className="flex min-w-0 flex-1 flex-col">
+              <GifWorkspace />
+              <GifMobilePanel />
+            </main>
+          </>
+        ) : mosaicOpen ? (
           <>
             <MosaicSidebar />
             <main className="flex min-w-0 flex-1 flex-col">
@@ -53,11 +120,14 @@ export default function App() {
               <SheetMobilePanel />
             </main>
           </>
+        ) : home ? (
+          <HomeScreen />
         ) : (
           <>
             <Sidebar />
             <main className="flex min-w-0 flex-1 flex-col">
               <EditingCardBar />
+              <PostSetBar />
               <Workspace />
               <TimelineBar />
               <VoiceNotePlayer />
@@ -67,9 +137,23 @@ export default function App() {
           </>
         )}
       </div>
+      <FrameGrabber />
       <DownloadDialog />
       <SaveTemplateDialog />
       <RemoveBackgroundDialog />
+      <RemoveObjectDialog />
+      <UpscaleDialog />
+      <BlurBackgroundDialog />
+      <ScreentoneDialog />
+      <LineArtDialog />
+      <PosterLooksDialog />
+      <CharacterFrontDialog />
+      <BatchPostsDialog />
+      <EmojiPicker />
+      <TodayAnimeDialog />
+      <BatchBackgroundDialog />
+      <ShareReadyDialog />
+      <InstallBanner />
       <Toast />
       <ExportProgress />
     </div>

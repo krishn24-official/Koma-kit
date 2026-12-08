@@ -1,4 +1,4 @@
-import { Download, ImagePlus, MessageSquareQuote, Trash2 } from 'lucide-react';
+import { ClipboardPaste, Download, ImagePlus, MessageSquareQuote, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
@@ -8,6 +8,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
 import { Toggle } from '@/components/ui/Toggle';
 import { createPost } from '@/constants/elements';
+import { canReadClipboardText, pastePostLink } from '@/store/postActions';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
 import type { PostElement, PostPicture, PostTheme, PostVerified } from '@/types';
@@ -32,20 +33,36 @@ const BADGES = [
 
 const showError = (message: string) => useUiStore.getState().showToast(message, 'error');
 
-/** "Post card" button in the Add section. */
+/**
+ * "Post card" in the Add section: an empty card to type in, and "Paste link", which
+ * makes a filled-in card from a post link copied in the X app.
+ */
 export function PostAddButton() {
   const addElement = useEditorStore((s) => s.addElement);
+  const [canPaste] = useState(canReadClipboardText);
   return (
-    <Button
-      size="sm"
-      fullWidth
-      className="mt-2"
-      icon={<MessageSquareQuote />}
-      title="A post on X: import it from its link, or type it in"
-      onClick={() => addElement(createPost())}
-    >
-      Post card
-    </Button>
+    <div className={canPaste ? 'mt-2 grid grid-cols-2 gap-2' : 'mt-2'}>
+      <Button
+        size="sm"
+        fullWidth
+        icon={<MessageSquareQuote />}
+        title="A post on X: import it from its link, or type it in"
+        onClick={() => addElement(createPost())}
+      >
+        Post card
+      </Button>
+      {canPaste && (
+        <Button
+          size="sm"
+          fullWidth
+          icon={<ClipboardPaste />}
+          title="Copy a post's link in X, then tap here"
+          onClick={() => void pastePostLink()}
+        >
+          Paste link
+        </Button>
+      )}
+    </div>
   );
 }
 

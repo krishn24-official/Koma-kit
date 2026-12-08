@@ -3,8 +3,8 @@ import { Button } from '@/components/ui/Button';
 import { PanelSection } from '@/components/ui/PanelSection';
 import { useCrop } from '@/hooks/useCrop';
 import { useFitToPictures } from '@/hooks/useFitToPictures';
-import { BackgroundSection } from './BackgroundSection';
 import { CanvasSizePicker } from './CanvasSizePicker';
+import { SplitSection } from './SplitSection';
 
 export function CanvasPanel() {
   const fitToPictures = useFitToPictures();
@@ -12,9 +12,12 @@ export function CanvasPanel() {
 
   return (
     <div className="space-y-6">
+      <PanelSection title="Size">
+        <CanvasSizePicker />
+      </PanelSection>
       <PanelSection title="Crop & fit">
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="primary" icon={<Crop />} onClick={startCrop}>
+          <Button icon={<Crop />} onClick={startCrop}>
             Crop
           </Button>
           <Button icon={<Scan />} onClick={fitToPictures}>
@@ -22,11 +25,8 @@ export function CanvasPanel() {
           </Button>
         </div>
       </PanelSection>
-      <PanelSection title="Canvas size">
-        <CanvasSizePicker />
-      </PanelSection>
-      <PanelSection title="Background">
-        <BackgroundSection />
+      <PanelSection title="Carousel & multi-picture posts">
+        <SplitSection />
       </PanelSection>
     </div>
   );

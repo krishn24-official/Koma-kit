@@ -1,4 +1,5 @@
 import {
+  Wand2,
   AlignCenterHorizontal,
   AlignCenterVertical,
   ArrowDown,
@@ -8,7 +9,9 @@ import {
   ChevronsUp,
   Copy,
   Crop,
+  Aperture,
   Eraser,
+  ImageUpscale,
   FlipHorizontal2,
   ImagePlus,
   Move,
@@ -18,6 +21,10 @@ import {
   ZoomIn,
   ZoomOut,
   Trash2,
+  Grip,
+  PencilLine,
+  PersonStanding,
+  Blend,
 } from 'lucide-react';
 import { useRef } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -42,8 +49,17 @@ import { useFrameDraw } from '@/hooks/useFrameDraw';
 import { isPiece, useCutoutActions } from '@/hooks/useCutoutActions';
 import { EffectsSections } from './EffectsSections';
 import { FontPicker } from './FontPicker';
+import { TextLookPicker } from './TextLookPicker';
+import { TextAnimationSection } from './TextAnimationSection';
 import { MangaFields } from './MangaSection';
 import { PostFields } from './PostSection';
+import { ShapeFields } from './ShapeSection';
+import { applyColorsToAll } from '@/store/colorActions';
+import {
+  isInFrontOfCharacter,
+  putTextBehind,
+  removeCharacterInFront,
+} from '@/store/characterFront';
 import { TimingSection } from './TimingSection';
 
 type Update<T> = (patch: Partial<T>) => void;
@@ -62,10 +78,16 @@ const FILL_OPTIONS = [
 ] as const;
 
 function TextFields({ text, update }: { text: TextElement; update: Update<TextElement> }) {
+  const inFront = useEditorStore((s) => isInFrontOfCharacter(s.elements, text.id));
   return (
     <>
       <PanelSection title="Text">
         <div className="space-y-4">
+          {inFront && (
+            <Button fullWidth icon={<PersonStanding />} onClick={() => putTextBehind(text.id)}>
+              Put behind the character
+            </Button>
+          )}
           <Field label="Text">
             {(id) => (
               <TextArea
@@ -89,8 +111,22 @@ function TextFields({ text, update }: { text: TextElement; update: Update<TextEl
             value={text.letterSpacing}
             onChange={(letterSpacing) => update({ letterSpacing })}
           />
+          <Slider
+            label="Curve"
+            min={-100}
+            max={100}
+            step={1}
+            value={text.curve ?? 0}
+            onChange={(curve) => update({ curve: Math.abs(curve) < 1 ? 0 : curve })}
+            formatValue={(v) =>
+              Math.abs(v) < 1
+                ? 'Straight'
+                : `${v > 0 ? 'Arch' : 'Smile'} ${Math.round(Math.abs(v))}`
+            }
+          />
         </div>
       </PanelSection>
+      <TextLookPicker text={text} onPick={(look) => update(look)} />
       <PanelSection title="Font">
         <FontPicker value={text.fontId} onChange={(fontId) => update({ fontId })} />
       </PanelSection>
@@ -211,6 +247,7 @@ function TextFields({ text, update }: { text: TextElement; update: Update<TextEl
           )}
         </div>
       </PanelSection>
+      <TextAnimationSection text={text} update={update} />
     </>
   );
 }
@@ -230,6 +267,20 @@ function StickerFields({
   const inputRef = useRef<HTMLInputElement>(null);
   const panning = useUiStore((s) => s.stickerPan === sticker.id);
   const setStickerPan = useUiStore((s) => s.setStickerPan);
+  if (sticker.follows) {
+    const link = sticker.follows;
+    return (
+      <PanelSection title="Character in front">
+        <p className="mb-3 text-sm text-neutral-400">
+          A cut-out copy of a picture, kept on top of it so texts below it show behind the
+          character. It moves with the picture.
+        </p>
+        <Button fullWidth icon={<Trash2 />} onClick={() => removeCharacterInFront(link)}>
+          Stop keeping it in front
+        </Button>
+      </PanelSection>
+    );
+  }
   return (
     <>
       <PanelSection title="Picture">
@@ -274,10 +325,65 @@ function StickerFields({
               </Button>
               <Button
                 icon={<Eraser />}
-                className="col-span-2"
-                onClick={() => useUiStore.getState().setBgRemoveId(sticker.id)}
+                onClick={() =>
+                  useUiStore.getState().setBgRemove({ kind: 'element', id: sticker.id })
+                }
               >
                 Remove background
+              </Button>
+              <Button
+                icon={<Aperture />}
+                onClick={() => useUiStore.getState().setBgBlur({ kind: 'element', id: sticker.id })}
+              >
+                Blur background
+              </Button>
+              <Button
+                icon={<Grip />}
+                onClick={() =>
+                  useUiStore.getState().setScreentone({ kind: 'element', id: sticker.id })
+                }
+              >
+                Manga screentone
+              </Button>
+              <Button
+                icon={<PersonStanding />}
+                onClick={() =>
+                  useUiStore.getState().setCharFront({ kind: 'element', id: sticker.id })
+                }
+              >
+                Character in front
+              </Button>
+              <Button
+                icon={<PencilLine />}
+                onClick={() =>
+                  useUiStore.getState().setLineArt({ kind: 'element', id: sticker.id })
+                }
+              >
+                Line art
+              </Button>
+              <Button
+                icon={<Blend />}
+                onClick={() =>
+                  useUiStore.getState().setPosterLook({ kind: 'element', id: sticker.id })
+                }
+              >
+                Poster looks
+              </Button>
+              <Button
+                icon={<Wand2 />}
+                onClick={() =>
+                  useUiStore.getState().setObjectRemove({ kind: 'element', id: sticker.id })
+                }
+              >
+                Remove object
+              </Button>
+              <Button
+                icon={<ImageUpscale />}
+                onClick={() =>
+                  useUiStore.getState().setUpscale({ kind: 'element', id: sticker.id })
+                }
+              >
+                Upscale
               </Button>
             </>
           )}
@@ -343,7 +449,14 @@ function StickerFields({
           </div>
         </PanelSection>
       )}
-      {(sticker.src || frame) && <EffectsSections effects={sticker} update={update} />}
+      {(sticker.src || frame) && (
+        <EffectsSections
+          effects={sticker}
+          update={update}
+          onApplyColorsToAll={() => applyColorsToAll(sticker.adjust)}
+          autoSource={sticker.src || undefined}
+        />
+      )}
     </>
   );
 }
@@ -516,13 +629,17 @@ export function ElementEditor({ element }: { element: CanvasElement }) {
       {element.type === 'sticker' && <StickerFields sticker={element} update={update} />}
       {element.type === 'badge' && <BadgeFields badge={element} update={update} />}
       {element.type === 'manga' && <MangaFields manga={element} update={update} />}
+      {element.type === 'shape' && <ShapeFields shape={element} update={update} />}
       {element.type === 'post' && <PostFields post={element} update={update} />}
 
       {!element.timing && <TimingSection element={element} />}
 
       <PanelSection
         title={
-          element.type === 'badge' || element.type === 'manga' || element.type === 'post'
+          element.type === 'badge' ||
+          element.type === 'manga' ||
+          element.type === 'post' ||
+          element.type === 'shape'
             ? 'Position'
             : 'Size & position'
         }
