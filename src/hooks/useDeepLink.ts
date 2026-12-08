@@ -42,7 +42,7 @@ function handleShared(url: URL): boolean {
 }
 
 /**
- * Links like koma-kit.vercel.app/?open=mosaic open that tool straight away (used by the
+ * Links like komakit.site/?open=mosaic open that tool straight away (used by the
  * search landing pages), and things shared to the installed app arrive here too. The
  * parameters are removed from the address afterwards, so a reload or a shared link
  * shows the plain editor.
