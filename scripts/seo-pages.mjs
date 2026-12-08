@@ -167,6 +167,29 @@ const PAGES = [
       ['What is a photo mosaic?', 'A big picture made of many small pictures. From far away you see the main image; up close you see every tile photo.'],
     ],
   },
+  {
+    slug: 'gif-maker',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/?open=gif',
+    title: 'Free GIF Maker – Video to GIF with Captions, No Watermark | Koma Kit',
+    description:
+      'Turn any moment of a video into a GIF with a caption. Free online GIF maker that keeps GIFs under 15 MB for X. Runs in your browser, no sign-up, no uploads, no watermark.',
+    h1: 'Free GIF maker',
+    lead: 'Pick a moment from a video or an episode, add a meme caption and save it as a looping GIF ready to post. Everything happens in your browser, so your video never leaves your device.',
+    features: [
+      ['Video to GIF', 'Open an MP4 or WebM video and choose exactly where the GIF starts and ends, up to 30 seconds.'],
+      ['Meme captions', 'Add a caption at the top or bottom, in bold fonts like Anton, with any text and outline color.'],
+      ['Size and speed', 'Choose 360p to 720p and 10 to 25 frames per second, and see how big the file will be before you save.'],
+      ['Under 15 MB for X', 'Turn on "keep under 15 MB" and the size or speed is lowered only as much as needed to fit X’s GIF limit.'],
+      ['GIFs from your designs', 'Save a whole design with video clips as a GIF, or make a GIF from one clip in a box.'],
+      ['Private', 'The video is read and turned into a GIF on your device. Nothing is uploaded.'],
+    ],
+    steps: ['Open the GIF maker and choose a video.', 'Pick the moment and add a caption.', 'Tap Make GIF to download it.'],
+    faq: [
+      ['How long can a GIF be?', 'Up to 30 seconds. Shorter GIFs are smaller and easier to share.'],
+      ['Does the GIF have sound?', 'No. GIFs never have sound. To keep the sound, download your design as an MP4 video instead.'],
+    ],
+  },
 ];
 
 const esc = (s) =>
@@ -273,7 +296,7 @@ ${related.map((p) => `      <li><a href="/${p.slug}/">${esc(p.h1)}</a></li>`).jo
     </ul>
   </section>
 </main>
-<footer>Koma Kit · Free photo editor, collage maker and anime poster maker that runs in your browser.</footer>
+<footer>Koma Kit · Free photo editor, collage maker, anime poster maker and GIF maker that runs in your browser.</footer>
 </body>
 </html>
 `;
