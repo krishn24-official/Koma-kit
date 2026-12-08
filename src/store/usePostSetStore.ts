@@ -3,9 +3,9 @@
  * in anime). One of them is open in the editor at a time, with every tool; the bar
  * above the canvas switches between them, and "Download all" saves every post.
  *
- * The others wait here as saved designs (files kept, page-only URLs dropped). The set
- * is kept in this browser, so a reload brings it back with the open post (that one is
- * kept by the editor's own autosave).
+ * The others wait here as saved designs (files kept, page-only URLs dropped), including
+ * each post's voice note. The set is kept in this browser, so a reload brings it back
+ * with the open post (that one is kept by the editor's own autosave).
  */
 import { create } from 'zustand';
 import { getExactScale, toDesignSize } from '@/constants/canvasSizes';
@@ -93,6 +93,7 @@ function snapshotOf(design: TemplateDesign): { snapshot: TemplateSnapshot; free:
     if (el.type === 'sticker' && el.src) urls.push(el.src);
   });
   if (d.style.backgroundImage?.src) urls.push(d.style.backgroundImage.src);
+  if (r.voiceNote?.src.startsWith('blob:')) urls.push(r.voiceNote.src);
   return {
     snapshot: {
       layout: resolveLayout(d.layoutRoot),

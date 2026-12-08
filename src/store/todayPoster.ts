@@ -301,7 +301,10 @@ export async function makeTodayPosts(
   const s = useEditorStore.getState();
   const posts = loaded.map((l) => ({
     name: manyDays(picks) ? `${shortDay(l.item.date)} · ${l.item.name}` : l.item.name,
-    design: captureDesign({ ...s, ...posterParts([l], s.canvasSize, s.style) }, true),
+    design: captureDesign(
+      { ...s, ...posterParts([l], s.canvasSize, s.style), voiceNote: null },
+      true,
+    ),
   }));
   // The saved designs keep the files; these first page URLs aren't needed.
   loaded.forEach((l) => URL.revokeObjectURL(l.media.src));

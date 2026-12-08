@@ -74,13 +74,16 @@ async function fitDesignGif(
   snapshot: ReturnType<typeof getTemplateSnapshot>,
   clip: { from: number; to: number } | null,
   chosen: { resolution: number; fps: number },
+  signal: AbortSignal,
 ) {
   const [{ estimateDesignGif }, { fitGif }] = await Promise.all([
     import('@/utils/designGif'),
     import('@/utils/gifSize'),
   ]);
+  if (signal.aborted) throw new DOMException('Export canceled', 'AbortError');
   const range = clip ?? { from: 0, to: getCurrentDuration() };
-  const bytes = await estimateDesignGif(snapshot, range, chosen, snapshot.aspectRatio);
+  const bytes = await estimateDesignGif(snapshot, range, chosen, snapshot.aspectRatio, signal);
+  if (signal.aborted) throw new DOMException('Export canceled', 'AbortError');
   return fitGif(bytes, chosen);
 }
 
@@ -105,7 +108,7 @@ async function createVideoBlob(
       quality = { resolution: gifWidth, fps: gifFps };
       if (gifFit) {
         // Lowers the size or speed only if the GIF would be over X's limit.
-        const fitted = await fitDesignGif(snapshot, clip, quality);
+        const fitted = await fitDesignGif(snapshot, clip, quality, controller.signal);
         if (fitted.resolution !== gifWidth || fitted.fps !== gifFps) {
           fitNote = `Made at ${fitted.resolution}p, ${fitted.fps} fps to stay under 15 MB`;
         }

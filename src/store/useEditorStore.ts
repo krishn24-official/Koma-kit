@@ -176,6 +176,7 @@ export type TemplateDesign = Partial<
     | 'boxEffects'
     | 'elements'
     | 'cells'
+    | 'voiceNote'
   >
 >;
 

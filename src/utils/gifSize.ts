@@ -37,11 +37,16 @@ export const gifDelay = (index: number, fps: number): number =>
  * size the GIF will be. A few short runs of consecutive frames are encoded: the first of
  * a run costs a whole frame, the others only what changed, as in the real GIF.
  */
+const throwIfAborted = (signal?: AbortSignal) => {
+  if (signal?.aborted) throw new DOMException('Canceled', 'AbortError');
+};
+
 export async function estimateGifBytes(
   seconds: number,
   quality: GifQuality,
   size: { width: number; height: number },
   frameAt: (time: number) => Promise<Uint8ClampedArray>,
+  signal?: AbortSignal,
 ): Promise<number> {
   const frames = gifFrameCount(seconds, quality.fps);
   const step = 1 / quality.fps;
@@ -55,11 +60,15 @@ export async function estimateGifBytes(
   let changeCount = 0;
   let header = 0;
   for (const start of starts) {
+    throwIfAborted(signal);
     const encoder = new GifEncoder(size.width, size.height);
     header = encoder.byteLength;
     let before = header;
     for (let i = 0; i < runLength; i++) {
-      encoder.addFrame(await frameAt(start + i * step), gifDelay(i, quality.fps));
+      throwIfAborted(signal);
+      const pixels = await frameAt(start + i * step);
+      throwIfAborted(signal);
+      encoder.addFrame(pixels, gifDelay(i, quality.fps));
       const cost = encoder.byteLength - before;
       before = encoder.byteLength;
       if (i === 0) firstTotal += cost;

@@ -12,20 +12,31 @@ export async function estimateDesignGif(
   range: { from: number; to: number },
   quality: GifQuality,
   aspectRatio: AspectRatio,
+  signal?: AbortSignal,
 ): Promise<number> {
   const size = videoSize(quality.resolution, aspectRatio);
   const canvas = document.createElement('canvas');
   canvas.width = size.width;
   canvas.height = size.height;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  return estimateGifBytes(range.to - range.from, quality, size, async (time) => {
-    const frame = await renderStill(
-      snapshot,
-      size.width / aspectRatio.width,
-      range.from + time,
-      true,
+  try {
+    return await estimateGifBytes(
+      range.to - range.from,
+      quality,
+      size,
+      async (time) => {
+        const frame = await renderStill(
+          snapshot,
+          size.width / aspectRatio.width,
+          range.from + time,
+          true,
+        );
+        ctx.drawImage(frame, 0, 0, size.width, size.height);
+        return ctx.getImageData(0, 0, size.width, size.height).data;
+      },
+      signal,
     );
-    ctx.drawImage(frame, 0, 0, size.width, size.height);
-    return ctx.getImageData(0, 0, size.width, size.height).data;
-  });
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
 }

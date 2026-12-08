@@ -78,13 +78,13 @@ function decode(value: unknown, files: Map<string, Blob>): unknown {
   return value;
 }
 
-async function writeDesign(s: EditorState): Promise<void> {
+async function writeDesign(design: TemplateDesign, voiceNote: VoiceNote | null): Promise<void> {
   const used = new Map<string, Blob>();
   const record: SavedEditor = {
     version: VERSION,
     savedAt: Date.now(),
-    design: encode(captureDesign(s, true), used),
-    voiceNote: s.voiceNote ? encode({ ...s.voiceNote, src: '' }, used) : null,
+    design: encode(design, used),
+    voiceNote: voiceNote ? encode({ ...voiceNote, src: '' }, used) : null,
   };
   const removed: string[] = [];
   await runTx('kv', 'readwrite', (store) => {
@@ -135,11 +135,15 @@ async function readDesign(): Promise<{
     fileKeys.set(blob, key);
     written.add(key);
   });
-  const design = decode(record.design, files) as TemplateDesign;
-  const note = record.voiceNote ? (decode(record.voiceNote, files) as VoiceNote) : null;
+  const decoded = decode(record.design, files) as TemplateDesign;
+  // Older saves keep the note only on the record. Newer ones also keep it on the
+  // design. One page URL is enough; loadTemplate would make a second from the design.
+  const embedded = decoded.voiceNote?.file ? decoded.voiceNote : null;
+  const stored = record.voiceNote ? (decode(record.voiceNote, files) as VoiceNote) : null;
+  const note = stored ?? embedded;
   return {
-    design: restoreDesign(design),
-    voiceNote: note && { ...note, src: URL.createObjectURL(note.file) },
+    design: restoreDesign({ ...decoded, voiceNote: null }),
+    voiceNote: note?.file ? { ...note, src: URL.createObjectURL(note.file) } : null,
   };
 }
 
@@ -157,13 +161,19 @@ let warned = false;
 let persistenceAsked = false;
 
 /**
- * While the card sheet is open or one of its cards is being edited, the editor holds a
- * card, not the user's design (the sheet keeps that and puts it back when it closes).
+ * What to write. While the card sheet is open, or one of its cards is in the editor,
+ * the editor is not the user's design: that design is the sheet's stash. Writing the
+ * editor then would replace the saved design with the card.
  */
-const holdsCard = () => {
+function snapshotToSave(): { design: TemplateDesign; voiceNote: VoiceNote | null } | null {
+  const editor = useEditorStore.getState();
   const sheet = useSheetStore.getState();
-  return sheet.active || sheet.editingId !== null;
-};
+  if (sheet.active || sheet.editingId !== null) {
+    if (!sheet.stash) return null;
+    return { design: sheet.stash, voiceNote: sheet.stash.voiceNote ?? null };
+  }
+  return { design: captureDesign(editor, true), voiceNote: editor.voiceNote };
+}
 
 async function save(): Promise<void> {
   clearTimeout(timer);
@@ -172,10 +182,16 @@ async function save(): Promise<void> {
     again = true;
     return;
   }
-  if (holdsCard()) return;
+  const snapshot = snapshotToSave();
+  if (!snapshot) {
+    // A card is open and the design was never stashed. Keep the save pending so it
+    // still runs once there is a design to write (and when the page is hidden).
+    pending = true;
+    return;
+  }
   saving = true;
   try {
-    await writeDesign(useEditorStore.getState());
+    await writeDesign(snapshot.design, snapshot.voiceNote);
     if (!persistenceAsked) {
       persistenceAsked = true;
       requestPersistence();
