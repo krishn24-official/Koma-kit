@@ -259,6 +259,30 @@ const PAGES = [
       ['Why does it download something the first time?', 'The AI model is downloaded once and kept on your device, so your photos never have to be sent anywhere.'],
     ],
   },
+  {
+    slug: 'image-upscaler',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/',
+    title: 'Free AI Image Upscaler for Anime & Art – 4×, No Uploads | Koma Kit',
+    description:
+      'Make small or blurry anime pictures, screenshots and drawings 2× or 4× larger and sharper with AI. Runs on your device, no uploads, no sign-up, no watermark.',
+    h1: 'Free AI image upscaler for anime and art',
+    lead: 'Turn a small or blurry anime screenshot, fan art or drawing into a larger, sharper picture that looks clean in a big poster. The AI runs on your own device, so your pictures are never uploaded.',
+    features: [
+      ['2× or 4× larger', 'Make a picture twice or four times bigger, up to 4096 pixels on its longest side.'],
+      ['Made for anime and art', 'The Real-ESRGAN anime model keeps lines crisp and colors flat instead of smudging them.'],
+      ['Compare before you use it', 'A close-up shows the original next to the sharper version. Tap any spot to check it.'],
+      ['Transparency kept', 'Cut-out characters and logos stay cut out after upscaling.'],
+      ['On your device', 'Upscaling happens in your browser. Nothing is sent to a server.'],
+      ['Straight into your design', 'The sharper picture replaces the small one in your poster or collage. Undo brings the original back.'],
+    ],
+    steps: ['Add a picture to the editor.', 'Tap it and choose Upscale.', 'Pick 2× or 4×, compare, and use the sharper picture.'],
+    faq: [
+      ['Does it work on real photos?', 'It is made for anime, cartoons and drawn pictures. Photos of people and places can come out looking painted.'],
+      ['Why does it download something the first time?', 'The AI model is downloaded once and kept on your device, so later upscales start straight away and your pictures never leave it.'],
+      ['How long does it take?', 'A few seconds on a computer. Large pictures can take up to a minute on a phone.'],
+    ],
+  },
 ];
 
 const esc = (s) =>
