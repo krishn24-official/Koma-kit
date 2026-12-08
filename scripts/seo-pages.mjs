@@ -190,6 +190,75 @@ const PAGES = [
       ['Does the GIF have sound?', 'No. GIFs never have sound. To keep the sound, download your design as an MP4 video instead.'],
     ],
   },
+  {
+    slug: 'video-editor',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/?open=layout',
+    title: 'Free Online Video Editor – No Watermark, No Sign-Up | Koma Kit',
+    description:
+      'Free online video editor in your browser. Trim clips, make video collages, add animated text, stickers and a voice note, and export MP4 in 1080p. No watermark, no uploads.',
+    h1: 'Free online video editor',
+    lead: 'Edit short videos for Reels, TikTok, Shorts and X right in your browser. Trim your clips, put several side by side, add animated text and stickers, and download an MP4 in up to 1080p, with no watermark.',
+    features: [
+      ['Trim to the frame', 'Set where each clip starts and ends, stepping one frame at a time.'],
+      ['Video collages', 'Play several clips side by side in a grid, or mix clips with photos.'],
+      ['Animated text', 'Typewriter, word by word, pop and drop reveals, with wave, bounce, shake and pulse loops.'],
+      ['Timed text and stickers', 'Make text and stickers appear and disappear at the moment you choose, with effects.'],
+      ['Sound and voice notes', 'Keep or mute each clip’s sound, and record a voice note over your video.'],
+      ['MP4, WebM or GIF', 'Download MP4 or WebM in 720p or 1080p at 30 fps, or a looping GIF.'],
+    ],
+    steps: ['Pick a layout and add your video clips.', 'Trim the clips and add text, stickers or a voice note.', 'Download as MP4, WebM or GIF.'],
+    faq: [
+      ['Can I take a still picture from a video?', 'Yes. Grab frames lets you step through a video and save the frames you like as pictures.'],
+      ['Are my videos uploaded?', 'No. Videos are read and exported on your own device, so even large clips never leave it.'],
+    ],
+  },
+  {
+    slug: 'background-remover',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/',
+    title: 'Free Background Remover – AI, No Uploads, No Watermark | Koma Kit',
+    description:
+      'Remove the background from photos and anime characters for free. AI cut-out that runs on your device, so pictures are never uploaded. Do many pictures at once. No sign-up.',
+    h1: 'Free background remover',
+    lead: 'Cut people, pets, products and anime characters out of their background in a few seconds. The AI runs on your own device, so your pictures are never uploaded, and the result has no watermark.',
+    features: [
+      ['Photos and anime', 'Two AI models: one for people, pets and things, one for anime and drawn characters.'],
+      ['On your device', 'The cut-out happens in your browser. Nothing is uploaded to a server.'],
+      ['Many at once', 'Remove the background from every picture in a design in one go.'],
+      ['Clean up by tapping', 'Tap any leftover spot or a background color to remove it too.'],
+      ['Blur instead', 'Keep the background but blur and darken it so the subject stands out.'],
+      ['Use the cut-out', 'Put the cut-out on a new background, in front of text, or into a poster.'],
+    ],
+    steps: ['Add a picture to the editor.', 'Tap it and choose Remove background.', 'Pick Photo or Anime, then use or download the result.'],
+    faq: [
+      ['Why does it download something the first time?', 'The AI model is downloaded once and kept on your device, so later cut-outs are quick and work without sending your pictures anywhere. Wi-Fi is best for that first download.'],
+      ['Does it work on anime screenshots?', 'Yes. Pick the anime model for anime and drawn characters; it is made for them.'],
+    ],
+  },
+  {
+    slug: 'object-remover',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/',
+    title: 'Free Object Remover – Erase Text, Logos & People | Koma Kit',
+    description:
+      'Remove unwanted objects, text, logos and people from photos for free. Paint over them and AI fills the gap. Runs on your device, no uploads, no sign-up, no watermark.',
+    h1: 'Free object remover',
+    lead: 'Paint over something you don’t want in a photo, like text, a logo or a person in the background, and AI fills the spot in to match the picture around it.',
+    features: [
+      ['Paint to remove', 'Brush over what you want gone and choose the brush size for the job.'],
+      ['AI fill', 'The gap is filled in to match the picture around it.'],
+      ['Text, logos and people', 'Works best on small things: captions, logos, signs, people in the back.'],
+      ['Go again', 'Paint over any leftovers and run it again until it looks right.'],
+      ['On your device', 'The AI runs in your browser. Your photo is never uploaded.'],
+      ['Keep editing', 'Then crop, upscale, add text or put the photo into a collage.'],
+    ],
+    steps: ['Add a picture to the editor.', 'Tap it and choose Remove object.', 'Paint over what to remove and apply.'],
+    faq: [
+      ['Can it remove big things?', 'Small things work best. Large areas can come out smeared, so remove them a piece at a time.'],
+      ['Why does it download something the first time?', 'The AI model is downloaded once and kept on your device, so your photos never have to be sent anywhere.'],
+    ],
+  },
 ];
 
 const esc = (s) =>
@@ -296,7 +365,7 @@ ${related.map((p) => `      <li><a href="/${p.slug}/">${esc(p.h1)}</a></li>`).jo
     </ul>
   </section>
 </main>
-<footer>Koma Kit · Free photo editor, collage maker, anime poster maker and GIF maker that runs in your browser.</footer>
+<footer>Koma Kit · Free photo and video editor, background remover, collage maker and GIF maker that runs in your browser.</footer>
 </body>
 </html>
 `;
