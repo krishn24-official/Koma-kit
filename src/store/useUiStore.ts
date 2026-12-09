@@ -105,6 +105,8 @@ interface UiStore {
   emojiPicker: boolean;
   /** Today in anime (birthdays and releases to make a poster): open or not. */
   todayAnime: boolean;
+  /** The Anime news dialog (news banners). */
+  animeNews: boolean;
   /**
    * A finished file waiting for a tap to share it (the share sheet only opens right
    * after a tap, and long video exports outlast that).
@@ -134,6 +136,7 @@ interface UiStore {
   setBatchPosts: (open: boolean) => void;
   setEmojiPicker: (open: boolean) => void;
   setTodayAnime: (open: boolean) => void;
+  setAnimeNews: (open: boolean) => void;
   setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
   /** Ends the eyedropper, using `color` if one was picked. */
@@ -186,6 +189,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   batchPosts: false,
   emojiPicker: false,
   todayAnime: false,
+  animeNews: false,
   readyToShare: null,
 
   setHome: (home) => set({ home, mobilePanelOpen: false }),
@@ -211,6 +215,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setBatchPosts: (batchPosts) => set({ batchPosts }),
   setEmojiPicker: (emojiPicker) => set({ emojiPicker }),
   setTodayAnime: (todayAnime) => set({ todayAnime }),
+  setAnimeNews: (animeNews) => set({ animeNews }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>
     // The phone panel covers part of the design: hide it while picking.

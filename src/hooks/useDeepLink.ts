@@ -70,6 +70,7 @@ export function useDeepLink(): void {
     if (open === 'mosaic') void useMosaicStore.getState().open();
     else if (open === 'gif') void useGifStore.getState().open();
     else if (open === 'chart') useChartStore.getState().open();
+    else if (open === 'news') useUiStore.getState().setAnimeNews(true);
     else if (open === 'tier') useTierStore.getState().open();
     else if (open === 'manga') useMangaStore.getState().open();
     else if (open === 'flipbook') useFlipbookStore.getState().open();

@@ -7,6 +7,7 @@ import { UpscaleDialog } from '@/components/editor/UpscaleDialog';
 import { BlurBackgroundDialog } from '@/components/editor/BlurBackgroundDialog';
 import { ScreentoneDialog } from '@/components/editor/ScreentoneDialog';
 import { LineArtDialog } from '@/components/editor/LineArtDialog';
+import { AnimeNewsDialog } from '@/components/editor/AnimeNewsDialog';
 import { PosterLooksDialog } from '@/components/editor/PosterLooksDialog';
 import { CharacterFrontDialog } from '@/components/editor/CharacterFrontDialog';
 import { BatchPostsDialog } from '@/components/editor/BatchPostsDialog';
@@ -159,6 +160,7 @@ export default function App() {
       <BlurBackgroundDialog />
       <ScreentoneDialog />
       <LineArtDialog />
+      <AnimeNewsDialog />
       <PosterLooksDialog />
       <CharacterFrontDialog />
       <BatchPostsDialog />
