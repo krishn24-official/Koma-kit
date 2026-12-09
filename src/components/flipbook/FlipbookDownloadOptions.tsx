@@ -37,6 +37,7 @@ const GIF_FPS = [
 export function FlipbookDownloadOptions({ onDone }: { onDone: () => void }) {
   const pages = useFlipbookStore((s) => s.pages);
   const options = useFlipbookStore((s) => s.options);
+  const sound = useFlipbookStore((s) => s.sound);
   const update = useFlipbookStore((s) => s.updateOptions);
   const [busy, setBusy] = useState<'download' | 'share' | null>(null);
   const [canShare] = useState(canShareFiles);
@@ -48,6 +49,7 @@ export function FlipbookDownloadOptions({ onDone }: { onDone: () => void }) {
   const ratio = frameRatio(options.shape, pages[0]!.width / pages[0]!.height);
   const size = flipVideoSize(ratio, gif ? options.gifSize : options.resolution);
   const duration = flipDuration(pages.length, options.speed);
+  const withSound = sound !== null || options.rustle;
 
   const run = async (action: 'download' | 'share') => {
     const { setVideoExport, showToast, setReadyToShare } = useUiStore.getState();
@@ -57,13 +59,15 @@ export function FlipbookDownloadOptions({ onDone }: { onDone: () => void }) {
     setVideoExport({ progress: 0, cancel });
     try {
       const { exportFlipbook } = await import('@/utils/flipbookVideo');
-      const blob = await exportFlipbook(
+      const { blob, warning } = await exportFlipbook(
         pages,
         options,
+        useFlipbookStore.getState().sound,
         (progress) => setVideoExport({ progress, cancel }),
         controller.signal,
       );
       setVideoExport(null);
+      if (warning) showToast(warning, 'info');
       const file = new File(
         [blob],
         `${sanitizeFileName(options.fileName)}.${gif ? 'gif' : 'mp4'}`,
@@ -171,7 +175,15 @@ export function FlipbookDownloadOptions({ onDone }: { onDone: () => void }) {
             Create & share
           </Button>
         )}
-        <p className="text-xs text-neutral-500">No sound: add music in the app you post with.</p>
+        <p className="text-xs text-neutral-500">
+          {gif
+            ? withSound
+              ? 'GIFs have no sound. Choose MP4 to keep it.'
+              : 'GIFs have no sound.'
+            : withSound
+              ? `With sound${sound ? `: ${sound.name}` : ''}${options.rustle ? `${sound ? ' and' : ':'} page flips` : ''}.`
+              : 'No sound. Add music in the Sound panel.'}
+        </p>
       </div>
     </div>
   );

@@ -18,6 +18,7 @@ import {
   pagesInFrame,
   PrintedPages,
 } from '@/utils/flipbook';
+import { renderSoundtrack, SoundPlayer } from '@/utils/flipbookSound';
 import { formatTime } from '@/utils/timeline';
 
 const PER_SECOND = [
@@ -347,9 +348,36 @@ function VideoPart({ video }: { video: FlipVideo }) {
 }
 
 /** The book, flipping, as it will look in the video. */
+/**
+ * The book's soundtrack, mixed again shortly after the sound, its settings or the
+ * pages change.
+ */
+function useSoundtrack(pages: number, speed: number): AudioBuffer | null {
+  const sound = useFlipbookStore((s) => s.sound);
+  const rustle = useFlipbookStore((s) => s.options.rustle);
+  const rustleVolume = useFlipbookStore((s) => s.options.rustleVolume);
+  const [soundtrack, setSoundtrack] = useState<AudioBuffer | null>(null);
+  useEffect(() => {
+    let stale = false;
+    const timer = setTimeout(() => {
+      renderSoundtrack(pages, speed, sound, { on: rustle, volume: rustleVolume })
+        .then((mixed) => !stale && setSoundtrack(mixed))
+        .catch((error: unknown) => console.error(error));
+    }, 150);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [pages, speed, sound, rustle, rustleVolume]);
+  return soundtrack;
+}
+
 function BookPreview() {
   const pages = useFlipbookStore((s) => s.pages);
   const options = useFlipbookStore((s) => s.options);
+  const soundtrack = useSoundtrack(pages.length, options.speed);
+  const [player] = useState(() => new SoundPlayer());
+  useEffect(() => () => player.close(), [player]);
   const boxRef = useRef<HTMLDivElement>(null);
   const box = useContainerSize(boxRef);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -363,8 +391,8 @@ function BookPreview() {
   const height = width / ratio;
 
   // The loop reads these each frame, so changing speed or desk doesn't restart it.
-  const live = useRef({ options, playing, duration });
-  live.current = { options, playing, duration };
+  const live = useRef({ options, playing, duration, soundtrack });
+  live.current = { options, playing, duration, soundtrack };
 
   // A new speed keeps the book on the same page.
   const lastSpeed = useRef(options.speed);
@@ -398,7 +426,7 @@ function BookPreview() {
     let frame = 0;
     let last = performance.now();
     const draw = (now: number) => {
-      const { options: look, playing: on, duration: length } = live.current;
+      const { options: look, playing: on, duration: length, soundtrack: mix } = live.current;
       if (on) {
         timeRef.current += (now - last) / 1000;
         if (timeRef.current > length) timeRef.current = 0;
@@ -406,6 +434,8 @@ function BookPreview() {
       }
       last = now;
       const t = Math.min(timeRef.current, length);
+      player.setBuffer(mix);
+      player.sync(on, t);
       // Get the pages just ahead ready too, so they are there when needed.
       pagesInFrame(flipStateAt(pages.length, look.speed, t + 0.3)).forEach((i) => printed.peek(i));
       drawFlipFrame(ctx, layout, pages.length, t, look, (i) => printed.peek(i));
@@ -415,8 +445,9 @@ function BookPreview() {
     return () => {
       cancelAnimationFrame(frame);
       printed.close();
+      player.stop();
     };
-  }, [pages, width, height, pictureRatio, paper, numbers]);
+  }, [pages, width, height, pictureRatio, paper, numbers, player]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 sm:p-5">
