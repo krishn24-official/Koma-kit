@@ -309,6 +309,33 @@ const PAGES = [
     ],
   },
   {
+    slug: 'photo-signature-resizer',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/?open=form-photo',
+    title: 'Photo & Signature Resizer for Forms – 3.6 × 5 cm, 10–15 KB JPG, Free | Koma Kit',
+    description:
+      'Resize your photo to 3.6 × 5 cm and signature to 7.5 × 2.5 cm, and compress the JPG to 10–15 KB for job and exam application forms like OJAS. Free, no upload, works on phones.',
+    h1: 'Photo & signature resizer for online forms',
+    lead: 'Job and exam application forms ask for a photo of an exact size, like 3.6 × 5 cm, and a file between 10 and 15 KB. Choose your photo or scanned signature, move it into place, and download a JPG of exactly the right size in centimetres and KB. It runs in your browser, so your photo is never uploaded.',
+    features: [
+      ['Exact size in cm', 'Photo 3.6 × 5 cm and signature 7.5 × 2.5 cm are ready to use, or type any width and height in centimetres or pixels.'],
+      ['File size in KB', 'Set the smallest and largest file size (10–15 KB by default) and the JPG lands in that range at the best quality that fits.'],
+      ['Clean signature', 'A scanned or photographed signature is found on the paper and fitted in the frame. The paper turns white and the ink darker, blue or black.'],
+      ['Move and zoom', 'Drag your face into the middle and zoom in or out, and see the result straight away.'],
+      ['Prints at the right size', 'The DPI is written into the JPG, so it shows and prints as exactly 3.6 × 5 cm. No need to rescan with other scanner settings.'],
+      ['Phone friendly', 'Take a photo of your signature with your phone camera, crop it and download the JPG on the same phone.'],
+    ],
+    steps: ['Choose Photo or Signature (or your own size).', 'Pick the picture and drag it into place.', 'Download the JPG and upload it to the form.'],
+    faq: [
+      ['How do I make my photo 3.6 cm × 5 cm and under 15 KB?', 'Open the tool, choose Photo, pick your picture and move it into place. The JPG is 3.6 cm wide and 5 cm tall and between 10 and 15 KB, ready to download.'],
+      ['How do I resize my signature to 7.5 cm × 2.5 cm?', 'Sign in black or blue on white paper, take a photo or scan it, then choose Signature. The signature is fitted into 7.5 × 2.5 cm, the paper turns white, and the JPG is 10–15 KB.'],
+      ['Can I use another size or KB limit?', 'Yes. Type any width and height in cm or pixels, and the smallest and largest KB the form allows.'],
+      ['Is my photo uploaded anywhere?', 'No. Everything happens in your browser, and the photo never leaves your phone or computer.'],
+      ['ફોટો 3.6 × 5 સે.મી. અને 15 KB થી ઓછો કેવી રીતે બનાવવો?', 'Photo પસંદ કરો, તમારો ફોટો ઉમેરો અને Download JPG દબાવો. ફોટો 3.6 સે.મી. પહોળો, 5 સે.મી. ઊંચો અને 10 થી 15 KB નો બને છે.'],
+      ['સહી 7.5 × 2.5 સે.મી. ની કેવી રીતે બનાવવી?', 'સફેદ કાગળ પર કાળી અથવા બ્લ્યુ પેનથી સહી કરો, ફોટો પાડો અને Signature પસંદ કરો. સહી 7.5 × 2.5 સે.મી. માં ગોઠવાઈ જાય છે અને કાગળ સફેદ થાય છે.'],
+    ],
+  },
+  {
     slug: 'tier-list-maker',
     /** Where the page's buttons go (the editor opens that tool). */
     cta: '/?open=tier',
