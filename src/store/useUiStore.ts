@@ -109,6 +109,8 @@ interface UiStore {
   animeNews: boolean;
   /** The Anime screenshot captions dialog. */
   screenshotCaptions: boolean;
+  /** Photo & signature for forms (exact cm size and KB range). */
+  formPhoto: boolean;
   /**
    * A finished file waiting for a tap to share it (the share sheet only opens right
    * after a tap, and long video exports outlast that).
@@ -140,6 +142,7 @@ interface UiStore {
   setTodayAnime: (open: boolean) => void;
   setAnimeNews: (open: boolean) => void;
   setScreenshotCaptions: (open: boolean) => void;
+  setFormPhoto: (open: boolean) => void;
   setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
   /** Ends the eyedropper, using `color` if one was picked. */
@@ -194,6 +197,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   todayAnime: false,
   animeNews: false,
   screenshotCaptions: false,
+  formPhoto: false,
   readyToShare: null,
 
   setHome: (home) => set({ home, mobilePanelOpen: false }),
@@ -221,6 +225,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setTodayAnime: (todayAnime) => set({ todayAnime }),
   setAnimeNews: (animeNews) => set({ animeNews }),
   setScreenshotCaptions: (screenshotCaptions) => set({ screenshotCaptions }),
+  setFormPhoto: (formPhoto) => set({ formPhoto }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>
     // The phone panel covers part of the design: hide it while picking.

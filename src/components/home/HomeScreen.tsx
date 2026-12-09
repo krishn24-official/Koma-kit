@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Clapperboard,
   FilePlus2,
+  IdCard,
   ImagePlus,
   LayoutGrid,
   LayoutTemplate,
@@ -89,6 +90,12 @@ const TOOLS: Tool[] = [
     title: 'Photo mosaic',
     text: 'One big picture made of many small ones',
     open: () => void useMosaicStore.getState().open(),
+  },
+  {
+    icon: IdCard,
+    title: 'Photo & signature for forms',
+    text: 'Exact size in cm and file size in KB, e.g. 3.6 × 5 cm, 10–15 KB',
+    open: () => useUiStore.getState().setFormPhoto(true),
   },
   {
     icon: LayoutGrid,
