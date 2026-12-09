@@ -7,6 +7,8 @@ import { GifDownloadOptions } from '@/components/gif/GifDownloadOptions';
 import { MosaicDownloadOptions } from '@/components/mosaic/MosaicDownloadOptions';
 import { TierDownloadOptions } from '@/components/tier/TierDownloadOptions';
 import { MangaDownloadOptions } from '@/components/manga/MangaDownloadOptions';
+import { FlipbookDownloadOptions } from '@/components/flipbook/FlipbookDownloadOptions';
+import { useFlipbookStore } from '@/store/useFlipbookStore';
 import { useChartStore } from '@/store/useChartStore';
 import { useMangaStore } from '@/store/useMangaStore';
 import { useTierStore } from '@/store/useTierStore';
@@ -32,6 +34,7 @@ export function DownloadDialog() {
   const chartOpen = useChartStore((s) => s.active);
   const tierOpen = useTierStore((s) => s.active);
   const mangaOpen = useMangaStore((s) => s.active);
+  const flipbookOpen = useFlipbookStore((s) => s.active);
 
   useEffect(() => {
     if (!open) return;
@@ -61,24 +64,28 @@ export function DownloadDialog() {
       >
         <div className="flex shrink-0 items-center justify-between border-b border-neutral-800 px-4 py-3">
           <h2 id="download-dialog-title" className="font-semibold">
-            {mangaOpen
-              ? 'Download video or panels'
-              : tierOpen
-                ? 'Download tier list'
-                : chartOpen
-                  ? 'Download chart'
-                  : gifOpen
-                    ? 'Download GIF'
-                    : mosaicOpen
-                      ? 'Download mosaic'
-                      : sheetOpen
-                        ? 'Download sheet'
-                        : 'Download'}
+            {flipbookOpen
+              ? 'Download flipbook'
+              : mangaOpen
+                ? 'Download video or panels'
+                : tierOpen
+                  ? 'Download tier list'
+                  : chartOpen
+                    ? 'Download chart'
+                    : gifOpen
+                      ? 'Download GIF'
+                      : mosaicOpen
+                        ? 'Download mosaic'
+                        : sheetOpen
+                          ? 'Download sheet'
+                          : 'Download'}
           </h2>
           <IconButton label="Close" icon={<X />} onClick={close} />
         </div>
         <div className="overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {mangaOpen ? (
+          {flipbookOpen ? (
+            <FlipbookDownloadOptions onDone={close} />
+          ) : mangaOpen ? (
             <MangaDownloadOptions onDone={close} />
           ) : tierOpen ? (
             <TierDownloadOptions onDone={close} />

@@ -350,6 +350,29 @@ const PAGES = [
       ['Are the frames full quality?', 'Yes. Each frame is saved at the size of the video itself.'],
     ],
   },
+  {
+    slug: 'flipbook-maker',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/?open=flipbook',
+    title: 'Free Flipbook Maker – Turn a Video or Drawings into a Flipbook | Koma Kit',
+    description:
+      'Make a flipbook animation online for free: each frame of a video or each of your drawings goes on a page, and the pages flip in 3D. Download as MP4 or GIF. No sign-up, no uploads.',
+    h1: 'Free flipbook maker',
+    lead: 'Put every frame of a clip, or each of your drawings, on its own page of a little book, then watch the pages flip so the picture moves, just like a paper flipbook. Download it as a video or a GIF to post.',
+    features: [
+      ['From a video', 'Pick part of a clip or an episode and it is cut into pages for you, 6 to 24 per second.'],
+      ['From your drawings', 'Add your own pictures or hand-drawn frames and put them in order.'],
+      ['Real page turns', 'Each page curls up from its edge, turns over the spine and lands on the pile, with light and shadow.'],
+      ['Your book', 'White or cream paper, page numbers, the desk color and the speed of flipping.'],
+      ['Any shape', 'Fit the book, or make it 9:16 for Reels and TikTok, square, or 16:9.'],
+      ['MP4 or GIF', 'Download a 1080p or 720p MP4, or a looping GIF.'],
+    ],
+    steps: ['Open the flipbook maker.', 'Choose part of a video, or add your pictures.', 'Pick the look and speed, then download.'],
+    faq: [
+      ['How many pages can a flipbook have?', 'Up to 200 pages. At 12 pages per second that is about 16 seconds of video.'],
+      ['Are my videos uploaded?', 'No. The video is cut into pages and the flipbook is made on your own device.'],
+    ],
+  },
 ];
 
 const esc = (s) =>

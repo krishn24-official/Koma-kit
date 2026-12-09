@@ -15,6 +15,9 @@ import { PostSetBar } from '@/components/editor/PostSetBar';
 import { TodayAnimeDialog } from '@/components/editor/TodayAnimeDialog';
 import { BatchBackgroundDialog } from '@/components/editor/BatchBackgroundDialog';
 import { PictureToolStartDialog } from '@/components/editor/PictureToolStartDialog';
+import { FlipbookMobilePanel, FlipbookSidebar } from '@/components/flipbook/FlipbookPanels';
+import { FlipbookWorkspace } from '@/components/flipbook/FlipbookWorkspace';
+import { useFlipbookStore } from '@/store/useFlipbookStore';
 import { FrameGrabber } from '@/components/framegrab/FrameGrabber';
 import { ShareReadyDialog } from '@/components/download/ShareReadyDialog';
 import { InstallBanner } from '@/components/layout/InstallBanner';
@@ -67,12 +70,21 @@ export default function App() {
   const chartOpen = useChartStore((s) => s.active);
   const mangaOpen = useMangaStore((s) => s.active);
   const tierOpen = useTierStore((s) => s.active);
+  const flipbookOpen = useFlipbookStore((s) => s.active);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       <Header />
       <div className="flex min-h-0 flex-1">
-        {mangaOpen ? (
+        {flipbookOpen ? (
+          <>
+            <FlipbookSidebar />
+            <main className="flex min-w-0 flex-1 flex-col">
+              <FlipbookWorkspace />
+              <FlipbookMobilePanel />
+            </main>
+          </>
+        ) : mangaOpen ? (
           <>
             <MangaSidebar />
             <main className="flex min-w-0 flex-1 flex-col">
