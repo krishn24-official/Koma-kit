@@ -14,19 +14,14 @@ import { ColorPicker } from '@/components/ui/ColorPicker';
 import { IconButton } from '@/components/ui/IconButton';
 import { PanelSection } from '@/components/ui/PanelSection';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Slider } from '@/components/ui/Slider';
 import { Toggle } from '@/components/ui/Toggle';
+import { flipDuration } from '@/utils/flipbook';
+import { formatTime } from '@/utils/timeline';
 import { MAX_PAGES, useFlipbookStore } from '@/store/useFlipbookStore';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import { FlipbookSources } from './FlipbookWorkspace';
-
-const SPEEDS = [
-  { value: 6, label: '6' },
-  { value: 8, label: '8' },
-  { value: 12, label: '12' },
-  { value: 15, label: '15' },
-  { value: 24, label: '24' },
-] as const;
 
 const PAPERS = [
   { value: 'white', label: 'White' },
@@ -146,19 +141,38 @@ export function FlipbookPagesPanel() {
 export function FlipbookLookPanel() {
   const options = useFlipbookStore((s) => s.options);
   const update = useFlipbookStore((s) => s.updateOptions);
+  const pages = useFlipbookStore((s) => s.pages.length);
   return (
     <PanelSection title="Flip">
       <div className="space-y-4">
         <div>
-          <p className="mb-2 text-sm text-neutral-300">Speed (pages per second)</p>
-          <SegmentedControl
-            ariaLabel="Pages per second"
-            options={SPEEDS}
+          <Slider
+            label="Flip speed"
+            min={2}
+            max={30}
+            step={1}
             value={options.speed}
             onChange={(speed) => update({ speed })}
+            formatValue={(v) => `${v} pages/s`}
           />
           <p className="mt-1.5 text-xs text-neutral-500">
-            Also how many pages each second of video makes.
+            {pages > 0
+              ? `${pages} pages flip in ${formatTime(flipDuration(pages, options.speed))}. `
+              : ''}
+            {options.speed === options.perSecond
+              ? 'Same pace as the video.'
+              : options.speed < options.perSecond
+                ? 'Slower than the video.'
+                : 'Faster than the video.'}{' '}
+            {options.speed !== options.perSecond && (
+              <button
+                type="button"
+                className="text-brand-400 underline-offset-2 hover:underline"
+                onClick={() => update({ speed: options.perSecond })}
+              >
+                Match the video
+              </button>
+            )}
           </p>
         </div>
         <div>

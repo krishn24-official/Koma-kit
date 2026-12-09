@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { IconButton } from '@/components/ui/IconButton';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { GIF_VIDEO_ACCEPT } from '@/components/gif/GifWorkspace';
 import { useContainerSize } from '@/hooks/useContainerSize';
 import { maxSeconds, useFlipbookStore, type FlipVideo } from '@/store/useFlipbookStore';
@@ -13,10 +14,19 @@ import {
   flipLayout,
   flipStateAt,
   frameRatio,
+  LEAD,
   pagesInFrame,
   PrintedPages,
 } from '@/utils/flipbook';
 import { formatTime } from '@/utils/timeline';
+
+const PER_SECOND = [
+  { value: 6, label: '6' },
+  { value: 8, label: '8' },
+  { value: 12, label: '12' },
+  { value: 15, label: '15' },
+  { value: 24, label: '24' },
+] as const;
 
 const rangeClass = cn(
   'relative block h-6 w-full cursor-pointer appearance-none bg-transparent',
@@ -157,7 +167,7 @@ function PartBar({ video, seek }: { video: FlipVideo; seek: (t: number) => void 
 function VideoPart({ video }: { video: FlipVideo }) {
   const from = useFlipbookStore((s) => s.from);
   const to = useFlipbookStore((s) => s.to);
-  const speed = useFlipbookStore((s) => s.options.speed);
+  const perSecond = useFlipbookStore((s) => s.options.perSecond);
   const cutting = useFlipbookStore((s) => s.cutting);
   const hasPages = useFlipbookStore((s) => s.pages.length > 0);
   const setRange = useFlipbookStore((s) => s.setRange);
@@ -205,8 +215,8 @@ function VideoPart({ video }: { video: FlipVideo }) {
   };
 
   const k = Math.min(box.width / video.width, box.height / video.height) || 0;
-  const pages = Math.max(1, Math.floor((to - from) * speed + 1e-6));
-  const longest = maxSeconds(speed);
+  const pages = Math.max(1, Math.floor((to - from) * perSecond + 1e-6));
+  const longest = maxSeconds(perSecond);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 sm:p-5">
@@ -314,8 +324,22 @@ function VideoPart({ video }: { video: FlipVideo }) {
             )}
           </div>
         )}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="text-sm text-neutral-300">Pages per second of video</span>
+          <SegmentedControl
+            ariaLabel="Pages per second of video"
+            options={PER_SECOND}
+            value={perSecond}
+            onChange={(perSecond) => {
+              useFlipbookStore.getState().updateOptions({ perSecond });
+              // Keep the part within the most pages.
+              const s = useFlipbookStore.getState();
+              s.setRange(s.from, s.to, 'from');
+            }}
+          />
+        </div>
         <p className="text-xs text-neutral-500">
-          {speed} pages for every second of video (change it in Flip, as Speed).
+          More pages make smoother motion. How fast the book flips is set in Flip, any time.
         </p>
       </div>
     </div>
@@ -338,7 +362,25 @@ function BookPreview() {
   const width = Math.max(0, Math.min(box.width, box.height * ratio));
   const height = width / ratio;
 
-  // Draws (and, while playing, plays) the book. Pages are printed as they are needed.
+  // The loop reads these each frame, so changing speed or desk doesn't restart it.
+  const live = useRef({ options, playing, duration });
+  live.current = { options, playing, duration };
+
+  // A new speed keeps the book on the same page.
+  const lastSpeed = useRef(options.speed);
+  useEffect(() => {
+    const before = lastSpeed.current;
+    lastSpeed.current = options.speed;
+    if (before === options.speed) return;
+    if (timeRef.current > LEAD) {
+      timeRef.current = LEAD + ((timeRef.current - LEAD) * before) / options.speed;
+      setTime(timeRef.current);
+    }
+  }, [options.speed]);
+
+  // Draws (and, while playing, plays) the book. Pages are printed as they are needed, and
+  // printed again only when their look (paper, numbers) or size changes.
+  const { paper, numbers } = options;
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || width <= 0 || pages.length === 0) return;
@@ -347,23 +389,26 @@ function BookPreview() {
     canvas.height = Math.round(height * dpr);
     const ctx = canvas.getContext('2d')!;
     const layout = flipLayout(canvas.width, canvas.height, pictureRatio);
-    const printed = new PrintedPages(pages, layout, options, 14);
+    const printed = new PrintedPages(
+      pages,
+      layout,
+      { ...live.current.options, paper, numbers },
+      14,
+    );
     let frame = 0;
     let last = performance.now();
     const draw = (now: number) => {
-      if (playing) {
+      const { options: look, playing: on, duration: length } = live.current;
+      if (on) {
         timeRef.current += (now - last) / 1000;
-        // Loops, with the end held a moment.
-        if (timeRef.current > duration) timeRef.current = 0;
+        if (timeRef.current > length) timeRef.current = 0;
         setTime(timeRef.current);
       }
       last = now;
-      const t = timeRef.current;
+      const t = Math.min(timeRef.current, length);
       // Get the pages just ahead ready too, so they are there when needed.
-      pagesInFrame(flipStateAt(pages.length, options.speed, t + 0.3)).forEach((i) =>
-        printed.peek(i),
-      );
-      drawFlipFrame(ctx, layout, pages.length, t, options, (i) => printed.peek(i));
+      pagesInFrame(flipStateAt(pages.length, look.speed, t + 0.3)).forEach((i) => printed.peek(i));
+      drawFlipFrame(ctx, layout, pages.length, t, look, (i) => printed.peek(i));
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
@@ -371,7 +416,7 @@ function BookPreview() {
       cancelAnimationFrame(frame);
       printed.close();
     };
-  }, [pages, options, width, height, pictureRatio, playing, duration]);
+  }, [pages, width, height, pictureRatio, paper, numbers]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 sm:p-5">

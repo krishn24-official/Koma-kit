@@ -21,7 +21,7 @@ export interface FlipLook {
 }
 
 /** Seconds on the first page before the flipping starts. */
-const LEAD = 0.6;
+export const LEAD = 0.6;
 /** Seconds on the last page at the end. */
 const TAIL = 1;
 /** Share of a page's width of the pile at the left that is in view. */

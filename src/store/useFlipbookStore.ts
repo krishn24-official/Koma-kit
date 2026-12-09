@@ -33,6 +33,8 @@ export interface FlipVideo {
 }
 
 export interface FlipOptions extends FlipLook {
+  /** Pages cut from each second of video (the flip speed, `speed`, can differ). */
+  perSecond: number;
   shape: FlipShape;
   format: 'mp4' | 'gif';
   /** MP4 short side. */
@@ -46,6 +48,7 @@ export interface FlipOptions extends FlipLook {
 const OPTIONS_KEY = 'koma-flipbook-options';
 const DEFAULT_OPTIONS: FlipOptions = {
   speed: 12,
+  perSecond: 12,
   paper: 'white',
   desk: '#3b2f2a',
   numbers: true,
@@ -103,8 +106,8 @@ interface FlipbookStore {
   updateOptions: (patch: Partial<FlipOptions>) => void;
 }
 
-/** Longest part of a video, at the current speed. */
-export const maxSeconds = (speed: number) => MAX_PAGES / speed;
+/** Longest part of a video, at `perSecond` pages a second. */
+export const maxSeconds = (perSecond: number) => MAX_PAGES / perSecond;
 
 export const useFlipbookStore = create<FlipbookStore>()((set, get) => ({
   active: false,
@@ -141,7 +144,7 @@ export const useFlipbookStore = create<FlipbookStore>()((set, get) => ({
         video: { file, src, name: file.name, ...info },
         from: 0,
         // The whole video, or as much as fits.
-        to: Math.min(info.duration, maxSeconds(get().options.speed)),
+        to: Math.min(info.duration, maxSeconds(get().options.perSecond)),
         view: 'video',
       });
     } catch {
@@ -156,8 +159,8 @@ export const useFlipbookStore = create<FlipbookStore>()((set, get) => ({
 
   setRange: (from, to, keep) => {
     const duration = get().video?.duration ?? 0;
-    const longest = maxSeconds(get().options.speed);
-    const shortest = Math.min(duration, 2 / get().options.speed);
+    const longest = maxSeconds(get().options.perSecond);
+    const shortest = Math.min(duration, 2 / get().options.perSecond);
     let a = clamp(from, 0, duration);
     let b = clamp(to, 0, duration);
     if (b - a < shortest) {
@@ -185,16 +188,18 @@ export const useFlipbookStore = create<FlipbookStore>()((set, get) => ({
     set({ cutting: { done: 0, total: 1, cancel } });
     try {
       const { cutVideo } = await import('@/utils/flipbookVideo');
-      const end = Math.min(to, from + room / options.speed);
+      const end = Math.min(to, from + room / options.perSecond);
       const cut = await cutVideo(
         video.file,
         from,
         end,
-        options.speed,
+        options.perSecond,
         (done, total) => set({ cutting: { done, total, cancel } }),
         controller.signal,
       );
       const added = cut.map((c) => ({ ...c, id: createId(), url: URL.createObjectURL(c.blob) }));
+      // A new book flips at the video's own pace; after that the speed is the user's.
+      if (pages.length === 0) get().updateOptions({ speed: options.perSecond });
       set((s) => ({ pages: [...s.pages, ...added], view: 'book', selectedId: null }));
       if (end < to) showToast(`Stopped at ${MAX_PAGES} pages`, 'info');
     } catch (error) {
