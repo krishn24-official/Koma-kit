@@ -77,6 +77,34 @@ function grayPlane(source: CanvasImageSource, w: number, h: number, sigma: numbe
   return out;
 }
 
+/**
+ * Clean ink lines along the picture's edges (XDoG): how light each pixel is, 1 = paper,
+ * 0 = full black. `detail` is the line width as a share of the long side; `strength`
+ * (0–1) turns fainter edges into lines too.
+ */
+export function inkLines(
+  source: CanvasImageSource,
+  w: number,
+  h: number,
+  detail: number,
+  strength: number,
+): Float32Array {
+  const sigma = Math.max(0.3, Math.max(w, h) * detail);
+  const fine = grayPlane(source, w, h, sigma);
+  const wide = grayPlane(source, w, h, sigma * 1.6);
+  // Smaller threshold = more (and fainter) edges become lines.
+  const threshold = 0.035 - strength * 0.03;
+  const sharpness = 60;
+  const tone = new Float32Array(w * h);
+  for (let i = 0; i < tone.length; i++) {
+    // Negative where this side of an edge is darker than its surroundings.
+    const edge = fine[i]! - wide[i]!;
+    const d = -edge - threshold;
+    tone[i] = d <= 0 ? 1 : 1 - Math.tanh(d * sharpness);
+  }
+  return tone;
+}
+
 /** `source` (w × h) as line art, as a new canvas of the same size. */
 export function lineArt(
   source: CanvasImageSource,
@@ -108,17 +136,7 @@ export function lineArt(
       tone[i] = dodge ** power;
     }
   } else {
-    const fine = grayPlane(source, w, h, sigma);
-    const wide = grayPlane(source, w, h, sigma * 1.6);
-    // Smaller threshold = more (and fainter) edges become lines.
-    const threshold = 0.035 - settings.strength * 0.03;
-    const sharpness = 60;
-    for (let i = 0; i < tone.length; i++) {
-      // Negative where this side of an edge is darker than its surroundings.
-      const edge = fine[i]! - wide[i]!;
-      const d = -edge - threshold;
-      tone[i] = d <= 0 ? 1 : 1 - Math.tanh(d * sharpness);
-    }
+    tone.set(inkLines(source, w, h, settings.detail, settings.strength));
   }
 
   const mix = settings.color;

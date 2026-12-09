@@ -15,14 +15,14 @@ const signed = (v: number) => {
 
 const close = () => useUiStore.getState().setScreentone(null);
 
-/** Manga screentone: black-and-white manga print with dots or lines for the tones. */
+/** Manga filter: black-and-white manga print with ink outlines and dot or line tones. */
 export function ScreentoneDialog() {
   const target = useUiStore((s) => s.screentone);
   return (
     <PictureLookDialog
       target={target}
       onClose={close}
-      title="Manga screentone"
+      title="Manga filter"
       initial={DEFAULT_SCREENTONE}
       render={screentone}
       fileSuffix="manga"
@@ -52,6 +52,15 @@ export function ScreentoneDialog() {
             value={settings.brightness}
             onChange={(brightness) => set({ brightness })}
             formatValue={signed}
+          />
+          <Slider
+            label="Ink outlines"
+            min={0}
+            max={1}
+            step={0.05}
+            value={settings.outline ?? 0}
+            onChange={(outline) => set({ outline })}
+            formatValue={(v) => (v === 0 ? 'None' : `${Math.round(v * 100)}%`)}
           />
           <Slider
             label="Solid blacks"

@@ -17,7 +17,7 @@ export type ObjectRemoveTarget =
   { kind: 'element'; id: string } | { kind: 'cell'; index: number; itemId: string };
 
 /** A picture tool a link can open (from a search landing page). */
-export type PictureTool = 'bgRemove' | 'objectRemove' | 'upscale';
+export type PictureTool = 'bgRemove' | 'objectRemove' | 'upscale' | 'manga';
 
 export type PanelId = 'layout' | 'canvas' | 'style' | 'elements' | 'templates';
 export type ToastTone = 'info' | 'success' | 'error';

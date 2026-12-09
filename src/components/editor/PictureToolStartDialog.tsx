@@ -1,4 +1,4 @@
-import { Eraser, ImagePlus, ImageUpscale, Wand2, X } from 'lucide-react';
+import { BookImage, Eraser, ImagePlus, ImageUpscale, Wand2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
@@ -26,6 +26,11 @@ const TOOLS: Record<PictureTool, { title: string; text: string; icon: React.Reac
     text: 'Choose a picture to make larger and sharper.',
     icon: <ImageUpscale />,
   },
+  manga: {
+    title: 'Manga filter',
+    text: 'Choose a photo to turn into black-and-white manga art.',
+    icon: <BookImage />,
+  },
 };
 
 /** Opens `tool` on the picture at `target`. */
@@ -34,6 +39,7 @@ function openTool(tool: PictureTool, target: ObjectRemoveTarget) {
   ui.setPictureToolStart(null);
   if (tool === 'bgRemove') ui.setBgRemove(target);
   else if (tool === 'objectRemove') ui.setObjectRemove(target);
+  else if (tool === 'manga') ui.setScreentone(target);
   else ui.setUpscale(target);
 }
 
@@ -42,7 +48,7 @@ const keyOf = (p: DesignPicture) =>
 
 /**
  * The first step of a picture tool opened by a link (?open=remove-bg, remove-object,
- * upscale): pick a new picture, or one already in the design. A new picture goes into
+ * upscale, manga-filter): pick a new picture, or one already in the design. A new picture goes into
  * the first empty box, or onto the canvas when every box is full, so the design that
  * was there is kept. A browser only opens its file picker after a tap, so the link
  * can't open it by itself.

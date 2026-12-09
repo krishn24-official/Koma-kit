@@ -26,6 +26,7 @@ const PICTURE_TOOLS: Record<string, PictureTool> = {
   'remove-bg': 'bgRemove',
   'remove-object': 'objectRemove',
   upscale: 'upscale',
+  'manga-filter': 'manga',
 };
 
 /** What the phone's Share menu sends to the installed app (see manifest.webmanifest). */

@@ -284,6 +284,31 @@ const PAGES = [
     ],
   },
   {
+    slug: 'photo-to-manga',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/?open=manga-filter',
+    title: 'Photo to Manga Filter – Turn Any Picture into Manga Art, Free | Koma Kit',
+    description:
+      'Turn a photo or anime screenshot into black-and-white manga art with ink outlines, solid blacks and screentone dots. Free, runs on your device, no uploads, no sign-up, no watermark.',
+    h1: 'Photo to manga filter',
+    lead: 'Turn a photo, selfie or anime screenshot into a black-and-white manga panel: ink outlines along the edges, solid blacks in the shadows and printed screentone dots for everything in between. It runs in your browser, so your pictures are never uploaded.',
+    features: [
+      ['Ink outlines', 'Clean black lines along the edges, from light sketch lines to bold inking.'],
+      ['Screentone dots or lines', 'Mid-tones become printed dots or lines on a 45° grid, like a real manga page.'],
+      ['Solid blacks', 'Hair, shadows and dark clothes turn into solid ink, so the picture reads at a glance.'],
+      ['Works on dull photos', 'The light range is stretched first, so even a gray, low-contrast photo gets clear blacks and white paper.'],
+      ['Live preview', 'Change the dot size, brightness, outlines and blacks and see the result straight away.'],
+      ['Straight into your design', 'Add speech bubbles, speed lines and text, or put it in a manga collage. Undo brings the original back.'],
+    ],
+    steps: ['Open the filter and choose a photo.', 'Set the outlines, dots and blacks.', 'Add speech bubbles and download your manga panel.'],
+    faq: [
+      ['Is the manga filter free?', 'Yes. No sign-up and no watermark, and it works on phones and computers.'],
+      ['Are my photos uploaded?', 'No. The filter runs in your browser, so the picture never leaves your device.'],
+      ['Which photos work best?', 'Clear photos with good light and a simple background. Faces close up and outdoor scenes come out especially well.'],
+      ['Can I make a whole manga page?', 'Yes. Put several pictures in a manga layout with slanted panels, use the filter on each one, then add speech bubbles.'],
+    ],
+  },
+  {
     slug: 'tier-list-maker',
     /** Where the page's buttons go (the editor opens that tool). */
     cta: '/?open=tier',
