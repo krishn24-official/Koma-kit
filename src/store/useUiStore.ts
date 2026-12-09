@@ -16,6 +16,9 @@ export type DrawTarget =
 export type ObjectRemoveTarget =
   { kind: 'element'; id: string } | { kind: 'cell'; index: number; itemId: string };
 
+/** A picture tool a link can open (from a search landing page). */
+export type PictureTool = 'bgRemove' | 'objectRemove' | 'upscale';
+
 export type PanelId = 'layout' | 'canvas' | 'style' | 'elements' | 'templates';
 export type ToastTone = 'info' | 'success' | 'error';
 
@@ -94,6 +97,8 @@ interface UiStore {
   posterLook: ObjectRemoveTarget | null;
   /** Remove background from several pictures at once: open or not. */
   batchCutout: boolean;
+  /** Asking which picture to open in this tool (a link opened it), or null. */
+  pictureToolStart: PictureTool | null;
   /** One post per picture: open or not. */
   batchPosts: boolean;
   /** The emoji picker: open or not. */
@@ -125,6 +130,7 @@ interface UiStore {
   setCharFront: (target: ObjectRemoveTarget | null) => void;
   setPosterLook: (target: ObjectRemoveTarget | null) => void;
   setBatchCutout: (open: boolean) => void;
+  setPictureToolStart: (tool: PictureTool | null) => void;
   setBatchPosts: (open: boolean) => void;
   setEmojiPicker: (open: boolean) => void;
   setTodayAnime: (open: boolean) => void;
@@ -176,6 +182,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   charFront: null,
   posterLook: null,
   batchCutout: false,
+  pictureToolStart: null,
   batchPosts: false,
   emojiPicker: false,
   todayAnime: false,
@@ -200,6 +207,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setCharFront: (charFront) => set({ charFront }),
   setPosterLook: (posterLook) => set({ posterLook }),
   setBatchCutout: (batchCutout) => set({ batchCutout }),
+  setPictureToolStart: (pictureToolStart) => set({ pictureToolStart }),
   setBatchPosts: (batchPosts) => set({ batchPosts }),
   setEmojiPicker: (emojiPicker) => set({ emojiPicker }),
   setTodayAnime: (todayAnime) => set({ todayAnime }),

@@ -14,6 +14,7 @@ import { EmojiPicker } from '@/components/editor/EmojiPicker';
 import { PostSetBar } from '@/components/editor/PostSetBar';
 import { TodayAnimeDialog } from '@/components/editor/TodayAnimeDialog';
 import { BatchBackgroundDialog } from '@/components/editor/BatchBackgroundDialog';
+import { PictureToolStartDialog } from '@/components/editor/PictureToolStartDialog';
 import { FrameGrabber } from '@/components/framegrab/FrameGrabber';
 import { ShareReadyDialog } from '@/components/download/ShareReadyDialog';
 import { InstallBanner } from '@/components/layout/InstallBanner';
@@ -152,6 +153,7 @@ export default function App() {
       <EmojiPicker />
       <TodayAnimeDialog />
       <BatchBackgroundDialog />
+      <PictureToolStartDialog />
       <ShareReadyDialog />
       <InstallBanner />
       <Toast />

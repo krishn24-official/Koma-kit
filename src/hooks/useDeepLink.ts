@@ -8,7 +8,7 @@ import { useFrameGrabStore } from '@/store/useFrameGrabStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
-import { useUiStore, type PanelId } from '@/store/useUiStore';
+import { useUiStore, type PanelId, type PictureTool } from '@/store/useUiStore';
 
 /** `?open=…` values that open a panel (on phones, the panel is opened too). */
 const PANELS: Record<string, PanelId> = {
@@ -18,6 +18,13 @@ const PANELS: Record<string, PanelId> = {
   style: 'style',
   elements: 'elements',
   templates: 'templates',
+};
+
+/** Picture tools a link can open; each asks for the picture first. */
+const PICTURE_TOOLS: Record<string, PictureTool> = {
+  'remove-bg': 'bgRemove',
+  'remove-object': 'objectRemove',
+  upscale: 'upscale',
 };
 
 /** What the phone's Share menu sends to the installed app (see manifest.webmanifest). */
@@ -66,7 +73,11 @@ export function useDeepLink(): void {
     else if (open === 'frames') void useFrameGrabStore.getState().show();
     // The sheet starts with the open design: wait until the last one is back.
     else if (open === 'sheet') void lastDesignRestored.then(() => useSheetStore.getState().open());
-    else {
+    else if (PICTURE_TOOLS[open]) {
+      // After the last design is back, so its pictures can be offered too.
+      const tool = PICTURE_TOOLS[open];
+      void lastDesignRestored.then(() => useUiStore.getState().setPictureToolStart(tool));
+    } else {
       const panel = PANELS[open];
       if (panel) useUiStore.setState({ activePanel: panel, mobilePanelOpen: true });
     }

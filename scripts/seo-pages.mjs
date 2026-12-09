@@ -216,7 +216,7 @@ const PAGES = [
   {
     slug: 'background-remover',
     /** Where the page's buttons go (the editor opens that tool). */
-    cta: '/',
+    cta: '/?open=remove-bg',
     title: 'Free Background Remover – AI, No Uploads, No Watermark | Koma Kit',
     description:
       'Remove the background from photos and anime characters for free. AI cut-out that runs on your device, so pictures are never uploaded. Do many pictures at once. No sign-up.',
@@ -230,7 +230,7 @@ const PAGES = [
       ['Blur instead', 'Keep the background but blur and darken it so the subject stands out.'],
       ['Use the cut-out', 'Put the cut-out on a new background, in front of text, or into a poster.'],
     ],
-    steps: ['Add a picture to the editor.', 'Tap it and choose Remove background.', 'Pick Photo or Anime, then use or download the result.'],
+    steps: ['Open the tool and choose a picture.', 'Pick Photo or Anime and let it cut out the background.', 'Tap leftovers away, then use or download the result.'],
     faq: [
       ['Why does it download something the first time?', 'The AI model is downloaded once and kept on your device, so later cut-outs are quick and work without sending your pictures anywhere. Wi-Fi is best for that first download.'],
       ['Does it work on anime screenshots?', 'Yes. Pick the anime model for anime and drawn characters; it is made for them.'],
@@ -239,7 +239,7 @@ const PAGES = [
   {
     slug: 'object-remover',
     /** Where the page's buttons go (the editor opens that tool). */
-    cta: '/',
+    cta: '/?open=remove-object',
     title: 'Free Object Remover – Erase Text, Logos & People | Koma Kit',
     description:
       'Remove unwanted objects, text, logos and people from photos for free. Paint over them and AI fills the gap. Runs on your device, no uploads, no sign-up, no watermark.',
@@ -253,7 +253,7 @@ const PAGES = [
       ['On your device', 'The AI runs in your browser. Your photo is never uploaded.'],
       ['Keep editing', 'Then crop, upscale, add text or put the photo into a collage.'],
     ],
-    steps: ['Add a picture to the editor.', 'Tap it and choose Remove object.', 'Paint over what to remove and apply.'],
+    steps: ['Open the tool and choose a picture.', 'Paint over what to remove.', 'Let AI fill it in, then keep editing or download.'],
     faq: [
       ['Can it remove big things?', 'Small things work best. Large areas can come out smeared, so remove them a piece at a time.'],
       ['Why does it download something the first time?', 'The AI model is downloaded once and kept on your device, so your photos never have to be sent anywhere.'],
@@ -262,7 +262,7 @@ const PAGES = [
   {
     slug: 'image-upscaler',
     /** Where the page's buttons go (the editor opens that tool). */
-    cta: '/',
+    cta: '/?open=upscale',
     title: 'Free AI Image Upscaler for Anime & Art – 4×, No Uploads | Koma Kit',
     description:
       'Make small or blurry anime pictures, screenshots and drawings 2× or 4× larger and sharper with AI. Runs on your device, no uploads, no sign-up, no watermark.',
@@ -276,11 +276,78 @@ const PAGES = [
       ['On your device', 'Upscaling happens in your browser. Nothing is sent to a server.'],
       ['Straight into your design', 'The sharper picture replaces the small one in your poster or collage. Undo brings the original back.'],
     ],
-    steps: ['Add a picture to the editor.', 'Tap it and choose Upscale.', 'Pick 2× or 4×, compare, and use the sharper picture.'],
+    steps: ['Open the tool and choose a picture.', 'Pick 2× or 4× and compare the close-up.', 'Use the sharper picture in your design.'],
     faq: [
       ['Does it work on real photos?', 'It is made for anime, cartoons and drawn pictures. Photos of people and places can come out looking painted.'],
       ['Why does it download something the first time?', 'The AI model is downloaded once and kept on your device, so later upscales start straight away and your pictures never leave it.'],
       ['How long does it take?', 'A few seconds on a computer. Large pictures can take up to a minute on a phone.'],
+    ],
+  },
+  {
+    slug: 'tier-list-maker',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/?open=tier',
+    title: 'Free Anime Tier List Maker – AniList Search, No Sign-Up | Koma Kit',
+    description:
+      'Make anime, manga and character tier lists for free. Search AniList for covers or use your own pictures, drag them into S, A, B rows and download in HD. No sign-up, no watermark.',
+    h1: 'Free anime tier list maker',
+    lead: 'Rank anime, manga, characters or anything else in S, A, B, C rows. Find covers and characters on AniList or add your own pictures, drag them into place, and download a sharp tier list to post.',
+    features: [
+      ['Search AniList', 'Find anime, manga and characters by name and add their pictures in one tap.'],
+      ['Your own pictures', 'Upload any pictures to rank games, foods, songs or anything else.'],
+      ['Quick start', 'Add a whole season’s top 20 anime at once, then rank them.'],
+      ['Drag to rank', 'Drag pictures between rows, on a phone or a computer.'],
+      ['Make it yours', 'Ready-made rows, your own labels and row colors, a title, fonts, square or tall pictures, and names on pictures.'],
+      ['Download or keep editing', 'Save as PNG or JPG, or add the tier list to a design. It stays in your browser between visits.'],
+    ],
+    steps: ['Open the tier list maker.', 'Search AniList or add your own pictures.', 'Drag them into rows and download.'],
+    faq: [
+      ['Is my tier list saved?', 'Yes. It is kept in this browser on your device, so it is still there when you come back.'],
+      ['Can I make a character tier list?', 'Yes. Switch the search to Characters to find them on AniList.'],
+    ],
+  },
+  {
+    slug: 'anime-season-chart',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/?open=chart',
+    title: 'Anime Season Chart Maker – Airing Schedule by Weekday | Koma Kit',
+    description:
+      'Make an anime season chart from AniList in seconds: every show of the season by weekday or as a grid, with covers, studios and air times. Free, no sign-up, download in HD.',
+    h1: 'Anime season chart maker',
+    lead: 'Pick a season and year and get a chart of its anime with covers from AniList, laid out by the weekday they air or as a grid. Change the look, then download it or put it into a poster.',
+    features: [
+      ['Any season', 'Winter, spring, summer or fall of any year, straight from AniList.'],
+      ['By weekday or grid', 'Show what airs each day of the week, or every cover in a grid.'],
+      ['Your time zone', 'Air days in Japan time or in your own time.'],
+      ['Choose the shows', 'TV, movies, web (ONA), specials and shorts, sorted by popularity, start date or A–Z.'],
+      ['Titles your way', 'Romaji, English or Japanese titles, with the studio under each if you like.'],
+      ['Your look', 'Heading, fonts, colors and covers per row. Download as PNG or JPG, or add it to a design.'],
+    ],
+    steps: ['Open the season chart.', 'Pick the season, year and kinds of show.', 'Choose the layout and colors, then download.'],
+    faq: [
+      ['Where does the list of shows come from?', 'From AniList, the anime database, so new and upcoming seasons are there as soon as AniList has them.'],
+    ],
+  },
+  {
+    slug: 'video-to-image',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/?open=frames',
+    title: 'Video to Image – Grab Exact Frames from a Video, Free | Koma Kit',
+    description:
+      'Save exact frames from a video as pictures. Step one frame at a time, grab as many as you want and save or share them. Free, runs in your browser, no uploads.',
+    h1: 'Video to image: grab frames from a video',
+    lead: 'Find the perfect moment in a clip or an episode and save it as a picture. Step through the video one frame at a time, grab every frame you like, then save them or drop them straight into a collage.',
+    features: [
+      ['Frame by frame', 'Step forward or back one frame, or one second, to land on the exact moment.'],
+      ['Grab many', 'Collect several frames as you go, then save them all at once.'],
+      ['Save or share', 'Save the frames as JPG pictures or share them from your phone.'],
+      ['Straight into a design', 'Fill the empty boxes of a collage or poster with the frames you grabbed.'],
+      ['Private', 'The video is played on your device. Nothing is uploaded.'],
+      ['Works with MP4 and WebM', 'Open the videos you already have, on a phone or a computer.'],
+    ],
+    steps: ['Open the frame grabber and choose a video.', 'Step to the moment you want and grab it.', 'Save, share or put the frames into a design.'],
+    faq: [
+      ['Are the frames full quality?', 'Yes. Each frame is saved at the size of the video itself.'],
     ],
   },
 ];
