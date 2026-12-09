@@ -6,6 +6,7 @@ import {
   Download,
   Film,
   Layers,
+  Music,
   Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -21,6 +22,7 @@ import { formatTime } from '@/utils/timeline';
 import { MAX_PAGES, useFlipbookStore } from '@/store/useFlipbookStore';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
+import { FlipbookSoundPanel } from './FlipbookSoundPanel';
 import { FlipbookSources } from './FlipbookWorkspace';
 
 const PAPERS = [
@@ -216,15 +218,17 @@ export function FlipbookSidebar() {
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4">
         <FlipbookPagesPanel />
         <FlipbookLookPanel />
+        <FlipbookSoundPanel />
       </div>
     </aside>
   );
 }
 
-type Tab = 'pages' | 'look';
+type Tab = 'pages' | 'look' | 'sound';
 const TABS = [
   { id: 'pages', label: 'Pages', icon: Layers },
   { id: 'look', label: 'Flip', icon: BookOpenText },
+  { id: 'sound', label: 'Sound', icon: Music },
 ] as const;
 
 /** Phone: two tabs that open the panels under the preview. */
@@ -242,10 +246,16 @@ export function FlipbookMobilePanel() {
     <div className="shrink-0 md:hidden">
       {open && (
         <div className="max-h-[45dvh] overflow-y-auto overscroll-contain border-t border-neutral-800 bg-neutral-900 p-4">
-          {tab === 'pages' ? <FlipbookPagesPanel /> : <FlipbookLookPanel />}
+          {tab === 'pages' ? (
+            <FlipbookPagesPanel />
+          ) : tab === 'look' ? (
+            <FlipbookLookPanel />
+          ) : (
+            <FlipbookSoundPanel />
+          )}
         </div>
       )}
-      <nav className="grid grid-cols-2 border-t border-neutral-800 bg-neutral-950 px-1 pb-[env(safe-area-inset-bottom)]">
+      <nav className="grid grid-cols-3 border-t border-neutral-800 bg-neutral-950 px-1 pb-[env(safe-area-inset-bottom)]">
         {TABS.map(({ id, label, icon: Icon }) => {
           const active = open && tab === id;
           return (

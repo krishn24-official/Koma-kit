@@ -4,7 +4,9 @@
  * maker. Pages stay in memory only.
  */
 import { create } from 'zustand';
-import type { FlipLook, FlipShape } from '@/utils/flipbook';
+import { decodeAudioFile } from '@/utils/audio';
+import { LEAD, type FlipLook, type FlipShape } from '@/utils/flipbook';
+import type { FlipSound } from '@/utils/flipbookSound';
 import { createId } from '@/utils/id';
 import { readVideoInfo } from '@/utils/media';
 import { useEditorStore } from './useEditorStore';
@@ -43,6 +45,10 @@ export interface FlipOptions extends FlipLook {
   gifSize: number;
   gifFps: number;
   fileName: string;
+  /** A soft paper sound as each page is let go. */
+  rustle: boolean;
+  /** 0–1. */
+  rustleVolume: number;
 }
 
 const OPTIONS_KEY = 'koma-flipbook-options';
@@ -58,6 +64,8 @@ const DEFAULT_OPTIONS: FlipOptions = {
   gifSize: 480,
   gifFps: 15,
   fileName: 'flipbook',
+  rustle: false,
+  rustleVolume: 0.6,
 };
 
 function readOptions(): FlipOptions {
@@ -89,6 +97,12 @@ interface FlipbookStore {
   /** While a video is being cut into pages. */
   cutting: { done: number; total: number; cancel: () => void } | null;
   options: FlipOptions;
+  /** Music or the video's sound under the book (in the preview and the MP4). */
+  sound: FlipSound | null;
+  /** Opening a sound. */
+  soundLoading: boolean;
+  /** The part of the video the book's first pages were cut from, for its sound. */
+  firstCut: { from: number; to: number; perSecond: number } | null;
 
   open: () => void;
   close: () => void;
@@ -104,6 +118,11 @@ interface FlipbookStore {
   select: (id: string | null) => void;
   setView: (view: 'video' | 'book') => void;
   updateOptions: (patch: Partial<FlipOptions>) => void;
+  setSoundFile: (file: File) => Promise<void>;
+  /** Puts the sound of the part of the video the pages came from under the book. */
+  takeVideoSound: () => Promise<void>;
+  updateSound: (patch: Partial<FlipSound>) => void;
+  removeSound: () => void;
 }
 
 /** Longest part of a video, at `perSecond` pages a second. */
@@ -120,6 +139,9 @@ export const useFlipbookStore = create<FlipbookStore>()((set, get) => ({
   view: 'book',
   cutting: null,
   options: readOptions(),
+  sound: null,
+  soundLoading: false,
+  firstCut: null,
 
   open: () => {
     useEditorStore.getState().clearSelection();
@@ -199,7 +221,10 @@ export const useFlipbookStore = create<FlipbookStore>()((set, get) => ({
       );
       const added = cut.map((c) => ({ ...c, id: createId(), url: URL.createObjectURL(c.blob) }));
       // A new book flips at the video's own pace; after that the speed is the user's.
-      if (pages.length === 0) get().updateOptions({ speed: options.perSecond });
+      if (pages.length === 0) {
+        get().updateOptions({ speed: options.perSecond });
+        set({ firstCut: { from, to: end, perSecond: options.perSecond } });
+      }
       set((s) => ({ pages: [...s.pages, ...added], view: 'book', selectedId: null }));
       if (end < to) showToast(`Stopped at ${MAX_PAGES} pages`, 'info');
     } catch (error) {
@@ -265,7 +290,7 @@ export const useFlipbookStore = create<FlipbookStore>()((set, get) => ({
   clearPages: () =>
     set((s) => {
       s.pages.forEach((p) => URL.revokeObjectURL(p.url));
-      return { pages: [], selectedId: null, view: s.video ? 'video' : 'book' };
+      return { pages: [], selectedId: null, firstCut: null, view: s.video ? 'video' : 'book' };
     }),
 
   select: (selectedId) => set({ selectedId }),
@@ -281,4 +306,67 @@ export const useFlipbookStore = create<FlipbookStore>()((set, get) => ({
       }
       return { options };
     }),
+
+  setSoundFile: async (file) => {
+    set({ soundLoading: true });
+    try {
+      const buffer = await decodeAudioFile(file);
+      set({
+        sound: {
+          name: file.name,
+          buffer,
+          fromVideo: false,
+          pace: null,
+          offset: 0,
+          delay: 0,
+          volume: 1,
+          fadeIn: false,
+          fadeOut: true,
+        },
+      });
+    } catch {
+      useUiStore
+        .getState()
+        .showToast("This browser can't play that sound. Try an MP3 or M4A file", 'error');
+    } finally {
+      set({ soundLoading: false });
+    }
+  },
+
+  takeVideoSound: async () => {
+    const { video, firstCut } = get();
+    if (!video || !firstCut) return;
+    set({ soundLoading: true });
+    try {
+      const { readVideoSound } = await import('@/utils/flipbookVideo');
+      // The first page shows for a moment before the flipping starts, so the sound
+      // starts that much earlier in the video (or comes in a little late).
+      const start = Math.max(0, firstCut.from - LEAD);
+      const end = Math.min(video.duration, firstCut.to + 2);
+      const buffer = await readVideoSound(video.file, start, end);
+      set({
+        sound: {
+          name: `Sound of ${video.name}`,
+          buffer,
+          fromVideo: true,
+          pace: firstCut.perSecond,
+          offset: 0,
+          delay: start - (firstCut.from - LEAD),
+          volume: 1,
+          fadeIn: false,
+          fadeOut: false,
+        },
+      });
+    } catch (error) {
+      console.error(error);
+      useUiStore
+        .getState()
+        .showToast(error instanceof Error ? error.message : "Couldn't read the sound", 'error');
+    } finally {
+      set({ soundLoading: false });
+    }
+  },
+
+  updateSound: (patch) => set((s) => (s.sound ? { sound: { ...s.sound, ...patch } } : s)),
+  removeSound: () => set({ sound: null }),
 }));
