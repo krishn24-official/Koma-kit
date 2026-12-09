@@ -8,7 +8,7 @@ import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
 import type { PixelRect, Polygon } from '@/types';
 import { cellOutlinePath } from '@/utils/layoutMath';
-import { boxFadeCss } from '@/utils/background';
+import { boxFadeCss, clearSpot } from '@/utils/background';
 import { adjustFilter, fadeMaskStyle, outlineFilter, strokeFilter } from '@/utils/pictureEffects';
 import { ToneFilter, useToneFilterId } from './ToneFilter';
 import { formatTime } from '@/utils/timeline';
@@ -166,6 +166,7 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
               selected={isSelected}
               upcomingLabel={upcoming ? `Starts at ${formatTime(upcoming.start)}` : undefined}
               onChoose={() => inputRef.current?.click()}
+              spot={clearSpot(fade)}
               onPaste={
                 canReadClipboard()
                   ? () => void pasteFromClipboard({ kind: 'cell', index })

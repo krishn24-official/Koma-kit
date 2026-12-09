@@ -516,6 +516,11 @@ export interface BoxFade {
   from: 'left' | 'right' | 'top' | 'bottom' | 'sides' | 'full';
   /** How far across the box the fade reaches, 0–1. */
   reach: number;
+  /**
+   * Share of the reach that stays at full strength before fading out (text over a solid
+   * part stays readable on any picture). Missing = 0: it fades from the very edge.
+   */
+  hold?: number;
 }
 
 export type Selection = { kind: 'cell'; index: number } | { kind: 'element'; id: string } | null;
