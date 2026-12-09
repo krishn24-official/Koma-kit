@@ -1,5 +1,5 @@
 import { Copy, Download, Share2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
 import { PanelSection } from '@/components/ui/PanelSection';
@@ -16,7 +16,7 @@ import {
 import { TimeInput } from '@/components/ui/TimeInput';
 import { GifQualityFields } from './GifQualityFields';
 import { useGifEstimate } from '@/hooks/useGifEstimate';
-import { canCopyImage, canShareFiles, useExport } from '@/hooks/useExport';
+import { canCopyImage, canShareFiles, useExport, prepareStill } from '@/hooks/useExport';
 import {
   useCurrentAspectRatio,
   useCurrentLayout,
@@ -102,6 +102,8 @@ function DesignGifFields({ range }: { range: { from: number; to: number } }) {
 
 /** Format, resolution and file name, plus the Download / Copy / Share buttons. */
 export function DownloadOptions({ onDone }: DownloadOptionsProps) {
+  // The picture is made while the options are chosen, so Download saves it at once.
+  useEffect(() => prepareStill(), []);
   const options = useEditorStore((s) => s.exportOptions);
   const updateOptions = useEditorStore((s) => s.updateExportOptions);
   const hasClipSound = useHasAudibleVideo();

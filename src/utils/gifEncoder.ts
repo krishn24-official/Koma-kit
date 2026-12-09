@@ -61,38 +61,54 @@ export function buildPalette(rgba: Uint8ClampedArray, colors = 256): Uint8Array 
   const pixels = rgba.length / 4;
   // About 40k samples is plenty to find the main colors.
   const step = Math.max(1, Math.floor(pixels / 40000));
-  const samples: number[] = [];
-  for (let p = 0; p < pixels; p += step) {
+  const count = Math.ceil(pixels / step);
+  const samples = new Uint32Array(count);
+  for (let p = 0, n = 0; p < pixels; p += step, n++) {
     const i = p * 4;
-    samples.push((rgba[i]! << 16) | (rgba[i + 1]! << 8) | rgba[i + 2]!);
+    samples[n] = (rgba[i]! << 16) | (rgba[i + 1]! << 8) | rgba[i + 2]!;
   }
 
-  type Box = number[];
-  const channel = (c: number, ch: number) => (c >> (16 - ch * 8)) & 0xff;
-  const widest = (box: Box): { ch: number; range: number } => {
-    let best = { ch: 0, range: -1 };
-    for (let ch = 0; ch < 3; ch++) {
+  // A box is a run of `samples`; its widest channel is measured once, when it's made.
+  interface Box {
+    start: number;
+    end: number;
+    ch: number;
+    range: number;
+  }
+  const measure = (start: number, end: number): Box => {
+    let ch = 0;
+    let range = -1;
+    for (let c = 0; c < 3; c++) {
+      const shift = 16 - c * 8;
       let lo = 255;
       let hi = 0;
-      for (const c of box) {
-        const v = channel(c, ch);
+      for (let j = start; j < end; j++) {
+        const v = (samples[j]! >> shift) & 0xff;
         if (v < lo) lo = v;
         if (v > hi) hi = v;
       }
-      if (hi - lo > best.range) best = { ch, range: hi - lo };
+      if (hi - lo > range) {
+        range = hi - lo;
+        ch = c;
+      }
     }
-    return best;
+    return { start, end, ch, range };
   };
 
+  // Sorting keys: channel value, then position, so equal values keep their order.
+  const keys = new Uint32Array(count);
+  const sorted = new Uint32Array(count);
+
   // Median cut: keep splitting the box with the most spread (weighted by its size).
-  const boxes: Box[] = [samples];
+  const boxes: Box[] = [measure(0, count)];
   while (boxes.length < colors) {
     let pick = -1;
     let score = 0;
     for (let i = 0; i < boxes.length; i++) {
       const box = boxes[i]!;
-      if (box.length < 2) continue;
-      const s = widest(box).range * Math.sqrt(box.length);
+      const length = box.end - box.start;
+      if (length < 2) continue;
+      const s = box.range * Math.sqrt(length);
       if (s > score) {
         score = s;
         pick = i;
@@ -100,10 +116,16 @@ export function buildPalette(rgba: Uint8ClampedArray, colors = 256): Uint8Array 
     }
     if (pick < 0) break;
     const box = boxes[pick]!;
-    const { ch } = widest(box);
-    box.sort((a, b) => channel(a, ch) - channel(b, ch));
-    const mid = box.length >> 1;
-    boxes.splice(pick, 1, box.slice(0, mid), box.slice(mid));
+    const { start, end } = box;
+    const length = end - start;
+    const shift = 16 - box.ch * 8;
+    const k = keys.subarray(0, length);
+    for (let j = 0; j < length; j++) k[j] = (((samples[start + j]! >> shift) & 0xff) << 17) | j;
+    k.sort();
+    for (let j = 0; j < length; j++) sorted[j] = samples[start + (k[j]! & 0x1ffff)]!;
+    samples.set(sorted.subarray(0, length), start);
+    const mid = start + (length >> 1);
+    boxes.splice(pick, 1, measure(start, mid), measure(mid, end));
   }
 
   const palette = new Uint8Array(256 * 3);
@@ -111,12 +133,13 @@ export function buildPalette(rgba: Uint8ClampedArray, colors = 256): Uint8Array 
     let r = 0;
     let g = 0;
     let b = 0;
-    for (const c of box) {
+    for (let j = box.start; j < box.end; j++) {
+      const c = samples[j]!;
       r += (c >> 16) & 0xff;
       g += (c >> 8) & 0xff;
       b += c & 0xff;
     }
-    const n = Math.max(1, box.length);
+    const n = Math.max(1, box.end - box.start);
     palette[i * 3] = Math.round(r / n);
     palette[i * 3 + 1] = Math.round(g / n);
     palette[i * 3 + 2] = Math.round(b / n);
@@ -167,12 +190,24 @@ export function mapToPalette(
 
 const MIN_CODE_SIZE = 8;
 
+/**
+ * Code for "prefix followed by index" (-1 = none yet). Shared by every frame: only the
+ * entries used are cleared again, which is far quicker than clearing all 2 MB each time
+ * the table fills up.
+ */
+const lzwTable = new Int16Array(4096 * 256).fill(-1);
+const lzwUsed = new Int32Array(4096);
+
 /** GIF's LZW compression of 8-bit indices, written as length-prefixed sub-blocks. */
 function writeLzw(out: Bytes, indices: Uint8Array): void {
   const clearCode = 1 << MIN_CODE_SIZE;
   const endCode = clearCode + 1;
-  const table = new Int16Array(4096 * 256);
-  table.fill(-1);
+  const table = lzwTable;
+  let used = 0;
+  const reset = () => {
+    for (let j = 0; j < used; j++) table[lzwUsed[j]!] = -1;
+    used = 0;
+  };
   let codeSize = MIN_CODE_SIZE + 1;
   let nextCode = endCode + 1;
 
@@ -213,15 +248,17 @@ function writeLzw(out: Bytes, indices: Uint8Array): void {
     if (nextCode === 4096) {
       // Table full: start over.
       emit(clearCode);
-      table.fill(-1);
+      reset();
       codeSize = MIN_CODE_SIZE + 1;
       nextCode = endCode + 1;
     } else {
       if (nextCode >= 1 << codeSize) codeSize++;
       table[key] = nextCode++;
+      lzwUsed[used++] = key;
     }
     prefix = k;
   }
+  reset();
   emit(prefix);
   emit(endCode);
   if (bitCount > 0) flushByte(bits & 0xff);
