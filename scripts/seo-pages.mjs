@@ -216,7 +216,7 @@ const PAGES = [
   {
     slug: 'background-remover',
     /** Where the page's buttons go (the editor opens that tool). */
-    cta: '/',
+    cta: '/?open=remove-bg',
     title: 'Free Background Remover – AI, No Uploads, No Watermark | Koma Kit',
     description:
       'Remove the background from photos and anime characters for free. AI cut-out that runs on your device, so pictures are never uploaded. Do many pictures at once. No sign-up.',
@@ -230,7 +230,7 @@ const PAGES = [
       ['Blur instead', 'Keep the background but blur and darken it so the subject stands out.'],
       ['Use the cut-out', 'Put the cut-out on a new background, in front of text, or into a poster.'],
     ],
-    steps: ['Add a picture to the editor.', 'Tap it and choose Remove background.', 'Pick Photo or Anime, then use or download the result.'],
+    steps: ['Open the tool and choose a picture.', 'Pick Photo or Anime and let it cut out the background.', 'Tap leftovers away, then use or download the result.'],
     faq: [
       ['Why does it download something the first time?', 'The AI model is downloaded once and kept on your device, so later cut-outs are quick and work without sending your pictures anywhere. Wi-Fi is best for that first download.'],
       ['Does it work on anime screenshots?', 'Yes. Pick the anime model for anime and drawn characters; it is made for them.'],
@@ -239,7 +239,7 @@ const PAGES = [
   {
     slug: 'object-remover',
     /** Where the page's buttons go (the editor opens that tool). */
-    cta: '/',
+    cta: '/?open=remove-object',
     title: 'Free Object Remover – Erase Text, Logos & People | Koma Kit',
     description:
       'Remove unwanted objects, text, logos and people from photos for free. Paint over them and AI fills the gap. Runs on your device, no uploads, no sign-up, no watermark.',
@@ -253,7 +253,7 @@ const PAGES = [
       ['On your device', 'The AI runs in your browser. Your photo is never uploaded.'],
       ['Keep editing', 'Then crop, upscale, add text or put the photo into a collage.'],
     ],
-    steps: ['Add a picture to the editor.', 'Tap it and choose Remove object.', 'Paint over what to remove and apply.'],
+    steps: ['Open the tool and choose a picture.', 'Paint over what to remove.', 'Let AI fill it in, then keep editing or download.'],
     faq: [
       ['Can it remove big things?', 'Small things work best. Large areas can come out smeared, so remove them a piece at a time.'],
       ['Why does it download something the first time?', 'The AI model is downloaded once and kept on your device, so your photos never have to be sent anywhere.'],
@@ -262,7 +262,7 @@ const PAGES = [
   {
     slug: 'image-upscaler',
     /** Where the page's buttons go (the editor opens that tool). */
-    cta: '/',
+    cta: '/?open=upscale',
     title: 'Free AI Image Upscaler for Anime & Art – 4×, No Uploads | Koma Kit',
     description:
       'Make small or blurry anime pictures, screenshots and drawings 2× or 4× larger and sharper with AI. Runs on your device, no uploads, no sign-up, no watermark.',
@@ -276,7 +276,7 @@ const PAGES = [
       ['On your device', 'Upscaling happens in your browser. Nothing is sent to a server.'],
       ['Straight into your design', 'The sharper picture replaces the small one in your poster or collage. Undo brings the original back.'],
     ],
-    steps: ['Add a picture to the editor.', 'Tap it and choose Upscale.', 'Pick 2× or 4×, compare, and use the sharper picture.'],
+    steps: ['Open the tool and choose a picture.', 'Pick 2× or 4× and compare the close-up.', 'Use the sharper picture in your design.'],
     faq: [
       ['Does it work on real photos?', 'It is made for anime, cartoons and drawn pictures. Photos of people and places can come out looking painted.'],
       ['Why does it download something the first time?', 'The AI model is downloaded once and kept on your device, so later upscales start straight away and your pictures never leave it.'],
