@@ -369,7 +369,7 @@ const PAGES = [
     ],
     steps: ['Open the flipbook maker.', 'Choose part of a video, or add your pictures.', 'Pick the look and speed, then download.'],
     faq: [
-      ['How many pages can a flipbook have?', 'Up to 200 pages. At 12 pages per second that is about 16 seconds of video.'],
+      ['How many pages can a flipbook have?', 'Up to 1,200 pages: a whole minute of video at 15 or 20 pages per second.'],
       ['Are my videos uploaded?', 'No. The video is cut into pages and the flipbook is made on your own device.'],
     ],
   },

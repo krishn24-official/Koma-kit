@@ -80,6 +80,79 @@ function Empty() {
   );
 }
 
+/**
+ * The whole video as a bar, with the part in use highlighted and a handle at each end:
+ * drag them (or use the arrow keys) to choose the part.
+ */
+function PartBar({ video, seek }: { video: FlipVideo; seek: (t: number) => void }) {
+  const from = useFlipbookStore((s) => s.from);
+  const to = useFlipbookStore((s) => s.to);
+  const setRange = useFlipbookStore((s) => s.setRange);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState<'from' | 'to' | null>(null);
+  const pos = (t: number) => (t / video.duration) * 100;
+
+  const timeAt = (clientX: number) => {
+    const rect = barRef.current!.getBoundingClientRect();
+    return ((clientX - rect.left) / rect.width) * video.duration;
+  };
+  const move = (e: React.PointerEvent) => {
+    if (!dragging) return;
+    const t = timeAt(e.clientX);
+    const s = useFlipbookStore.getState();
+    if (dragging === 'from') setRange(t, s.to, 'to');
+    else setRange(s.from, t, 'from');
+    const now = useFlipbookStore.getState();
+    seek(dragging === 'from' ? now.from : now.to);
+  };
+
+  const handle = (which: 'from' | 'to') => {
+    const t = which === 'from' ? from : to;
+    return (
+      <div
+        role="slider"
+        tabIndex={0}
+        aria-label={which === 'from' ? 'Start of the part' : 'End of the part'}
+        aria-valuemin={0}
+        aria-valuemax={Math.round(video.duration * 10) / 10}
+        aria-valuenow={Math.round(t * 10) / 10}
+        aria-valuetext={formatTime(t)}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          setDragging(which);
+        }}
+        onPointerMove={move}
+        onPointerUp={() => setDragging(null)}
+        onPointerCancel={() => setDragging(null)}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 1 : 0.1;
+          const delta = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+          if (!delta) return;
+          e.preventDefault();
+          if (which === 'from') setRange(from + delta, to, 'to');
+          else setRange(from, to + delta, 'from');
+        }}
+        className="absolute top-0 bottom-0 z-10 flex w-8 -translate-x-1/2 touch-none items-center justify-center outline-none"
+        style={{ left: `${pos(t)}%` }}
+      >
+        <span className="h-full w-2.5 rounded-sm bg-brand-500 shadow ring-brand-300 [div:focus-visible>&]:ring-2" />
+      </div>
+    );
+  };
+
+  return (
+    <div ref={barRef} className="relative h-9 rounded-md bg-neutral-800">
+      <div
+        className="pointer-events-none absolute inset-y-0 rounded-sm border-y-2 border-brand-500 bg-brand-500/25"
+        style={{ left: `${pos(from)}%`, width: `${pos(to) - pos(from)}%` }}
+      />
+      {handle('from')}
+      {handle('to')}
+    </div>
+  );
+}
+
 /** Picking the part of the video to cut into pages. */
 function VideoPart({ video }: { video: FlipVideo }) {
   const from = useFlipbookStore((s) => s.from);
@@ -150,37 +223,47 @@ function VideoPart({ video }: { video: FlipVideo }) {
         />
       </div>
       <div className="mx-auto w-full max-w-3xl space-y-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <IconButton
             label={playing ? 'Pause' : 'Play the part'}
             icon={playing ? <Pause /> : <Play />}
             className="bg-brand-500 text-white hover:bg-brand-400"
             onClick={() => setPlaying((p) => !p)}
           />
-          <span className="min-w-0 flex-1 text-sm text-neutral-300 tabular-nums">
+          <span className="min-w-0 flex-1 text-sm whitespace-nowrap text-neutral-300 tabular-nums">
             {formatTime(time)}{' '}
             <span className="text-neutral-500">
               · {formatTime(to - from)}
               {to - from >= longest - 0.05 ? ' (longest)' : ''}
             </span>
           </span>
-          <Button size="sm" onClick={() => setRange(time, Math.max(to, time + 1), 'from')}>
-            Start here
-          </Button>
-          <Button size="sm" onClick={() => setRange(Math.min(from, time - 1), time, 'to')}>
-            End here
-          </Button>
-        </div>
-        <div className="relative pt-1">
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-neutral-800">
-            <div
-              className="absolute inset-y-0 rounded-full bg-brand-500"
-              style={{
-                left: `${(from / video.duration) * 100}%`,
-                width: `${Math.max(0.6, ((to - from) / video.duration) * 100)}%`,
-              }}
-            />
+          {/* On phones the buttons get a row of their own. */}
+          <div className="flex gap-2 max-sm:w-full">
+            <Button
+              size="sm"
+              className="max-sm:flex-1"
+              onClick={() => setRange(0, video.duration, 'from')}
+            >
+              Whole video
+            </Button>
+            <Button
+              size="sm"
+              className="max-sm:flex-1"
+              onClick={() => setRange(time, Math.max(to, time + 1), 'from')}
+            >
+              Start here
+            </Button>
+            <Button
+              size="sm"
+              className="max-sm:flex-1"
+              onClick={() => setRange(Math.min(from, time - 1), time, 'to')}
+            >
+              End here
+            </Button>
           </div>
+        </div>
+        <PartBar video={video} seek={seek} />
+        <div className="relative">
           <input
             type="range"
             aria-label="Position in the video"
@@ -191,9 +274,9 @@ function VideoPart({ video }: { video: FlipVideo }) {
             onChange={(e) => seek(Number(e.target.value))}
             className={rangeClass}
           />
-          <div className="flex justify-between text-[11px] text-neutral-500 tabular-nums">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-neutral-500 tabular-nums">
             <span>
-              {formatTime(from)} to {formatTime(to)}
+              Using {formatTime(from)} to {formatTime(to)}
             </span>
             <span>{formatTime(video.duration)}</span>
           </div>

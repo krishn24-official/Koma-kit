@@ -11,8 +11,8 @@ import { useEditorStore } from './useEditorStore';
 import { usePlaybackStore } from './usePlaybackStore';
 import { useUiStore } from './useUiStore';
 
-/** Most pages in one flipbook (memory, and a long flipbook gets dull). */
-export const MAX_PAGES = 200;
+/** Most pages in one flipbook: a whole minute of video at 15–20 pages a second. */
+export const MAX_PAGES = 1200;
 
 export interface FlipPage {
   id: string;
@@ -140,7 +140,8 @@ export const useFlipbookStore = create<FlipbookStore>()((set, get) => ({
       set({
         video: { file, src, name: file.name, ...info },
         from: 0,
-        to: Math.min(info.duration, 2, maxSeconds(get().options.speed)),
+        // The whole video, or as much as fits.
+        to: Math.min(info.duration, maxSeconds(get().options.speed)),
         view: 'video',
       });
     } catch {

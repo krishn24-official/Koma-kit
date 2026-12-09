@@ -18,8 +18,11 @@ import {
 import { GifEncoder } from './gifEncoder';
 import { gifDelay, gifFrameCount } from './gifSize';
 
-/** Longest side of a page cut from a video (sharp enough for 1080p, light on memory). */
-const PAGE_SIDE = 1280;
+/**
+ * Longest side of a page cut from a video: sharp enough for 1080p, and smaller when
+ * there are many pages so a whole video still fits in a phone's memory.
+ */
+const pageSide = (count: number) => (count > 600 ? 800 : count > 250 ? 1024 : 1280);
 export const VIDEO_FPS = 30;
 
 const throwIfAborted = (signal: AbortSignal) => {
@@ -54,12 +57,12 @@ export async function cutVideo(
     }
     const w = track.displayWidth;
     const h = track.displayHeight;
-    const k = Math.min(1, PAGE_SIDE / Math.max(w, h));
+    const count = Math.max(1, Math.floor((to - from) * perSecond + 1e-6));
+    const k = Math.min(1, pageSide(count) / Math.max(w, h));
     const width = Math.max(2, Math.round(w * k));
     const height = Math.max(2, Math.round(h * k));
     const sink = new CanvasSink(track, { width, height, fit: 'fill', poolSize: 1 });
     const first = await track.getFirstTimestamp();
-    const count = Math.max(1, Math.floor((to - from) * perSecond + 1e-6));
     const times = Array.from({ length: count }, (_, i) => Math.max(first, from + i / perSecond));
     const pages: { blob: Blob; width: number; height: number }[] = [];
     const frames = sink.canvasesAtTimestamps(times);
