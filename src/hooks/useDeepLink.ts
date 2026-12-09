@@ -73,6 +73,8 @@ export function useDeepLink(): void {
     else if (open === 'news') useUiStore.getState().setAnimeNews(true);
     else if (open === 'captions') useUiStore.getState().setScreenshotCaptions(true);
     else if (open === 'form-photo') useUiStore.getState().setFormPhoto(true);
+    else if (open === 'passport') useUiStore.getState().setPassportPhoto(true);
+    else if (open === 'compress') useUiStore.getState().setCompressImage(true);
     else if (open === 'tier') useTierStore.getState().open();
     else if (open === 'manga') useMangaStore.getState().open();
     else if (open === 'flipbook') useFlipbookStore.getState().open();

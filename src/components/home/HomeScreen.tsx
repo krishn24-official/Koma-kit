@@ -5,7 +5,9 @@ import {
   CalendarDays,
   Clapperboard,
   FilePlus2,
+  FileDown,
   IdCard,
+  UserRound,
   ImagePlus,
   LayoutGrid,
   LayoutTemplate,
@@ -96,6 +98,18 @@ const TOOLS: Tool[] = [
     title: 'Photo & signature for forms',
     text: 'Exact size in cm and file size in KB, e.g. 3.6 × 5 cm, 10–15 KB',
     open: () => useUiStore.getState().setFormPhoto(true),
+  },
+  {
+    icon: UserRound,
+    title: 'Passport photo',
+    text: 'India, USA, UK and more: right size, white background, print sheet',
+    open: () => useUiStore.getState().setPassportPhoto(true),
+  },
+  {
+    icon: FileDown,
+    title: 'Compress images',
+    text: 'Make pictures under 20 KB, 100 KB or any size you need',
+    open: () => useUiStore.getState().setCompressImage(true),
   },
   {
     icon: LayoutGrid,

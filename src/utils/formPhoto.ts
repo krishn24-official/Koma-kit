@@ -7,7 +7,7 @@
  * under the largest size allowed. The DPI is written into the file, so it prints and
  * reads as the right size in centimetres.
  */
-import { canvasToBlob } from './download';
+import { encodeToFit } from './fitBytes';
 
 export type FormKind = 'photo' | 'signature' | 'custom';
 export type SizeUnit = 'cm' | 'px';
@@ -52,13 +52,14 @@ export function pixelSize(spec: FormSpec): { width: number; height: number } {
 
 /** The picture, ready to draw: for a signature, also the part with ink on it. */
 export interface FormSource {
-  image: ImageBitmap;
+  /** The picture (or, for a passport photo, the person cut out of it). */
+  image: CanvasImageSource & { width: number; height: number };
   /** Part of the picture to fit in the frame (the whole picture for a photo). */
   area: { x: number; y: number; w: number; h: number };
 }
 
 /** Lightness (0–255) of every pixel of a small copy, with the copy's size. */
-function lightness(image: ImageBitmap, most = 400) {
+function lightness(image: CanvasImageSource & { width: number; height: number }, most = 400) {
   const scale = Math.min(1, most / Math.max(image.width, image.height));
   const w = Math.max(1, Math.round(image.width * scale));
   const h = Math.max(1, Math.round(image.height * scale));
@@ -161,12 +162,14 @@ export function drawFormPicture(
   width: number,
   height: number,
   clean: boolean,
+  /** Colour behind the picture (seen where a cut-out person has no background). */
+  background = '#ffffff',
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d', { willReadFrequently: clean })!;
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = background;
   ctx.fillRect(0, 0, width, height);
   ctx.imageSmoothingQuality = 'high';
 
@@ -206,7 +209,7 @@ function cleanPaper(ctx: CanvasRenderingContext2D, width: number, height: number
 }
 
 /** Writes the DPI into a JPG's JFIF header (adding the header if the file has none). */
-function withDpi(bytes: Uint8Array, dpiX: number, dpiY: number): Uint8Array {
+export function withDpi(bytes: Uint8Array, dpiX: number, dpiY: number): Uint8Array {
   const hasJfif =
     bytes[2] === 0xff &&
     bytes[3] === 0xe0 &&
@@ -252,7 +255,7 @@ function withDpi(bytes: Uint8Array, dpiX: number, dpiY: number): Uint8Array {
  * valid part of a JPG that viewers ignore). Only used when even the best quality of a
  * plain picture (e.g. a signature on white) is smaller than a form's minimum.
  */
-function paddedTo(jpg: Uint8Array, bytes: number): Uint8Array {
+export function paddedTo(jpg: Uint8Array, bytes: number): Uint8Array {
   let missing = bytes - jpg.length;
   if (missing <= 0) return jpg;
   // After the JFIF header (FFD8 + APP0) if there is one.
@@ -297,9 +300,6 @@ export interface FormResult {
   padded: boolean;
 }
 
-const LOW_Q = 0.25;
-const HIGH_Q = 0.95;
-
 /**
  * Saves the framed picture as a JPG between `spec.minKb` and `spec.maxKb` (best quality
  * that fits). Too big even at low quality: fewer pixels. Too small even at top quality
@@ -315,60 +315,21 @@ export async function makeFormJpg(
   const widthCm = spec.unit === 'cm' ? spec.width : (target.width / spec.dpi) * CM_PER_INCH;
   const heightCm = spec.unit === 'cm' ? spec.height : (target.height / spec.dpi) * CM_PER_INCH;
 
-  let scale = 1;
-  for (let attempt = 0; attempt < 12; attempt++) {
-    const width = Math.max(16, Math.round(target.width * scale));
-    const height = Math.max(16, Math.round(target.height * scale));
-    const canvas = draw(width, height);
-    const encode = async (q: number) =>
-      new Uint8Array(await (await canvasToBlob(canvas, 'image/jpeg', q)).arrayBuffer());
-
-    let best: Uint8Array | null = null;
-    let quality = HIGH_Q;
-    const top = await encode(HIGH_Q);
-    if (top.length <= maxBytes) best = top;
-    else {
-      let lo = LOW_Q;
-      let hi = HIGH_Q;
-      for (let i = 0; i < 8; i++) {
-        const mid = (lo + hi) / 2;
-        const bytes = await encode(mid);
-        if (bytes.length <= maxBytes) {
-          best = bytes;
-          quality = mid;
-          lo = mid;
-        } else hi = mid;
-      }
-      if (!best) {
-        const low = await encode(LOW_Q);
-        if (low.length <= maxBytes) {
-          best = low;
-          quality = LOW_Q;
-        }
-      }
-    }
-
-    if (!best) {
-      // Too big even at low quality: fewer pixels.
-      scale *= 0.85;
-      continue;
-    }
-    const dpiX = Math.round((width / widthCm) * CM_PER_INCH);
-    const dpiY = Math.round((height / heightCm) * CM_PER_INCH);
-    let bytes = withDpi(best, dpiX, dpiY);
-    const padded = bytes.length < minBytes;
-    if (padded) bytes = paddedTo(bytes, minBytes + 64);
-    return {
-      blob: new Blob([bytes], { type: 'image/jpeg' }),
-      width,
-      height,
-      quality,
-      dpi: dpiX,
-      widthCm,
-      heightCm,
-      shrunk: scale < 1,
-      padded,
-    };
-  }
-  throw new Error('Could not make the picture small enough');
+  const fit = await encodeToFit(draw, target, 'image/jpeg', maxBytes);
+  const dpiX = Math.round((fit.width / widthCm) * CM_PER_INCH);
+  const dpiY = Math.round((fit.height / heightCm) * CM_PER_INCH);
+  let bytes = withDpi(fit.bytes, dpiX, dpiY);
+  const padded = bytes.length < minBytes;
+  if (padded) bytes = paddedTo(bytes, minBytes + 64);
+  return {
+    blob: new Blob([bytes], { type: 'image/jpeg' }),
+    width: fit.width,
+    height: fit.height,
+    quality: fit.quality,
+    dpi: dpiX,
+    widthCm,
+    heightCm,
+    shrunk: fit.shrunk,
+    padded,
+  };
 }

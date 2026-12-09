@@ -170,7 +170,7 @@ export function FormPhotoDialog() {
   const load = async (file: File, as: FormKind = kind) => {
     try {
       const opened = await openFormPicture(file, as);
-      source?.image.close();
+      if (source?.image instanceof ImageBitmap) source.image.close();
       lastFile.current = file;
       setSource(opened);
       setFileName(file.name);

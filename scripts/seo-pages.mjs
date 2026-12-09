@@ -336,6 +336,58 @@ const PAGES = [
     ],
   },
   {
+    slug: 'passport-photo-maker',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/?open=passport',
+    title: 'Free Passport Photo Maker – 35 × 45 mm, 2 × 2 inch, White Background | Koma Kit',
+    description:
+      'Make a passport or visa photo from any photo: India, USA, UK, Europe, Canada and China sizes, head placed to the rules, white or blue background, and a 4 × 6 print sheet. Free, no upload.',
+    h1: 'Free passport photo maker',
+    lead: 'Turn a photo from your phone into a passport, visa or ID photo. Pick the country size, and your face is placed so the head is the right size. Make the background plain white or light blue, then download the photo for online forms or a sheet of copies to print.',
+    features: [
+      ['Country sizes', '35 × 45 mm (India, UK, Europe, Australia), 2 × 2 inch (USA, India visa), 50 × 70 mm (Canada), 33 × 48 mm (China) and 25 × 35 mm (PAN card, ID cards).'],
+      ['Face placed for you', 'Your face is found and centred, with the head the size the rules ask for. A guide shows where the top of the head and the chin go.'],
+      ['White or blue background', 'The background is removed on your device and replaced with white, off-white, light blue or light grey.'],
+      ['Print sheet', 'Download a 4 × 6 inch photo print or an A4 page full of copies with cut lines. Print it at actual size.'],
+      ['File size for online forms', 'Need the photo under 50 KB or between 20 and 50 KB? Set the limit and the JPG lands in it.'],
+      ['Private', 'Everything happens in your browser. Your photo is never uploaded.'],
+    ],
+    steps: ['Pick the country size.', 'Choose a photo of your face and let it be placed (or drag it).', 'Make the background plain and download the photo or the print sheet.'],
+    faq: [
+      ['What size is an Indian passport photo?', '35 mm wide and 45 mm tall, with a white background and the face taking up most of the photo. Choose 35 × 45 mm.'],
+      ['What size is a US passport photo?', '2 × 2 inches (51 × 51 mm), with the head between 1 and 1 3/8 inches tall. Choose 2 × 2 in.'],
+      ['How do I print passport photos at home or a shop?', 'Download the 4 × 6 print sheet and print it as a normal 4 × 6 photo, or download the A4 page and print at 100% (actual size). Then cut along the lines.'],
+      ['Can I change the background to white?', 'Yes. Tap Make the background plain. The first time, the background remover is downloaded once and kept on your device.'],
+      ['Is the passport photo maker free?', 'Yes, free with no sign-up and no watermark, on phones and computers.'],
+    ],
+  },
+  {
+    slug: 'compress-image',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/?open=compress',
+    title: 'Compress Image to 20 KB, 50 KB, 100 KB or Any Size – Free | Koma Kit',
+    description:
+      'Reduce photo size in KB without uploading: compress JPG, PNG and WebP pictures to 20 KB, 50 KB, 100 KB, 200 KB or any size you type. Many pictures at once, free, on your device.',
+    h1: 'Compress images to any size in KB',
+    lead: 'Make a photo smaller than 20 KB, 50 KB, 100 KB or any size a website asks for. Add one picture or many, pick the size, and each one is saved at the best quality that fits. It all happens on your device, so nothing is uploaded.',
+    features: [
+      ['Pick the size in KB', '20 KB, 50 KB, 100 KB, 200 KB, 500 KB or 1 MB, or type your own, like 30 KB.'],
+      ['Best quality that fits', 'Each picture gets the highest quality under your size. Only if that isn’t enough is it made smaller in pixels too.'],
+      ['Many pictures at once', 'Add a whole set of photos and download them all.'],
+      ['JPG or WebP', 'Save as JPG for everywhere, or WebP for even smaller files.'],
+      ['Resize too', 'Limit the longest side to 2048, 1280 or 800 pixels for quick sharing.'],
+      ['Nothing uploaded', 'Your pictures are compressed in your browser and never leave your device.'],
+    ],
+    steps: ['Choose the pictures.', 'Pick the size in KB (and JPG or WebP).', 'Download the smaller pictures.'],
+    faq: [
+      ['How do I compress a photo to 20 KB or 50 KB?', 'Open the tool, choose the photo and tap 20 KB or 50 KB. The new size shows next to the photo, ready to download.'],
+      ['Will the picture lose quality?', 'A little, as with any compression, but the tool keeps the best quality that fits your size and only shrinks the pixels when it has to.'],
+      ['Can I compress PNG images?', 'Yes. PNG, JPG and WebP pictures can all be compressed. They are saved as JPG or WebP, which are much smaller.'],
+      ['Is there a limit on how many pictures?', 'No fixed limit. Very many large photos take longer on older phones.'],
+      ['Are my pictures uploaded?', 'No. Everything happens in your browser.'],
+    ],
+  },
+  {
     slug: 'tier-list-maker',
     /** Where the page's buttons go (the editor opens that tool). */
     cta: '/?open=tier',
