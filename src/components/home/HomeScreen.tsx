@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   BookOpen,
+  BookOpenText,
   CalendarDays,
   Clapperboard,
   FilePlus2,
@@ -21,6 +22,7 @@ import { useChartStore } from '@/store/useChartStore';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMangaStore } from '@/store/useMangaStore';
+import { useFlipbookStore } from '@/store/useFlipbookStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { useSheetStore } from '@/store/useSheetStore';
@@ -69,6 +71,12 @@ const TOOLS: Tool[] = [
     title: 'Manga page to video',
     text: 'Moves through the panels of your pages or a PDF',
     open: () => useMangaStore.getState().open(),
+  },
+  {
+    icon: BookOpenText,
+    title: 'Flipbook',
+    text: 'Pages that flip and move, from a clip or your drawings',
+    open: () => useFlipbookStore.getState().open(),
   },
   {
     icon: Clapperboard,

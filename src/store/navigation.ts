@@ -1,6 +1,7 @@
 /** Moving between the Home screen, the design editor and the tools. */
 import { useChartStore } from './useChartStore';
 import { useGifStore } from './useGifStore';
+import { useFlipbookStore } from './useFlipbookStore';
 import { useMangaStore } from './useMangaStore';
 import { useMosaicStore } from './useMosaicStore';
 import { useSheetStore } from './useSheetStore';
@@ -9,6 +10,7 @@ import { useUiStore, type PanelId } from './useUiStore';
 
 /** Closes whatever tool is open and shows Home. */
 export function goHome(): void {
+  if (useFlipbookStore.getState().active) useFlipbookStore.getState().close();
   if (useMangaStore.getState().active) useMangaStore.getState().close();
   if (useTierStore.getState().active) useTierStore.getState().close();
   if (useChartStore.getState().active) useChartStore.getState().close();

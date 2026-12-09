@@ -3,6 +3,7 @@ import { lastDesignRestored } from '@/store/autosave';
 import { addPostFromText } from '@/store/postActions';
 import { useChartStore } from '@/store/useChartStore';
 import { useMangaStore } from '@/store/useMangaStore';
+import { useFlipbookStore } from '@/store/useFlipbookStore';
 import { useTierStore } from '@/store/useTierStore';
 import { useFrameGrabStore } from '@/store/useFrameGrabStore';
 import { useGifStore } from '@/store/useGifStore';
@@ -70,6 +71,7 @@ export function useDeepLink(): void {
     else if (open === 'chart') useChartStore.getState().open();
     else if (open === 'tier') useTierStore.getState().open();
     else if (open === 'manga') useMangaStore.getState().open();
+    else if (open === 'flipbook') useFlipbookStore.getState().open();
     else if (open === 'frames') void useFrameGrabStore.getState().show();
     // The sheet starts with the open design: wait until the last one is back.
     else if (open === 'sheet') void lastDesignRestored.then(() => useSheetStore.getState().open());
