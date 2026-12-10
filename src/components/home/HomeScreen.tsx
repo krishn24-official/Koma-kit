@@ -68,7 +68,7 @@ const TOOLS: Tool[] = [
   {
     icon: ChartColumn,
     title: 'Bar, line & pie chart',
-    text: 'Box office, views or any numbers as a chart to post',
+    text: 'Box office, views or any numbers as a chart, or a bar chart race video',
     open: () => useGraphStore.getState().open(),
   },
   {

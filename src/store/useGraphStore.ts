@@ -6,8 +6,8 @@ import { create } from 'zustand';
 import { createId } from '@/utils/id';
 import {
   DEFAULT_LOOK,
+  MAX_COLUMNS,
   MAX_ROWS,
-  MAX_SERIES,
   type GraphData,
   type GraphLook,
   type GraphRow,
@@ -47,6 +47,17 @@ function read(): { data: GraphData; look: GraphLook } {
   return { data: sampleData(), look: { ...DEFAULT_LOOK } };
 }
 
+/** Daily takings of made-up films, added up: they overtake each other along the way. */
+const RACE_EXAMPLE: Array<[string, number[]]> = [
+  ['Film A', [50, 40, 30, 22, 16, 12, 9, 7, 5, 4]],
+  ['Film B', [20, 28, 35, 38, 36, 32, 28, 24, 20, 16]],
+  ['Film C', [35, 30, 26, 24, 22, 21, 20, 19, 18, 17]],
+  ['Film D', [10, 15, 22, 30, 40, 45, 42, 38, 30, 25]],
+  ['Film E', [28, 20, 15, 12, 10, 8, 6, 5, 4, 3]],
+  ['Film F', [15, 18, 20, 21, 22, 23, 24, 25, 26, 27]],
+  ['Film G', [8, 10, 12, 14, 16, 18, 20, 22, 24, 26]],
+];
+
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
 interface GraphStore {
@@ -68,6 +79,10 @@ interface GraphStore {
   /** Replaces the rows (and the series names, when given). */
   replaceRows: (rows: Array<{ label: string; values: string[] }>, series: string[] | null) => void;
   clearRows: () => void;
+  /** Rows become number columns and number columns rows. */
+  swapRowsColumns: () => void;
+  /** Fills in a made-up race to try (replaces the rows). */
+  fillRaceExample: () => void;
 }
 
 export const useGraphStore = create<GraphStore>()((set, get) => {
@@ -112,7 +127,7 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
 
     addSeries: () =>
       changeData((d) =>
-        d.series.length >= MAX_SERIES
+        d.series.length >= MAX_COLUMNS
           ? d
           : {
               series: [...d.series, `Series ${d.series.length + 1}`],
@@ -163,7 +178,7 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
       changeData((d) => {
         const width = Math.max(1, series?.length ?? 0, ...rows.map((r) => r.values.length));
         const names = Array.from(
-          { length: Math.min(MAX_SERIES, width) },
+          { length: Math.min(MAX_COLUMNS, width) },
           (_, i) => series?.[i] || d.series[i] || `Series ${i + 1}`,
         );
         return {
@@ -175,6 +190,42 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
           })),
         };
       }),
+
+    swapRowsColumns: () =>
+      changeData((d) => {
+        const rows = d.rows.slice(0, MAX_COLUMNS);
+        if (rows.length === 0) return d;
+        return {
+          series: rows.map((r, i) => r.label.trim() || `Row ${i + 1}`),
+          rows: d.series.slice(0, MAX_ROWS).map((name, j) => ({
+            id: createId(),
+            label: name,
+            values: rows.map((r) => r.values[j] ?? ''),
+          })),
+        };
+      }),
+
+    fillRaceExample: () => {
+      const days = RACE_EXAMPLE[0]![1].map((_, i) => `Day ${i + 1}`);
+      get().replaceRows(
+        RACE_EXAMPLE.map(([label, daily]) => {
+          let total = 0;
+          return {
+            label,
+            values: daily.map((n) => String((total += n))),
+          };
+        }),
+        days,
+      );
+      get().updateLook({
+        type: 'race',
+        title: 'Box office race',
+        subtitle: 'Made-up numbers: paste your own in the Data tab',
+        prefix: '₹',
+        suffix: ' Cr',
+        numberStyle: 'full',
+      });
+    },
 
     clearRows: () =>
       changeData((d) => ({

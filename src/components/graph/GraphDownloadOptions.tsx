@@ -9,6 +9,7 @@ import { useGraphStore } from '@/store/useGraphStore';
 import { useUiStore } from '@/store/useUiStore';
 import { canvasToBlob, downloadBlob, sanitizeFileName } from '@/utils/download';
 import { GRAPH_WIDTH, renderGraph, SHAPE_HEIGHT } from '@/utils/graph';
+import { RaceVideoOptions } from './RaceVideoOptions';
 
 type Format = 'png' | 'jpeg';
 const FORMATS = [
@@ -18,8 +19,14 @@ const FORMATS = [
 
 const WIDTHS = [1080, 1600, 2048] as const;
 
-/** Download the chart, share it, or put it into a box of the design. */
+/** The chart maker's Download: a picture, or for a race a video. */
 export function GraphDownloadOptions({ onDone }: { onDone: () => void }) {
+  const race = useGraphStore((s) => s.look.type === 'race');
+  return race ? <RaceVideoOptions onDone={onDone} /> : <PictureOptions onDone={onDone} />;
+}
+
+/** Download the chart, share it, or put it into a box of the design. */
+function PictureOptions({ onDone }: { onDone: () => void }) {
   const shape = useGraphStore((s) => s.look.shape);
   const title = useGraphStore((s) => s.look.title);
   const showToast = useUiStore((s) => s.showToast);

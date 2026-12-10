@@ -78,7 +78,12 @@ export function useDeepLink(): void {
     else if (open === 'compress') useUiStore.getState().setCompressImage(true);
     else if (open === 'tier') useTierStore.getState().open();
     else if (open === 'graph') useGraphStore.getState().open();
-    else if (open === 'manga') useMangaStore.getState().open();
+    else if (open === 'race') {
+      const graph = useGraphStore.getState();
+      graph.open();
+      if (graph.data.series.length < 2) graph.fillRaceExample();
+      else graph.updateLook({ type: 'race' });
+    } else if (open === 'manga') useMangaStore.getState().open();
     else if (open === 'flipbook') useFlipbookStore.getState().open();
     else if (open === 'frames') void useFrameGrabStore.getState().show();
     // The sheet starts with the open design: wait until the last one is back.

@@ -1,13 +1,16 @@
 import {
   ArrowDown,
   ArrowLeft,
+  ArrowLeftRight,
   ArrowUp,
   ChartBar,
+  ChartBarDecreasing,
   ChartColumn,
   ChartLine,
   ChartPie,
   Circle,
   ClipboardPaste,
+  Sparkles,
   Download,
   Palette,
   Plus,
@@ -27,6 +30,7 @@ import { useGraphStore } from '@/store/useGraphStore';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import {
+  MAX_COLUMNS,
   MAX_ROWS,
   MAX_SERIES,
   parsePasted,
@@ -43,6 +47,7 @@ const TYPES: ReadonlyArray<{ value: GraphType; label: string; icon: LucideIcon }
   { value: 'line', label: 'Line', icon: ChartLine },
   { value: 'pie', label: 'Pie', icon: ChartPie },
   { value: 'donut', label: 'Donut', icon: Circle },
+  { value: 'race', label: 'Race video', icon: ChartBarDecreasing },
 ];
 
 const TYPE_HINT: Record<GraphType, string> = {
@@ -51,7 +56,17 @@ const TYPE_HINT: Record<GraphType, string> = {
   line: 'Shows change over time: days, weeks, episodes.',
   pie: 'Parts of a whole, from the first number column. Up to 8 slices; the rest become "Other".',
   donut: 'Parts of a whole with the total in the middle. Up to 8 slices.',
+  race: 'A video of bars overtaking each other as the numbers grow. Each row is a bar; each number column is a moment (Day 1, Day 2…).',
 };
+
+const BARS_SHOWN = [5, 8, 10, 12, 15].map((n) => ({ value: n, label: String(n) }));
+
+const SPEEDS = [
+  { value: 0.5, label: 'Fast', hint: '0.5 s' },
+  { value: 1, label: 'Normal', hint: '1 s' },
+  { value: 1.5, label: 'Slow', hint: '1.5 s' },
+  { value: 2.5, label: 'Slower', hint: '2.5 s' },
+] as const;
 
 const STYLES = [
   { value: 'full', label: '1,234,567' },
@@ -91,10 +106,13 @@ const ICON_BTN =
 /** Names and numbers: typed row by row, or pasted from a spreadsheet. */
 export function GraphDataPanel() {
   const data = useGraphStore((s) => s.data);
+  const race = useGraphStore((s) => s.look.type === 'race');
   const store = useGraphStore.getState();
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasted, setPasted] = useState('');
   const k = data.series.length;
+  // A race's number columns are its moments; other charts compare up to 4.
+  const maxColumns = race ? MAX_COLUMNS : MAX_SERIES;
   const bad = (text: string) => text.trim() !== '' && parseValue(text) === null;
 
   const applyPasted = () => {
@@ -117,11 +135,13 @@ export function GraphDataPanel() {
         Back to single design
       </Button>
 
-      <PanelSection title={k > 1 ? 'Number columns' : 'What the numbers are'}>
-        <ul className="space-y-2">
+      <PanelSection
+        title={race ? `Moments (${k})` : k > 1 ? 'Number columns' : 'What the numbers are'}
+      >
+        <ul className={race && k > 1 ? 'grid grid-cols-2 gap-2' : 'space-y-2'}>
           {data.series.map((name, i) => (
             <li key={i} className="flex items-center gap-1.5">
-              {k > 1 && (
+              {k > 1 && !race && (
                 <span
                   className="size-4 shrink-0 rounded"
                   style={{ background: THEMES.dark.series[i] }}
@@ -132,7 +152,7 @@ export function GraphDataPanel() {
                 <TextInput
                   aria-label={`Name of number column ${i + 1}`}
                   value={name}
-                  placeholder="e.g. Views"
+                  placeholder={race ? `e.g. Day ${i + 1}` : 'e.g. Views'}
                   onChange={(e) => store.setSeriesName(i, e.target.value)}
                 />
               </div>
@@ -149,16 +169,20 @@ export function GraphDataPanel() {
             </li>
           ))}
         </ul>
-        {k < MAX_SERIES && (
+        {k < maxColumns && (
           <Button fullWidth size="sm" icon={<Plus />} className="mt-2" onClick={store.addSeries}>
-            Add a number column (compare)
+            {race ? 'Add a moment' : 'Add a number column (compare)'}
           </Button>
         )}
-        {k > 1 && (
-          <p className="mt-2 text-xs text-neutral-500">
-            Each column is a colored bar or line, e.g. two movies day by day.
-          </p>
-        )}
+        <p className="mt-2 text-xs text-neutral-500">
+          {race
+            ? 'Each moment is a number column: the bars race from the first to the last.'
+            : k > MAX_SERIES
+              ? `This chart draws the first ${MAX_SERIES} columns; the race video uses all ${k}.`
+              : k > 1
+                ? 'Each column is a colored bar or line, e.g. two movies day by day.'
+                : null}
+        </p>
       </PanelSection>
 
       <PanelSection title={`Rows (${data.rows.length})`}>
@@ -215,17 +239,21 @@ export function GraphDataPanel() {
               {k > 1 && (
                 <div
                   className="mt-1.5 grid gap-1.5"
-                  style={{ gridTemplateColumns: `repeat(${k}, minmax(0, 1fr))` }}
+                  style={{ gridTemplateColumns: `repeat(${Math.min(k, 4)}, minmax(0, 1fr))` }}
                 >
                   {data.series.map((name, j) => (
-                    <TextInput
-                      key={j}
-                      aria-label={`${name} for row ${i + 1}`}
-                      value={row.values[j] ?? ''}
-                      placeholder={name || `Column ${j + 1}`}
-                      onChange={(e) => store.setValue(row.id, j, e.target.value)}
-                      className={cn(bad(row.values[j] ?? '') && 'border-red-500')}
-                    />
+                    <label key={j} className="min-w-0">
+                      <span className="block truncate text-[10px] text-neutral-500">
+                        {name || `Column ${j + 1}`}
+                      </span>
+                      <TextInput
+                        aria-label={`${name || `Column ${j + 1}`} for row ${i + 1}`}
+                        value={row.values[j] ?? ''}
+                        placeholder="0"
+                        onChange={(e) => store.setValue(row.id, j, e.target.value)}
+                        className={cn('h-9', bad(row.values[j] ?? '') && 'border-red-500')}
+                      />
+                    </label>
                   ))}
                 </div>
               )}
@@ -255,12 +283,17 @@ export function GraphDataPanel() {
               aria-label="Pasted rows"
               rows={6}
               value={pasted}
-              placeholder={'Day 1\t52.5\nDay 2\t48.1\n\nor one per line:\nEpisode 1 1.2M'}
+              placeholder={
+                race
+                  ? 'Movie\tDay 1\tDay 2\tDay 3\nFilm A\t50\t90\t120\nFilm B\t20\t48\t83'
+                  : 'Day 1\t52.5\nDay 2\t48.1\n\nor one per line:\nEpisode 1 1.2M'
+              }
               onChange={(e) => setPasted(e.target.value)}
             />
             <p className="text-xs text-neutral-500">
               Copy cells from Google Sheets or Excel, or type a name and a number on each line. A
               first line without numbers names the columns. This replaces the rows above.
+              {race && ' For a race, the first line holds the moments (Day 1, Day 2…).'}
             </p>
             <div className="grid grid-cols-2 gap-2">
               <Button size="sm" onClick={() => setPasteOpen(false)}>
@@ -285,6 +318,15 @@ export function GraphDataPanel() {
             >
               Clear rows
             </Button>
+            <Button
+              size="sm"
+              icon={<ArrowLeftRight />}
+              className="col-span-2"
+              disabled={data.rows.length === 0}
+              onClick={store.swapRowsColumns}
+            >
+              Swap rows and columns
+            </Button>
           </div>
         )}
       </PanelSection>
@@ -295,7 +337,7 @@ export function GraphDataPanel() {
         icon={<Download />}
         onClick={() => useUiStore.getState().setDownloadDialogOpen(true)}
       >
-        Download chart
+        {race ? 'Download race video' : 'Download chart'}
       </Button>
     </div>
   );
@@ -304,12 +346,14 @@ export function GraphDataPanel() {
 /** Chart type, titles, number format, order and value labels. */
 export function GraphChartPanel() {
   const look = useGraphStore((s) => s.look);
+  const moments = useGraphStore((s) => s.data.series.length);
   const update = useGraphStore((s) => s.updateLook);
   const pie = look.type === 'pie' || look.type === 'donut';
+  const race = look.type === 'race';
   return (
     <div className="space-y-6">
       <PanelSection title="Chart type">
-        <div role="radiogroup" aria-label="Chart type" className="grid grid-cols-5 gap-1.5">
+        <div role="radiogroup" aria-label="Chart type" className="grid grid-cols-3 gap-1.5">
           {TYPES.map(({ value, label, icon: Icon }) => (
             <button
               key={value}
@@ -330,7 +374,56 @@ export function GraphChartPanel() {
           ))}
         </div>
         <p className="mt-2 text-xs text-neutral-500">{TYPE_HINT[look.type]}</p>
+        {race && (
+          <Button
+            fullWidth
+            size="sm"
+            icon={<Sparkles />}
+            className="mt-2"
+            onClick={() => {
+              if (
+                moments < 2 ||
+                window.confirm('Fill in a made-up race to try? It replaces your rows.')
+              ) {
+                useGraphStore.getState().fillRaceExample();
+              }
+            }}
+          >
+            Try an example race
+          </Button>
+        )}
       </PanelSection>
+
+      {race && (
+        <PanelSection title="Race">
+          <div className="space-y-3">
+            <div>
+              <p className="mb-1.5 text-sm text-neutral-300">Bars on screen</p>
+              <SegmentedControl
+                ariaLabel="Bars on screen"
+                options={BARS_SHOWN}
+                value={look.barsShown}
+                onChange={(barsShown) => update({ barsShown })}
+              />
+            </div>
+            <div>
+              <p className="mb-1.5 text-sm text-neutral-300">Time for each moment</p>
+              <SegmentedControl
+                ariaLabel="Time for each moment"
+                options={SPEEDS}
+                value={look.stepSeconds as (typeof SPEEDS)[number]['value']}
+                onChange={(stepSeconds) => update({ stepSeconds })}
+              />
+            </div>
+            {moments < 2 && (
+              <p className="text-xs text-amber-400">
+                A race needs at least two moments: add number columns in the Data tab, or paste a
+                table.
+              </p>
+            )}
+          </div>
+        </PanelSection>
+      )}
 
       <PanelSection title="Text">
         <div className="space-y-3">
@@ -423,7 +516,7 @@ export function GraphChartPanel() {
         </div>
       </PanelSection>
 
-      {look.type !== 'line' && !pie && (
+      {look.type !== 'line' && !pie && !race && (
         <PanelSection title="Order">
           <SegmentedControl
             ariaLabel="Order"
@@ -443,7 +536,9 @@ export function GraphLookPanel() {
   const k = useGraphStore((s) => s.data.series.length);
   const update = useGraphStore((s) => s.updateLook);
   const pie = look.type === 'pie' || look.type === 'donut';
+  const race = look.type === 'race';
   const colors = THEMES[look.theme].series;
+  const oneColor = race ? !look.colorEach : k === 1 && !pie;
   return (
     <div className="space-y-6">
       <PanelSection title="Size">
@@ -463,7 +558,22 @@ export function GraphLookPanel() {
         />
       </PanelSection>
       <PanelSection title="Color">
-        {k === 1 && !pie ? (
+        {race && (
+          <div className="mb-3">
+            <Toggle
+              label="Each bar its own color"
+              checked={look.colorEach}
+              onChange={(colorEach) => update({ colorEach })}
+            />
+            {look.colorEach && (
+              <p className="text-xs text-neutral-500">
+                The first 8 rows get colors that stay apart, also for color-blind readers; the rest
+                are gray. Every bar has its name beside it.
+              </p>
+            )}
+          </div>
+        )}
+        {oneColor ? (
           <div role="radiogroup" aria-label="Bar color" className="flex flex-wrap gap-2">
             {colors.map((c, i) => (
               <button
@@ -481,7 +591,7 @@ export function GraphLookPanel() {
               />
             ))}
           </div>
-        ) : (
+        ) : race ? null : (
           <p className="text-xs text-neutral-500">
             {pie ? 'Slices' : 'Columns'} take colors in a fixed order chosen so they stay apart,
             also for color-blind readers.

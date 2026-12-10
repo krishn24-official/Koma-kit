@@ -10,14 +10,17 @@ import { getFont, toCssFont } from '@/constants/fonts';
 export const GRAPH_WIDTH = 1080;
 const MAX_CANVAS_SIDE = 16_000;
 
-export type GraphType = 'bar' | 'column' | 'line' | 'pie' | 'donut';
+export type GraphType = 'bar' | 'column' | 'line' | 'pie' | 'donut' | 'race';
 export type GraphShape = 'square' | 'portrait' | 'wide';
 export type GraphTheme = 'dark' | 'light';
 export type GraphSort = 'none' | 'desc' | 'asc';
 /** full: 1,234,567 · short: 1.2M · indian: 12.3 L, 4.5 Cr */
 export type NumberStyle = 'full' | 'short' | 'indian';
 
+/** Number columns a still chart draws (a race uses them all, as its moments). */
 export const MAX_SERIES = 4;
+/** Number columns kept: a race's moments (Day 1, Day 2…). */
+export const MAX_COLUMNS = 60;
 export const MAX_ROWS = 40;
 /** A pie keeps this many slices; the rest become "Other". */
 const MAX_SLICES = 8;
@@ -52,6 +55,12 @@ export interface GraphLook {
   color: number;
   /** Title font. */
   fontId: string;
+  /** Race: bars on screen. */
+  barsShown: number;
+  /** Race: seconds from one moment (number column) to the next. */
+  stepSeconds: number;
+  /** Race: each bar its own color (the first 8; the rest gray), or all in `color`. */
+  colorEach: boolean;
 }
 
 export const SHAPE_HEIGHT: Record<GraphShape, number> = {
@@ -127,6 +136,9 @@ export const DEFAULT_LOOK: GraphLook = {
   showValues: true,
   color: 0,
   fontId: 'inter',
+  barsShown: 10,
+  stepSeconds: 1,
+  colorEach: true,
 };
 
 // ── Numbers ────────────────────────────────────────────────────────────────
@@ -265,11 +277,11 @@ export function parsePasted(text: string): {
   let series: string[] | null = null;
   const first = cells[0];
   if (first && first.length > 1 && first.slice(1).every((c) => parseValue(c) === null)) {
-    series = first.slice(1, 1 + MAX_SERIES);
+    series = first.slice(1, 1 + MAX_COLUMNS);
     cells.shift();
   }
   const width = Math.min(
-    MAX_SERIES,
+    MAX_COLUMNS,
     Math.max(series?.length ?? 1, ...cells.map((c) => c.length - 1), 1),
   );
   const rows = cells.slice(0, MAX_ROWS).map((c) => ({
@@ -293,7 +305,7 @@ interface Prepared {
 }
 
 function prepare(data: GraphData, look: GraphLook, theme: Theme): Prepared {
-  const k = data.series.length;
+  const k = Math.min(MAX_SERIES, data.series.length);
   const scale = unitScale(look);
   let rows = data.rows
     .map((r) => ({
@@ -309,7 +321,7 @@ function prepare(data: GraphData, look: GraphLook, theme: Theme): Prepared {
   }
   return {
     labels: rows.map((r) => r.label),
-    series: data.series.map((name, i) => ({
+    series: data.series.slice(0, k).map((name, i) => ({
       name: name.trim() || `Series ${i + 1}`,
       color:
         k === 1
@@ -935,14 +947,172 @@ function drawPie(
   });
 }
 
+// ── Bar chart race ─────────────────────────────────────────────────────────
+
+/** Seconds before the race starts moving, and held on the last moment. */
+const RACE_LEAD = 0.5;
+const RACE_HOLD = 2.5;
+
+export const raceSteps = (data: GraphData) => Math.max(1, data.series.length);
+
+/** Length of the race video in seconds. */
+export const raceDuration = (data: GraphData, look: GraphLook) =>
+  RACE_LEAD + (raceSteps(data) - 1) * look.stepSeconds + RACE_HOLD;
+
+/** Where the race is (in moments, 0 to steps − 1) `seconds` into the video. */
+export const raceStepAt = (seconds: number, data: GraphData, look: GraphLook) =>
+  clamp((seconds - RACE_LEAD) / look.stepSeconds, 0, raceSteps(data) - 1);
+
+interface RaceItem {
+  label: string;
+  color: string;
+  /** One per moment; a blank keeps the number before it (0 at the start). */
+  values: number[];
+}
+
+function raceItems(data: GraphData, look: GraphLook, theme: Theme): RaceItem[] {
+  const scale = unitScale(look);
+  return data.rows
+    .filter((r) => r.label.trim() || r.values.some((v) => v.trim()))
+    .map((r, i) => {
+      let last = 0;
+      const values = data.series.map((_, j) => {
+        const v = parseValue(r.values[j] ?? '', scale);
+        if (v !== null) last = Math.max(0, v);
+        return last;
+      });
+      const color = look.colorEach
+        ? (theme.series[i] ?? theme.other)
+        : theme.series[look.color % theme.series.length]!;
+      return { label: r.label.trim() || '—', color, values };
+    });
+}
+
+function raceValue(item: RaceItem, step: number): number {
+  const i = Math.floor(step);
+  const v0 = item.values[i] ?? 0;
+  const v1 = item.values[Math.min(i + 1, item.values.length - 1)] ?? v0;
+  return v0 + (v1 - v0) * (step - i);
+}
+
+/** Places (0 = first) of every item at `step`. */
+function raceRanks(items: RaceItem[], step: number): number[] {
+  const values = items.map((it) => raceValue(it, step));
+  const order = items.map((_, i) => i).sort((a, b) => values[b]! - values[a]! || a - b);
+  const ranks = new Array<number>(items.length);
+  order.forEach((idx, place) => (ranks[idx] = place));
+  return ranks;
+}
+
+/**
+ * Bars ranked by their number at `step`, sliding to their new place when they overtake.
+ * The scale follows the leader; the current moment is written large in the corner.
+ */
+function drawRace(
+  ctx: CanvasRenderingContext2D,
+  data: GraphData,
+  look: GraphLook,
+  t: Theme,
+  box: Box,
+  step: number,
+) {
+  const items = raceItems(data, look, t);
+  const shown = Math.max(1, Math.min(look.barsShown, items.length));
+
+  // A place changes over a short moment rather than jumping: the average place in it.
+  const window = Math.min(0.9, 0.4 / look.stepSeconds);
+  const SAMPLES = 8;
+  const place = new Array<number>(items.length).fill(0);
+  for (let k = 0; k < SAMPLES; k++) {
+    const ranks = raceRanks(items, Math.max(0, step - (window * k) / (SAMPLES - 1)));
+    ranks.forEach((r, i) => (place[i]! += r / SAMPLES));
+  }
+  const values = items.map((it) => raceValue(it, step));
+  const leader = Math.max(...values, 0) || 1;
+  const biggest = Math.max(...items.flatMap((it) => it.values), 0);
+
+  const axisH = 34;
+  const plot: Box = { x: box.x, y: box.y + axisH, w: box.w, h: box.h - axisH };
+  const band = plot.h / shown;
+  const thick = band * 0.74;
+  const labelSize = clamp(band * 0.38, 16, 30);
+  ctx.font = sans(600, labelSize);
+  const labelW = Math.min(
+    box.w * 0.32,
+    Math.max(...items.map((it) => ctx.measureText(it.label).width)),
+  );
+  const valueW = look.showValues ? ctx.measureText(formatValue(biggest, look)).width + 16 : 8;
+  const barsX = plot.x + labelW + 16;
+  const barsW = plot.w - labelW - 16 - valueW;
+  const xOf = (v: number) => barsX + (Math.max(0, v) / leader) * barsW;
+
+  // Grid and the scale along the top.
+  ctx.font = sans(500, 20);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  for (const v of niceTicks(0, leader, 4)) {
+    if (v > leader * 1.001) continue;
+    ctx.fillStyle = t.grid;
+    vline(ctx, xOf(v), plot.y, plot.y + plot.h);
+    ctx.fillStyle = t.ink2;
+    ctx.fillText(formatTick(v, look, leader), xOf(v), plot.y - 8);
+  }
+
+  // The moment, large, behind the bars at the bottom right.
+  const moment = data.series[Math.round(step)]?.trim() || `${Math.round(step) + 1}`;
+  const big = clamp(plot.h * 0.12, 40, 120);
+  ctx.font = sans(800, big);
+  ctx.fillStyle = t.ink2;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(fit(ctx, moment, plot.w * 0.6), plot.x + plot.w, plot.y + plot.h - 4);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(plot.x - 2, plot.y, plot.w + 4, plot.h);
+  ctx.clip();
+  // Lower places first, so a bar overtaking passes over the one it beats.
+  const order = items.map((_, i) => i).sort((a, b) => place[b]! - place[a]!);
+  for (const i of order) {
+    const pos = place[i]!;
+    if (pos > shown) continue;
+    const item = items[i]!;
+    const y = plot.y + pos * band + (band - thick) / 2;
+    ctx.fillStyle = item.color;
+    bar(ctx, true, barsX, xOf(values[i]!), y, thick);
+    // Text fades while another bar is close, so passing bars don't print over each other.
+    let nearest = Infinity;
+    for (let j = 0; j < place.length; j++) {
+      if (j !== i) nearest = Math.min(nearest, Math.abs(place[j]! - pos));
+    }
+    ctx.globalAlpha = clamp((nearest - 0.55) / 0.25, 0, 1);
+    ctx.font = sans(600, labelSize);
+    ctx.fillStyle = t.ink;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fit(ctx, item.label, labelW), plot.x, y + thick / 2);
+    if (look.showValues) {
+      ctx.fillText(formatValue(values[i]!, look), xOf(values[i]!) + 10, y + thick / 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+  ctx.fillStyle = t.axis;
+  vline(ctx, barsX, plot.y, plot.y + plot.h, 2);
+}
+
 // ── The whole picture ──────────────────────────────────────────────────────
 
-/** Draws the chart at `scale` (1 = 1080 wide). The canvas is cleared by the caller. */
+/**
+ * Draws the chart at `scale` (1 = 1080 wide). A race is drawn at `raceStep` (in moments;
+ * its end when left out).
+ */
 export function drawGraph(
   ctx: CanvasRenderingContext2D,
   data: GraphData,
   look: GraphLook,
   scale: number,
+  raceStep?: number,
 ): void {
   const t = THEMES[look.theme];
   const W = GRAPH_WIDTH;
@@ -986,7 +1156,7 @@ export function drawGraph(
   const p = prepare(data, look, t);
 
   // Legend: only with two or more series (a single one is named by the title).
-  if (!pie && p.series.length > 1) {
+  if (!pie && look.type !== 'race' && p.series.length > 1) {
     ctx.font = sans(500, 24);
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
@@ -1020,7 +1190,9 @@ export function drawGraph(
   const slices = pie ? slicesOf(data, look, t) : [];
   const hasData = pie
     ? slices.length > 0
-    : p.labels.length > 0 && p.series.some((s) => s.values.some((v) => v !== null));
+    : look.type === 'race'
+      ? data.rows.some((r) => r.values.some((v) => parseValue(v) !== null))
+      : p.labels.length > 0 && p.series.some((s) => s.values.some((v) => v !== null));
 
   if (!hasData) {
     ctx.font = sans(500, 28);
@@ -1032,6 +1204,8 @@ export function drawGraph(
       W / 2,
       box.y + box.h / 2,
     );
+  } else if (look.type === 'race') {
+    drawRace(ctx, data, look, t, box, raceStep ?? raceSteps(data) - 1);
   } else if (look.type === 'bar') drawBars(ctx, p, look, t, box);
   else if (look.type === 'column') drawColumns(ctx, p, look, t, box);
   else if (look.type === 'line') drawLines(ctx, p, look, t, box);
@@ -1049,10 +1223,11 @@ export async function loadGraphFonts(look: GraphLook): Promise<void> {
     document.fonts.load(sans(500, 20), 'A'),
     document.fonts.load(sans(600, 20), 'A'),
     document.fonts.load(sans(700, 20), 'A'),
+    document.fonts.load(sans(800, 20), 'A'),
   ]).catch(() => undefined);
 }
 
-/** The chart as a canvas `width` pixels wide. */
+/** The chart as a canvas `width` pixels wide (a race: its last moment). */
 export async function renderGraph(
   data: GraphData,
   look: GraphLook,

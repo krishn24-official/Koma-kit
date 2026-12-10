@@ -426,12 +426,38 @@ const PAGES = [
       ['Compare side by side', 'Up to four number columns, like two movies day by day, as grouped bars or several lines.'],
       ['Made to post', 'Square, tall 4:5 or wide 16:9, dark or light, colors that stay apart for color-blind readers, a title, a note and a source line.'],
       ['Download or keep editing', 'Save as PNG or JPG up to 2048 pixels wide, or add the chart to a design. It stays in your browser between visits.'],
+      ['Bar chart race video', 'Numbers over time become an MP4 of bars overtaking each other.'],
     ],
     steps: ['Open the chart maker.', 'Type or paste names and numbers.', 'Pick a chart type and download.'],
     faq: [
       ['How do I make a box office collection chart?', 'Type each movie and its collection, tap ₹ Cr under Numbers, and choose Bars with High → low order. Numbers like 500 or 500 Cr are both read as ₹500 Cr.'],
       ['Can I make a pie chart of poll results?', 'Yes. Choose Pie or Donut. Each slice shows its share, and the legend lists every name with its number and percentage.'],
       ['Is my chart saved?', 'Yes. Your numbers and settings are kept in this browser on your device.'],
+    ],
+  },
+  {
+    slug: 'bar-chart-race-maker',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/?open=race',
+    title: 'Free Bar Chart Race Maker – MP4 Video, No Sign-Up | Koma Kit',
+    description:
+      'Make a bar chart race video for free: box office day by day, YouTube subscribers by year, anything that grows. Paste a table, watch the bars overtake, download an MP4. No sign-up, no watermark.',
+    h1: 'Free bar chart race video maker',
+    lead: 'Paste a table of numbers over time and watch the bars overtake each other: box office collections day by day, subscribers year by year, votes as they come in. Download it as an MP4 to post on X, Instagram or YouTube Shorts.',
+    features: [
+      ['Paste a table', 'Names down the side, moments across the top (Day 1, Day 2… or 2019, 2020…), straight from Google Sheets or Excel. One button swaps rows and columns.'],
+      ['Smooth overtakes', 'Bars slide into their new place as they pass each other, and the scale follows the leader.'],
+      ['Up to 60 moments, 40 bars', 'Show the top 5, 8, 10, 12 or 15, from half a second to 2.5 seconds for each moment.'],
+      ['Numbers the way you write them', 'Type 1.2M, 850K, 80 L or 1.5 Cr, and show ₹, $, % or crore and lakh.'],
+      ['Made to post', 'Square, tall 4:5 or wide 16:9 (1920 × 1080), dark or light, with a title, a note and a source line.'],
+      ['MP4 made on your device', 'The video is made in your browser at 1080p or 720p, then downloaded or shared. Nothing is uploaded.'],
+    ],
+    steps: ['Open the bar chart race maker.', 'Paste your table, or try the example.', 'Press play, then download the MP4.'],
+    faq: [
+      ['How should my data look?', 'One row per bar (a movie, a channel, a country) and one column per moment. A first row like "Movie, Day 1, Day 2, Day 3" names the moments. A blank keeps the number before it.'],
+      ['How long is the video?', 'Each moment takes the time you choose (1 second by default), plus a short pause at the end. Ten moments at 1 second make about a 12-second video.'],
+      ['Does the video have sound?', 'No. It is a silent MP4, ready to post or to add music to in another app.'],
+      ['Which browsers can make the video?', 'Recent Chrome and Edge, on Android phones and on computers. A browser that can’t make MP4 videos says so, so you know to switch.'],
     ],
   },
   {
