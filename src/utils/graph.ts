@@ -61,6 +61,8 @@ export interface GraphLook {
   stepSeconds: number;
   /** Race: each bar its own color (the first 8; the rest gray), or all in `color`. */
   colorEach: boolean;
+  /** Grow video: seconds the chart takes to grow in. */
+  growSeconds: number;
 }
 
 export const SHAPE_HEIGHT: Record<GraphShape, number> = {
@@ -139,6 +141,7 @@ export const DEFAULT_LOOK: GraphLook = {
   barsShown: 10,
   stepSeconds: 1,
   colorEach: true,
+  growSeconds: 2,
 };
 
 // ── Numbers ────────────────────────────────────────────────────────────────
@@ -362,6 +365,21 @@ function slicesOf(data: GraphData, look: GraphLook, theme: Theme): Slice[] {
 const SANS = 'Inter, "Noto Sans JP", system-ui, sans-serif';
 const sans = (weight: number, size: number) => `${weight} ${size}px ${SANS}`;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const easeOut = (x: number) => 1 - (1 - x) ** 3;
+const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
+
+/**
+ * How far item `i` of `n` has grown when the chart is `g` (0–1) of the way in: each starts
+ * a little after the one before.
+ */
+function growOf(g: number, i: number, n: number): number {
+  if (g >= 1) return 1;
+  const lag = Math.min(0.08, 0.5 / Math.max(1, n));
+  return easeOut(clamp((g - lag * i) / (1 - lag * (n - 1)), 0, 1));
+}
+
+/** Text that appears at the end of the growing: 0 until 80% in, then fades in. */
+const fadeIn = (g: number) => clamp((g - 0.8) / 0.2, 0, 1);
 
 /** Shortens text with "…" to fit `maxWidth`. */
 function fit(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
@@ -482,7 +500,14 @@ function domainOf(values: (number | null)[]): [number, number] {
 // ── Charts ─────────────────────────────────────────────────────────────────
 
 /** Horizontal bars: names on the left, best for rankings and long names. */
-function drawBars(ctx: CanvasRenderingContext2D, p: Prepared, look: GraphLook, t: Theme, box: Box) {
+function drawBars(
+  ctx: CanvasRenderingContext2D,
+  p: Prepared,
+  look: GraphLook,
+  t: Theme,
+  box: Box,
+  g: number,
+) {
   const n = p.labels.length;
   const k = p.series.length;
   const all = p.series.flatMap((s) => s.values);
@@ -540,12 +565,14 @@ function drawBars(ctx: CanvasRenderingContext2D, p: Prepared, look: GraphLook, t
     ctx.textBaseline = 'middle';
     ctx.fillText(fit(ctx, p.labels[i]!, labelW), box.x, top + bandH / 2);
     p.series.forEach((s, j) => {
-      const v = s.values[i];
-      if (v === null || v === undefined) return;
+      const full = s.values[i];
+      if (full === null || full === undefined) return;
+      const grown = growOf(g, i, n);
+      const v = full * grown;
       const y = top + (bandH - groupT) / 2 + j * (thick + 2);
       ctx.fillStyle = s.color;
       bar(ctx, true, xOf(0), xOf(v), y, thick);
-      if (!look.showValues) return;
+      if (!look.showValues || grown === 0) return;
       const size = Math.min(valueSize, thick * 0.9);
       if (size < 11) return;
       ctx.font = sans(600, size);
@@ -565,6 +592,7 @@ function drawColumns(
   look: GraphLook,
   t: Theme,
   box: Box,
+  g: number,
 ) {
   const n = p.labels.length;
   const k = p.series.length;
@@ -637,12 +665,14 @@ function drawColumns(
   for (let i = 0; i < n; i++) {
     const left = plot.x + i * bandW;
     p.series.forEach((s, j) => {
-      const v = s.values[i];
-      if (v === null || v === undefined) return;
+      const full = s.values[i];
+      if (full === null || full === undefined) return;
+      const grown = growOf(g, i, n);
+      const v = full * grown;
       const x = left + (bandW - groupW) / 2 + j * (thick + 2);
       ctx.fillStyle = s.color;
       bar(ctx, false, yOf(0), yOf(v), x, thick);
-      if (!look.showValues) return;
+      if (!look.showValues || grown === 0) return;
       const text = formatValue(v, look);
       const size = Math.min(valueSize, sizeFor(text));
       if (size < 11) return;
@@ -673,6 +703,7 @@ function drawLines(
   look: GraphLook,
   t: Theme,
   box: Box,
+  g: number,
 ) {
   const n = p.labels.length;
   const all = p.series.flatMap((s) => s.values);
@@ -735,6 +766,13 @@ function drawLines(
   }
 
   const markers = n <= 24;
+  // Growing: the lines draw themselves from left to right.
+  ctx.save();
+  if (g < 1) {
+    ctx.beginPath();
+    ctx.rect(box.x, box.y - 20, plot.x - box.x + plot.w * easeInOut(g) + 10, box.h + 40);
+    ctx.clip();
+  }
   p.series.forEach((s) => {
     // Runs of values without gaps.
     const runs: Array<Array<[number, number]>> = [];
@@ -783,8 +821,11 @@ function drawLines(
       ctx.stroke();
     }
   });
+  ctx.restore();
 
-  if (!look.showValues) return;
+  if (!look.showValues || fadeIn(g) === 0) return;
+  ctx.save();
+  ctx.globalAlpha = fadeIn(g);
   ctx.font = sans(700, valueSize);
   ctx.fillStyle = t.ink;
   ctx.textBaseline = 'middle';
@@ -819,6 +860,7 @@ function drawLines(
       ctx.fillText(formatValue(values[top]!, look), xOf(top), yOf(values[top]!) - 14);
     }
   }
+  ctx.restore();
 }
 
 /** Pie or donut with a legend of names, amounts and shares. */
@@ -829,6 +871,7 @@ function drawPie(
   t: Theme,
   box: Box,
   donut: boolean,
+  g: number,
 ) {
   const total = slices.reduce((n, s) => n + s.value, 0);
   const pct = (v: number) => {
@@ -857,9 +900,13 @@ function drawPie(
   }
 
   const inner = donut ? r * 0.58 : 0;
-  let a = -Math.PI / 2;
+  // Growing: the slices sweep round from the top.
+  const start = -Math.PI / 2;
+  const end = start + Math.PI * 2 * easeInOut(g);
+  let a = start;
   for (const s of slices) {
-    const sweep = (s.value / total) * Math.PI * 2;
+    const sweep = Math.min((s.value / total) * Math.PI * 2, end - a);
+    if (sweep <= 0) break;
     ctx.beginPath();
     if (donut) {
       ctx.arc(cx, cy, r, a, a + sweep);
@@ -877,8 +924,9 @@ function drawPie(
   if (slices.length > 1) {
     ctx.strokeStyle = t.surface;
     ctx.lineWidth = 4;
-    a = -Math.PI / 2;
+    a = start;
     for (const s of slices) {
+      if (a >= end - 0.01 && g < 1) break;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
       ctx.lineTo(cx + Math.cos(a) * (r + 1), cy + Math.sin(a) * (r + 1));
@@ -888,7 +936,8 @@ function drawPie(
   }
 
   // Shares inside slices big enough to hold them.
-  if (look.showValues) {
+  if (look.showValues && fadeIn(g) > 0) {
+    ctx.globalAlpha = fadeIn(g);
     const size = clamp(r * 0.11, 16, 34);
     ctx.font = sans(700, size);
     ctx.textAlign = 'center';
@@ -906,13 +955,15 @@ function drawPie(
       }
       a += sweep;
     }
+    ctx.globalAlpha = 1;
   }
 
   if (donut) {
     const big = clamp(r * 0.26, 24, 96);
     ctx.font = sans(700, big);
-    const text = formatValue(total, look);
-    const scaleDown = Math.min(1, (inner * 1.6) / ctx.measureText(text).width);
+    // The full total sets the size, so the number doesn't change size as it counts up.
+    const scaleDown = Math.min(1, (inner * 1.6) / ctx.measureText(formatValue(total, look)).width);
+    const text = formatValue(total * easeInOut(g), look);
     ctx.font = sans(700, big * scaleDown);
     ctx.fillStyle = t.ink;
     ctx.textAlign = 'center';
@@ -1103,17 +1154,28 @@ function drawRace(
 
 // ── The whole picture ──────────────────────────────────────────────────────
 
+// ── Videos ─────────────────────────────────────────────────────────────────
+
+/** Grow video: a moment before it starts, and held on the finished chart. */
+const GROW_LEAD = 0.3;
+const GROW_HOLD = 2.5;
+
+/** Length in seconds of the chart's video: a race, or the chart growing in. */
+export const videoDuration = (data: GraphData, look: GraphLook) =>
+  look.type === 'race' ? raceDuration(data, look) : GROW_LEAD + look.growSeconds + GROW_HOLD;
+
 /**
- * Draws the chart at `scale` (1 = 1080 wide). A race is drawn at `raceStep` (in moments;
- * its end when left out).
+ * Draws the chart at `scale` (1 = 1080 wide), `at` seconds into its video: a race at that
+ * moment, any other chart grown in that far. Left out: the finished chart (a race's end).
  */
 export function drawGraph(
   ctx: CanvasRenderingContext2D,
   data: GraphData,
   look: GraphLook,
   scale: number,
-  raceStep?: number,
+  at?: number,
 ): void {
+  const grow = at === undefined ? 1 : clamp((at - GROW_LEAD) / look.growSeconds, 0, 1);
   const t = THEMES[look.theme];
   const W = GRAPH_WIDTH;
   const H = SHAPE_HEIGHT[look.shape];
@@ -1205,11 +1267,12 @@ export function drawGraph(
       box.y + box.h / 2,
     );
   } else if (look.type === 'race') {
-    drawRace(ctx, data, look, t, box, raceStep ?? raceSteps(data) - 1);
-  } else if (look.type === 'bar') drawBars(ctx, p, look, t, box);
-  else if (look.type === 'column') drawColumns(ctx, p, look, t, box);
-  else if (look.type === 'line') drawLines(ctx, p, look, t, box);
-  else drawPie(ctx, slices, look, t, box, look.type === 'donut');
+    const step = at === undefined ? raceSteps(data) - 1 : raceStepAt(at, data, look);
+    drawRace(ctx, data, look, t, box, step);
+  } else if (look.type === 'bar') drawBars(ctx, p, look, t, box, grow);
+  else if (look.type === 'column') drawColumns(ctx, p, look, t, box, grow);
+  else if (look.type === 'line') drawLines(ctx, p, look, t, box, grow);
+  else drawPie(ctx, slices, look, t, box, look.type === 'donut', grow);
 
   ctx.restore();
 }

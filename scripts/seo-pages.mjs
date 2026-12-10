@@ -426,11 +426,12 @@ const PAGES = [
       ['Compare side by side', 'Up to four number columns, like two movies day by day, as grouped bars or several lines.'],
       ['Made to post', 'Square, tall 4:5 or wide 16:9, dark or light, colors that stay apart for color-blind readers, a title, a note and a source line.'],
       ['Download or keep editing', 'Save as PNG or JPG up to 2048 pixels wide, or add the chart to a design. It stays in your browser between visits.'],
-      ['Bar chart race video', 'Numbers over time become an MP4 of bars overtaking each other.'],
+      ['Animated MP4 videos', 'Download any chart as a video of it growing in: bars rise, lines draw, pies sweep round and the numbers count up. Numbers over time can also become a bar chart race.'],
     ],
     steps: ['Open the chart maker.', 'Type or paste names and numbers.', 'Pick a chart type and download.'],
     faq: [
       ['How do I make a box office collection chart?', 'Type each movie and its collection, tap ₹ Cr under Numbers, and choose Bars with High → low order. Numbers like 500 or 500 Cr are both read as ₹500 Cr.'],
+      ['Can I download the chart as a video?', 'Yes. In Download, choose Video: the chart grows in over 1, 2 or 3.5 seconds and then stays on screen, as an MP4 at 1080p or 720p.'],
       ['Can I make a pie chart of poll results?', 'Yes. Choose Pie or Donut. Each slice shows its share, and the legend lists every name with its number and percentage.'],
       ['Is my chart saved?', 'Yes. Your numbers and settings are kept in this browser on your device.'],
     ],

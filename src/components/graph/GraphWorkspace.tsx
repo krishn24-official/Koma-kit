@@ -3,19 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { IconButton } from '@/components/ui/IconButton';
 import { useContainerSize } from '@/hooks/useContainerSize';
 import { useGraphStore } from '@/store/useGraphStore';
-import {
-  drawGraph,
-  GRAPH_WIDTH,
-  loadGraphFonts,
-  raceDuration,
-  raceStepAt,
-  SHAPE_HEIGHT,
-} from '@/utils/graph';
+import { drawGraph, GRAPH_WIDTH, loadGraphFonts, SHAPE_HEIGHT, videoDuration } from '@/utils/graph';
 
 /** Widest the preview gets. */
 const MAX_PREVIEW_WIDTH = 760;
 
-/** The chart maker's main area: the chart as it will be downloaded (a race plays). */
+/** The chart maker's main area: the chart as it will be downloaded, and its video playing. */
 export function GraphWorkspace() {
   const data = useGraphStore((s) => s.data);
   const look = useGraphStore((s) => s.look);
@@ -25,9 +18,8 @@ export function GraphWorkspace() {
   // Bumped when fonts arrive, to draw again with them.
   const [fontsReady, setFontsReady] = useState(0);
 
-  const race = look.type === 'race';
-  const duration = raceDuration(data, look);
-  // Race: seconds into the video (null: its end, as the still picture shows).
+  const duration = videoDuration(data, look);
+  // Seconds into the video (null: the finished chart, as the picture shows).
   const [seconds, setSeconds] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const at = Math.min(seconds ?? duration, duration);
@@ -52,13 +44,12 @@ export function GraphWorkspace() {
     };
   }, [look]);
 
-  // Leaving the race stops it.
+  // Any change shows the finished chart again (a half-grown one would be confusing to edit).
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
   useEffect(() => {
-    if (!race) {
-      setPlaying(false);
-      setSeconds(null);
-    }
-  }, [race]);
+    if (!playingRef.current) setSeconds(null);
+  }, [data, look]);
 
   useEffect(() => {
     if (!playing) return;
@@ -92,8 +83,11 @@ export function GraphWorkspace() {
     }
     canvas.style.width = `${width}px`;
     canvas.style.height = `${(height * width) / GRAPH_WIDTH}px`;
-    drawGraph(ctx, data, look, scale, race ? raceStepAt(at, data, look) : undefined);
-  }, [data, look, width, height, fontsReady, race, at]);
+    drawGraph(ctx, data, look, scale, seconds === null ? undefined : at);
+  }, [data, look, width, height, fontsReady, seconds, at]);
+
+  // Played to the end (the finished chart before any playing offers Play, not Replay).
+  const ended = seconds !== null && at >= duration;
 
   const togglePlay = () => {
     if (playing) {
@@ -120,31 +114,29 @@ export function GraphWorkspace() {
           />
         </div>
       </div>
-      {race && (
-        <div className="mx-auto mt-3 flex w-full max-w-xl shrink-0 items-center gap-2">
-          <IconButton
-            label={playing ? 'Pause' : at >= duration ? 'Play again' : 'Play'}
-            icon={playing ? <Pause /> : at >= duration ? <RotateCcw /> : <Play />}
-            onClick={togglePlay}
-          />
-          <input
-            type="range"
-            aria-label="Time in the race"
-            min={0}
-            max={duration}
-            step={0.01}
-            value={at}
-            onChange={(e) => {
-              setPlaying(false);
-              setSeconds(Number(e.target.value));
-            }}
-            className="min-w-0 flex-1 accent-brand-500"
-          />
-          <span className="w-20 shrink-0 text-right text-xs text-neutral-400 tabular-nums">
-            {at.toFixed(1)} / {duration.toFixed(1)} s
-          </span>
-        </div>
-      )}
+      <div className="mx-auto mt-3 flex w-full max-w-xl shrink-0 items-center gap-2">
+        <IconButton
+          label={playing ? 'Pause' : ended ? 'Play the video again' : 'Play the video'}
+          icon={playing ? <Pause /> : ended ? <RotateCcw /> : <Play />}
+          onClick={togglePlay}
+        />
+        <input
+          type="range"
+          aria-label="Time in the video"
+          min={0}
+          max={duration}
+          step={0.01}
+          value={at}
+          onChange={(e) => {
+            setPlaying(false);
+            setSeconds(Number(e.target.value));
+          }}
+          className="min-w-0 flex-1 accent-brand-500"
+        />
+        <span className="w-20 shrink-0 text-right text-xs text-neutral-400 tabular-nums">
+          {at.toFixed(1)} / {duration.toFixed(1)} s
+        </span>
+      </div>
     </div>
   );
 }

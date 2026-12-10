@@ -7,28 +7,35 @@ import { canShareFiles } from '@/hooks/useExport';
 import { useGraphStore } from '@/store/useGraphStore';
 import { useUiStore } from '@/store/useUiStore';
 import { downloadBlob, sanitizeFileName } from '@/utils/download';
-import { raceDuration, raceSteps } from '@/utils/graph';
-import { raceVideoSize } from '@/utils/graphVideo';
+import { raceSteps, videoDuration } from '@/utils/graph';
+import { videoSize } from '@/utils/graphVideo';
+
+const GROW_TIMES = [
+  { value: 1, label: 'Quick', hint: '1 s' },
+  { value: 2, label: 'Normal', hint: '2 s' },
+  { value: 3.5, label: 'Slow', hint: '3.5 s' },
+] as const;
 
 const RESOLUTIONS = [
   { value: 1080, label: '1080p' },
   { value: 720, label: '720p', hint: 'Smaller, faster' },
 ] as const;
 
-/** The bar chart race's Download: an MP4, downloaded or shared. */
-export function RaceVideoOptions({ onDone }: { onDone: () => void }) {
+/** The chart's video as an MP4 (a race, or the chart growing in), downloaded or shared. */
+export function VideoOptions({ onDone }: { onDone: () => void }) {
   const data = useGraphStore((s) => s.data);
   const look = useGraphStore((s) => s.look);
+  const race = look.type === 'race';
   const [resolution, setResolution] = useState<(typeof RESOLUTIONS)[number]['value']>(1080);
   const [fileName, setFileName] = useState(() =>
-    look.title.trim() ? sanitizeFileName(look.title) : 'bar-chart-race',
+    look.title.trim() ? sanitizeFileName(look.title) : race ? 'bar-chart-race' : 'chart',
   );
   const [busy, setBusy] = useState<'download' | 'share' | null>(null);
   const [canShare] = useState(canShareFiles);
-  const size = raceVideoSize(look, resolution);
+  const size = videoSize(look, resolution);
   const steps = raceSteps(data);
 
-  if (steps < 2) {
+  if (race && steps < 2) {
     return (
       <p className="text-sm text-neutral-400">
         A race needs at least two moments (number columns). Add them in the Data tab, or try the
@@ -44,9 +51,9 @@ export function RaceVideoOptions({ onDone }: { onDone: () => void }) {
     setBusy(action);
     setVideoExport({ progress: 0, cancel });
     try {
-      const { exportRace } = await import('@/utils/graphVideo');
+      const { exportVideo } = await import('@/utils/graphVideo');
       const state = useGraphStore.getState();
-      const blob = await exportRace(
+      const blob = await exportVideo(
         state.data,
         state.look,
         resolution,
@@ -54,7 +61,7 @@ export function RaceVideoOptions({ onDone }: { onDone: () => void }) {
         controller.signal,
       );
       setVideoExport(null);
-      const name = fileName.trim() ? sanitizeFileName(fileName) : 'bar-chart-race';
+      const name = fileName.trim() ? sanitizeFileName(fileName) : 'chart';
       const file = new File([blob], `${name}.mp4`, { type: 'video/mp4' });
       if (action === 'download') {
         downloadBlob(file, file.name);
@@ -85,8 +92,20 @@ export function RaceVideoOptions({ onDone }: { onDone: () => void }) {
   return (
     <div className="space-y-5">
       <p className="text-sm text-neutral-300">
-        {steps} moments · {raceDuration(data, look).toFixed(1)} s · {size.width}×{size.height}
+        {race ? `${steps} moments · ` : ''}
+        {videoDuration(data, look).toFixed(1)} s · {size.width}×{size.height}
       </p>
+      {!race && (
+        <div>
+          <p className="mb-1.5 text-sm text-neutral-300">Growing time</p>
+          <SegmentedControl
+            ariaLabel="Growing time"
+            options={GROW_TIMES}
+            value={look.growSeconds as (typeof GROW_TIMES)[number]['value']}
+            onChange={(growSeconds) => useGraphStore.getState().updateLook({ growSeconds })}
+          />
+        </div>
+      )}
       <SegmentedControl
         ariaLabel="Quality"
         options={RESOLUTIONS}
@@ -122,7 +141,9 @@ export function RaceVideoOptions({ onDone }: { onDone: () => void }) {
           </Button>
         )}
         <p className="text-xs text-neutral-500">
-          No sound. Change the speed under Chart → Race. For a still picture, pick Bars.
+          {race
+            ? 'No sound. Change the speed under Chart → Race. For a still picture, pick Bars.'
+            : `No sound. The chart grows in, then the finished chart stays for a moment. Press play under the chart to watch it first.`}
         </p>
       </div>
     </div>

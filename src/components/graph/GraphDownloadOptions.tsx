@@ -9,7 +9,7 @@ import { useGraphStore } from '@/store/useGraphStore';
 import { useUiStore } from '@/store/useUiStore';
 import { canvasToBlob, downloadBlob, sanitizeFileName } from '@/utils/download';
 import { GRAPH_WIDTH, renderGraph, SHAPE_HEIGHT } from '@/utils/graph';
-import { RaceVideoOptions } from './RaceVideoOptions';
+import { VideoOptions } from './VideoOptions';
 
 type Format = 'png' | 'jpeg';
 const FORMATS = [
@@ -19,10 +19,22 @@ const FORMATS = [
 
 const WIDTHS = [1080, 1600, 2048] as const;
 
-/** The chart maker's Download: a picture, or for a race a video. */
+const KINDS = [
+  { value: 'picture', label: 'Picture', hint: 'PNG or JPG' },
+  { value: 'video', label: 'Video', hint: 'MP4, grows in' },
+] as const;
+
+/** The chart maker's Download: a picture or a video of it growing in; a race is a video. */
 export function GraphDownloadOptions({ onDone }: { onDone: () => void }) {
   const race = useGraphStore((s) => s.look.type === 'race');
-  return race ? <RaceVideoOptions onDone={onDone} /> : <PictureOptions onDone={onDone} />;
+  const [kind, setKind] = useState<(typeof KINDS)[number]['value']>('picture');
+  if (race) return <VideoOptions onDone={onDone} />;
+  return (
+    <div className="space-y-4">
+      <SegmentedControl ariaLabel="Download as" options={KINDS} value={kind} onChange={setKind} />
+      {kind === 'video' ? <VideoOptions onDone={onDone} /> : <PictureOptions onDone={onDone} />}
+    </div>
+  );
 }
 
 /** Download the chart, share it, or put it into a box of the design. */
