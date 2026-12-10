@@ -17,7 +17,7 @@ export type ObjectRemoveTarget =
   { kind: 'element'; id: string } | { kind: 'cell'; index: number; itemId: string };
 
 /** A picture tool a link can open (from a search landing page). */
-export type PictureTool = 'bgRemove' | 'objectRemove' | 'upscale';
+export type PictureTool = 'bgRemove' | 'objectRemove' | 'upscale' | 'manga';
 
 export type PanelId = 'layout' | 'canvas' | 'style' | 'elements' | 'templates';
 export type ToastTone = 'info' | 'success' | 'error';
@@ -105,6 +105,16 @@ interface UiStore {
   emojiPicker: boolean;
   /** Today in anime (birthdays and releases to make a poster): open or not. */
   todayAnime: boolean;
+  /** The Anime news dialog (news banners). */
+  animeNews: boolean;
+  /** The Anime screenshot captions dialog. */
+  screenshotCaptions: boolean;
+  /** Photo & signature for forms (exact cm size and KB range). */
+  formPhoto: boolean;
+  /** Passport photo maker. */
+  passportPhoto: boolean;
+  /** Compress images to a file size. */
+  compressImage: boolean;
   /**
    * A finished file waiting for a tap to share it (the share sheet only opens right
    * after a tap, and long video exports outlast that).
@@ -134,6 +144,11 @@ interface UiStore {
   setBatchPosts: (open: boolean) => void;
   setEmojiPicker: (open: boolean) => void;
   setTodayAnime: (open: boolean) => void;
+  setAnimeNews: (open: boolean) => void;
+  setScreenshotCaptions: (open: boolean) => void;
+  setFormPhoto: (open: boolean) => void;
+  setPassportPhoto: (open: boolean) => void;
+  setCompressImage: (open: boolean) => void;
   setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
   /** Ends the eyedropper, using `color` if one was picked. */
@@ -186,6 +201,11 @@ export const useUiStore = create<UiStore>()((set) => ({
   batchPosts: false,
   emojiPicker: false,
   todayAnime: false,
+  animeNews: false,
+  screenshotCaptions: false,
+  formPhoto: false,
+  passportPhoto: false,
+  compressImage: false,
   readyToShare: null,
 
   setHome: (home) => set({ home, mobilePanelOpen: false }),
@@ -211,6 +231,11 @@ export const useUiStore = create<UiStore>()((set) => ({
   setBatchPosts: (batchPosts) => set({ batchPosts }),
   setEmojiPicker: (emojiPicker) => set({ emojiPicker }),
   setTodayAnime: (todayAnime) => set({ todayAnime }),
+  setAnimeNews: (animeNews) => set({ animeNews }),
+  setScreenshotCaptions: (screenshotCaptions) => set({ screenshotCaptions }),
+  setFormPhoto: (formPhoto) => set({ formPhoto }),
+  setPassportPhoto: (passportPhoto) => set({ passportPhoto }),
+  setCompressImage: (compressImage) => set({ compressImage }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>
     // The phone panel covers part of the design: hide it while picking.

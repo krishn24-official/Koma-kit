@@ -5,6 +5,7 @@ import { useChartStore } from '@/store/useChartStore';
 import { useMangaStore } from '@/store/useMangaStore';
 import { useFlipbookStore } from '@/store/useFlipbookStore';
 import { useTierStore } from '@/store/useTierStore';
+import { useGraphStore } from '@/store/useGraphStore';
 import { useFrameGrabStore } from '@/store/useFrameGrabStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
@@ -26,6 +27,7 @@ const PICTURE_TOOLS: Record<string, PictureTool> = {
   'remove-bg': 'bgRemove',
   'remove-object': 'objectRemove',
   upscale: 'upscale',
+  'manga-filter': 'manga',
 };
 
 /** What the phone's Share menu sends to the installed app (see manifest.webmanifest). */
@@ -69,8 +71,26 @@ export function useDeepLink(): void {
     if (open === 'mosaic') void useMosaicStore.getState().open();
     else if (open === 'gif') void useGifStore.getState().open();
     else if (open === 'chart') useChartStore.getState().open();
+    else if (open === 'news') useUiStore.getState().setAnimeNews(true);
+    else if (open === 'captions') useUiStore.getState().setScreenshotCaptions(true);
+    else if (open === 'form-photo') useUiStore.getState().setFormPhoto(true);
+    else if (open === 'passport') useUiStore.getState().setPassportPhoto(true);
+    else if (open === 'compress') useUiStore.getState().setCompressImage(true);
     else if (open === 'tier') useTierStore.getState().open();
-    else if (open === 'manga') useMangaStore.getState().open();
+    else if (open === 'graph') void useGraphStore.getState().open();
+    else if (open === 'race') {
+      // A race kept from before, or a new one to try.
+      void useGraphStore
+        .getState()
+        .open()
+        .then(() => {
+          const graph = useGraphStore.getState();
+          if (graph.look.type === 'race') return;
+          const kept = graph.charts.find((c) => c.look.type === 'race');
+          if (kept) graph.switchChart(kept.id);
+          else graph.newChart('race');
+        });
+    } else if (open === 'manga') useMangaStore.getState().open();
     else if (open === 'flipbook') useFlipbookStore.getState().open();
     else if (open === 'frames') void useFrameGrabStore.getState().show();
     // The sheet starts with the open design: wait until the last one is back.

@@ -21,12 +21,85 @@ export const getEffectiveFormat = (): ExportFormat => {
 const getFileName = (format: ExportFormat) =>
   `${sanitizeFileName(useEditorStore.getState().exportOptions.fileName)}.${EXPORT_EXTENSION[format]}`;
 
-async function createStillBlob(format: 'png' | 'jpeg'): Promise<Blob> {
+async function renderStillBlob(format: 'png' | 'jpeg'): Promise<Blob> {
   const { scale, quality } = useEditorStore.getState().exportOptions;
   const time = usePlaybackStore.getState().currentTime;
   // At a moment on the timeline (not the start), animated texts show as they are then.
   const canvas = await renderStill(getTemplateSnapshot(), scale, time, time > 0);
-  return canvasToBlob(canvas, EXPORT_MIME[format], format === 'jpeg' ? quality : undefined);
+  try {
+    return await canvasToBlob(canvas, EXPORT_MIME[format], format === 'jpeg' ? quality : undefined);
+  } finally {
+    canvas.width = canvas.height = 0; // free the memory right away (phones)
+  }
+}
+
+/** A picture made ahead of time while the Download window is open (see prepareStill). */
+let prepared: { format: 'png' | 'jpeg'; blob: Promise<Blob> } | null = null;
+
+async function createStillBlob(format: 'png' | 'jpeg'): Promise<Blob> {
+  const ready = prepared?.format === format ? prepared.blob : null;
+  if (ready) {
+    try {
+      return await ready;
+    } catch {
+      // Make it again below.
+    }
+  }
+  return renderStillBlob(format);
+}
+
+/** Everything a still picture depends on, to notice when it changes. */
+function stillInputs(): unknown[] {
+  const { exportOptions, ...design } = useEditorStore.getState();
+  return [
+    ...Object.values(design),
+    exportOptions.format,
+    exportOptions.scale,
+    exportOptions.quality,
+    exportOptions.keepWhole,
+    usePlaybackStore.getState().currentTime,
+  ];
+}
+
+const sameInputs = (a: unknown[], b: unknown[]) =>
+  a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+
+/**
+ * Makes the picture in the background while the Download window is open, so Download
+ * saves it at once. Any change to the design or the picture options starts it again.
+ * Call the returned function when the window closes.
+ */
+export function prepareStill(): () => void {
+  let timer = 0;
+  let last = stillInputs();
+  const build = () => {
+    const format = getEffectiveFormat();
+    if (isVideoFormat(format) || getActiveSplit()) {
+      prepared = null;
+      return;
+    }
+    const blob = renderStillBlob(format);
+    blob.catch(() => undefined);
+    prepared = { format, blob };
+  };
+  const onChange = () => {
+    const now = stillInputs();
+    if (sameInputs(now, last)) return;
+    last = now;
+    prepared = null;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(build, 400);
+  };
+  // A moment later, so the window opens smoothly first.
+  timer = window.setTimeout(build, 150);
+  const stopEditor = useEditorStore.subscribe(onChange);
+  const stopPlayback = usePlaybackStore.subscribe(onChange);
+  return () => {
+    window.clearTimeout(timer);
+    stopEditor();
+    stopPlayback();
+    prepared = null;
+  };
 }
 
 /** The carousel split the download uses, or null for one picture. */

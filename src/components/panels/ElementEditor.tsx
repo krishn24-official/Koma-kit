@@ -343,7 +343,7 @@ function StickerFields({
                   useUiStore.getState().setScreentone({ kind: 'element', id: sticker.id })
                 }
               >
-                Manga screentone
+                Manga filter
               </Button>
               <Button
                 icon={<PersonStanding />}

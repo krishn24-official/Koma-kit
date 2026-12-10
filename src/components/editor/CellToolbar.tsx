@@ -278,7 +278,7 @@ function MediaControls({ index, item, cellRect }: MediaControlsProps) {
         )}
         {item.kind === 'image' && (
           <IconButton
-            label="Manga screentone"
+            label="Manga filter"
             icon={<Grip />}
             onClick={() =>
               useUiStore.getState().setScreentone({ kind: 'cell', index, itemId: item.id })

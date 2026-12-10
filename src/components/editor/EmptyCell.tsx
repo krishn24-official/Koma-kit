@@ -12,10 +12,15 @@ interface EmptyCellProps {
   onChoose: () => void;
   /** Shows a Paste button next to Choose (where the clipboard can be read). */
   onPaste?: () => void;
+  /**
+   * Where to put the label and buttons, as shares of the box (the clear side of a faded
+   * box, so they don't land under its text). Missing = the middle.
+   */
+  spot?: { x: number; y: number };
 }
 
 const pill =
-  'flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium [&_svg]:size-3.5';
+  'flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium [&_svg]:size-3.5';
 
 /**
  * Placeholder for a cell with nothing showing. Tapping the box only selects it, so a
@@ -28,9 +33,11 @@ export function EmptyCell({
   upcomingLabel,
   onChoose,
   onPaste,
+  spot,
 }: EmptyCellProps) {
   const Icon = upcomingLabel ? Clock : ImagePlus;
   const showButtons = selected && !compact && !upcomingLabel;
+  const off = spot && (spot.x !== 0.5 || spot.y !== 0.5);
 
   return (
     <div
@@ -42,38 +49,49 @@ export function EmptyCell({
       )}
       style={{ borderRadius: 'inherit' }}
     >
-      {showButtons ? (
-        <div className="flex flex-wrap items-center justify-center gap-1.5">
-          <button
-            type="button"
-            onClick={onChoose}
-            className={cn(pill, 'bg-brand-500 text-white hover:bg-brand-400')}
+      <div
+        className={cn('flex flex-col items-center gap-1.5', off && 'absolute -translate-1/2')}
+        style={off ? { left: `${spot.x * 100}%`, top: `${spot.y * 100}%` } : undefined}
+      >
+        {showButtons ? (
+          <div
+            className={cn(
+              'flex items-center justify-center gap-1.5',
+              // Off to one side there's less room: one above the other.
+              off ? 'flex-col' : 'flex-wrap',
+            )}
           >
-            <ImagePlus aria-hidden />
-            Choose file
-          </button>
-          {onPaste && (
             <button
               type="button"
-              onClick={onPaste}
-              className={cn(
-                pill,
-                'border border-neutral-500/50 bg-neutral-900/80 text-neutral-200 hover:border-brand-400',
-              )}
+              onClick={onChoose}
+              className={cn(pill, 'bg-brand-500 text-white hover:bg-brand-400')}
             >
-              <ClipboardPaste aria-hidden />
-              Paste
+              <ImagePlus aria-hidden />
+              Choose file
             </button>
-          )}
-        </div>
-      ) : (
-        <>
-          <Icon className={compact ? 'size-4' : 'size-6'} aria-hidden />
-          <span className={compact ? 'sr-only' : 'text-xs font-medium'}>
-            {upcomingLabel ?? 'Photo or video'}
-          </span>
-        </>
-      )}
+            {onPaste && (
+              <button
+                type="button"
+                onClick={onPaste}
+                className={cn(
+                  pill,
+                  'border border-neutral-500/50 bg-neutral-900/80 text-neutral-200 hover:border-brand-400',
+                )}
+              >
+                <ClipboardPaste aria-hidden />
+                Paste
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            <Icon className={compact ? 'size-4' : 'size-6'} aria-hidden />
+            <span className={compact ? 'sr-only' : 'text-xs font-medium'}>
+              {upcomingLabel ?? 'Photo or video'}
+            </span>
+          </>
+        )}
+      </div>
     </div>
   );
 }

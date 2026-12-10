@@ -1,0 +1,848 @@
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowLeftRight,
+  ArrowUp,
+  ChartBar,
+  ChartBarDecreasing,
+  ChartColumn,
+  ChartLine,
+  ChartPie,
+  Circle,
+  ClipboardPaste,
+  Sparkles,
+  Download,
+  ImagePlus,
+  Palette,
+  Plus,
+  Table2,
+  Trash2,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import { useState } from 'react';
+import { FontPicker } from '@/components/panels/FontPicker';
+import { Button } from '@/components/ui/Button';
+import { Field, TextArea, TextInput } from '@/components/ui/Field';
+import { PanelSection } from '@/components/ui/PanelSection';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Toggle } from '@/components/ui/Toggle';
+import { useGraphStore } from '@/store/useGraphStore';
+import { GraphChartList } from './GraphChartList';
+import { GraphPictureDialog } from './GraphPictureDialog';
+import { GrowControls } from './GrowControls';
+import { useUiStore } from '@/store/useUiStore';
+import { cn } from '@/utils/cn';
+import {
+  categoriesOf,
+  MAX_COLUMNS,
+  MAX_ROWS,
+  MAX_SERIES,
+  parsePasted,
+  parseValue,
+  stillAcross,
+  THEMES,
+  type GraphLook,
+  type GraphType,
+  type NumberStyle,
+} from '@/utils/graph';
+
+const TYPES: ReadonlyArray<{ value: GraphType; label: string; icon: LucideIcon }> = [
+  { value: 'bar', label: 'Bars', icon: ChartBar },
+  { value: 'column', label: 'Columns', icon: ChartColumn },
+  { value: 'line', label: 'Line', icon: ChartLine },
+  { value: 'pie', label: 'Pie', icon: ChartPie },
+  { value: 'donut', label: 'Donut', icon: Circle },
+  { value: 'race', label: 'Race video', icon: ChartBarDecreasing },
+];
+
+const TYPE_HINT: Record<GraphType, string> = {
+  bar: 'Best for rankings and long names, like top movies by collection.',
+  column: 'Good for a few items or days side by side.',
+  line: 'Shows change over time: days, weeks, episodes.',
+  pie: 'Parts of a whole, from the first number column. Up to 8 slices; the rest become "Other".',
+  donut: 'Parts of a whole with the total in the middle. Up to 8 slices.',
+  race: 'A video of bars overtaking each other as the numbers grow. Each row is a bar; each number column is a moment (Day 1, Day 2…).',
+};
+
+const BARS_SHOWN = [5, 8, 10, 12, 15].map((n) => ({ value: n, label: String(n) }));
+
+const SPEEDS = [
+  { value: 0.5, label: 'Fast', hint: '0.5 s' },
+  { value: 1, label: 'Normal', hint: '1 s' },
+  { value: 1.5, label: 'Slow', hint: '1.5 s' },
+  { value: 2.5, label: 'Slower', hint: '2.5 s' },
+] as const;
+
+const STYLES = [
+  { value: 'full', label: '1,234,567' },
+  { value: 'short', label: '1.2M' },
+  { value: 'indian', label: '12.3 L' },
+] as const satisfies ReadonlyArray<{ value: NumberStyle; label: string }>;
+
+/** Quick units: sets the prefix, suffix and number style together. */
+const UNITS: ReadonlyArray<{ label: string; patch: Partial<GraphLook> }> = [
+  { label: 'Plain', patch: { prefix: '', suffix: '', numberStyle: 'full' } },
+  { label: 'Views', patch: { prefix: '', suffix: '', numberStyle: 'short' } },
+  { label: '₹ Cr', patch: { prefix: '₹', suffix: ' Cr', numberStyle: 'full' } },
+  { label: '$', patch: { prefix: '$', suffix: '', numberStyle: 'short' } },
+  { label: '%', patch: { prefix: '', suffix: '%', numberStyle: 'full' } },
+];
+
+const SORTS = [
+  { value: 'none', label: 'As typed' },
+  { value: 'desc', label: 'High → low' },
+  { value: 'asc', label: 'Low → high' },
+] as const;
+
+const SHAPES = [
+  { value: 'square', label: 'Square', hint: '1:1' },
+  { value: 'portrait', label: 'Tall', hint: '4:5' },
+  { value: 'wide', label: 'Wide', hint: '16:9' },
+] as const;
+
+const THEME_OPTIONS = [
+  { value: 'dark', label: 'Dark' },
+  { value: 'light', label: 'Light' },
+] as const;
+
+const ICON_BTN =
+  'rounded p-1.5 text-neutral-400 hover:text-white disabled:opacity-30 [&_svg]:size-4';
+
+/** Names and numbers: typed row by row, or pasted from a spreadsheet. */
+export function GraphDataPanel() {
+  const data = useGraphStore((s) => s.data);
+  const race = useGraphStore((s) => s.look.type === 'race');
+  const across = useGraphStore((s) => stillAcross(s.data, s.look));
+  const store = useGraphStore.getState();
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasted, setPasted] = useState('');
+  const [pictureFor, setPictureFor] = useState<string | null>(null);
+  const pictureRow = data.rows.find((r) => r.id === pictureFor);
+  const k = data.series.length;
+  // A race's number columns are its moments; other charts compare up to 4.
+  const maxColumns = race ? MAX_COLUMNS : MAX_SERIES;
+  const bad = (text: string) => text.trim() !== '' && parseValue(text) === null;
+
+  const applyPasted = () => {
+    const { rows, series } = parsePasted(pasted);
+    if (rows.length === 0) {
+      useUiStore
+        .getState()
+        .showToast('Nothing to use: paste one name and number per line', 'error');
+      return;
+    }
+    store.replaceRows(rows, series);
+    setPasted('');
+    setPasteOpen(false);
+    useUiStore.getState().showToast(`Added ${rows.length} rows`, 'success');
+  };
+
+  return (
+    <div className="space-y-6">
+      <Button fullWidth icon={<ArrowLeft />} onClick={() => store.close()}>
+        Back to single design
+      </Button>
+
+      <GraphChartList />
+
+      <PanelSection
+        title={race ? `Moments (${k})` : k > 1 ? 'Number columns' : 'What the numbers are'}
+      >
+        <ul className={race && k > 1 ? 'grid grid-cols-2 gap-2' : 'space-y-2'}>
+          {data.series.map((name, i) => (
+            <li key={i} className="flex items-center gap-1.5">
+              {k > 1 && !race && (
+                <span
+                  className="size-4 shrink-0 rounded"
+                  style={{ background: THEMES.dark.series[i] }}
+                  aria-hidden
+                />
+              )}
+              <div className="min-w-0 flex-1">
+                <TextInput
+                  aria-label={`Name of number column ${i + 1}`}
+                  value={name}
+                  placeholder={race ? `e.g. Day ${i + 1}` : 'e.g. Views'}
+                  onChange={(e) => store.setSeriesName(i, e.target.value)}
+                />
+              </div>
+              {k > 1 && (
+                <button
+                  type="button"
+                  aria-label={`Remove column ${name}`}
+                  onClick={() => store.removeSeries(i)}
+                  className={ICON_BTN}
+                >
+                  <X />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {k < maxColumns && (
+          <Button fullWidth size="sm" icon={<Plus />} className="mt-2" onClick={store.addSeries}>
+            {race ? 'Add a moment' : 'Add a number column (compare)'}
+          </Button>
+        )}
+        <p className="mt-2 text-xs text-neutral-500">
+          {race
+            ? 'Each moment is a number column: the bars race from the first to the last.'
+            : k > 1 && across === 'columns'
+              ? `${data.series[0] || 'Column 1'}, ${data.series[1] || 'Column 2'}… go along the bottom${
+                  data.rows.length > 1 ? '; each row is a color' : ''
+                }${data.rows.length > MAX_SERIES ? ` (the first ${MAX_SERIES} rows)` : ''}. Change it in the Chart tab.`
+              : k > MAX_SERIES
+                ? `This chart draws the first ${MAX_SERIES} columns as colors. To show them all, put the columns along the bottom in the Chart tab.`
+                : k > 1
+                  ? 'Each column is a colored bar or line, e.g. two movies day by day.'
+                  : null}
+        </p>
+      </PanelSection>
+
+      <PanelSection title={`Rows (${data.rows.length})`}>
+        <ul className="space-y-2">
+          {data.rows.map((row, i) => (
+            <li key={row.id} className={cn(k > 1 && 'rounded-lg border border-neutral-800 p-2')}>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label={
+                    row.picture
+                      ? `Change the picture of row ${i + 1}`
+                      : `Add a picture to row ${i + 1}`
+                  }
+                  title={row.picture ? 'Change picture' : 'Add a picture (poster, face)'}
+                  onClick={() => setPictureFor(row.id)}
+                  className="flex h-10 w-8 shrink-0 items-center justify-center overflow-hidden rounded border border-dashed border-neutral-700 text-neutral-500 hover:border-brand-500 hover:text-white [&_svg]:size-4"
+                >
+                  {row.picture ? (
+                    <img src={row.picture} alt="" className="size-full object-cover" />
+                  ) : (
+                    <ImagePlus />
+                  )}
+                </button>
+                <div className="min-w-0 flex-1">
+                  <TextInput
+                    aria-label={`Name of row ${i + 1}`}
+                    value={row.label}
+                    placeholder="Name"
+                    onChange={(e) => store.setLabel(row.id, e.target.value)}
+                  />
+                </div>
+                {k === 1 && (
+                  <div className="w-24 shrink-0">
+                    <TextInput
+                      aria-label={`Number of row ${i + 1}`}
+                      value={row.values[0] ?? ''}
+                      placeholder="0"
+                      onChange={(e) => store.setValue(row.id, 0, e.target.value)}
+                      className={cn(bad(row.values[0] ?? '') && 'border-red-500')}
+                    />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  aria-label={`Move row ${i + 1} up`}
+                  disabled={i === 0}
+                  onClick={() => store.moveRow(row.id, -1)}
+                  className={ICON_BTN}
+                >
+                  <ArrowUp />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Move row ${i + 1} down`}
+                  disabled={i === data.rows.length - 1}
+                  onClick={() => store.moveRow(row.id, 1)}
+                  className={ICON_BTN}
+                >
+                  <ArrowDown />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove row ${i + 1}`}
+                  onClick={() => store.removeRow(row.id)}
+                  className={cn(ICON_BTN, 'hover:text-red-400')}
+                >
+                  <Trash2 />
+                </button>
+              </div>
+              {k > 1 && (
+                <div
+                  className="mt-1.5 grid gap-1.5"
+                  style={{ gridTemplateColumns: `repeat(${Math.min(k, 4)}, minmax(0, 1fr))` }}
+                >
+                  {data.series.map((name, j) => (
+                    <label key={j} className="min-w-0">
+                      <span className="block truncate text-[10px] text-neutral-500">
+                        {name || `Column ${j + 1}`}
+                      </span>
+                      <TextInput
+                        aria-label={`${name || `Column ${j + 1}`} for row ${i + 1}`}
+                        value={row.values[j] ?? ''}
+                        placeholder="0"
+                        onChange={(e) => store.setValue(row.id, j, e.target.value)}
+                        className={cn('h-9', bad(row.values[j] ?? '') && 'border-red-500')}
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        <Button
+          fullWidth
+          size="sm"
+          icon={<Plus />}
+          className="mt-3"
+          disabled={data.rows.length >= MAX_ROWS}
+          onClick={store.addRow}
+        >
+          Add row
+        </Button>
+        <p className="mt-2 text-xs text-neutral-500">
+          Numbers can be written like 1,234 · 1.2M · 850K · 80 L · 1.5 Cr. A red box isn&apos;t read
+          as a number.
+          {data.rows.some((r) => r.picture) &&
+            !race &&
+            across === 'columns' &&
+            ' Pictures show when the rows go along the bottom (Chart tab).'}
+        </p>
+        {pictureRow && (
+          <GraphPictureDialog
+            name={pictureRow.label}
+            hasPicture={!!pictureRow.picture}
+            onPick={(picture) => store.setPicture(pictureRow.id, picture)}
+            onRemove={() => store.setPicture(pictureRow.id, undefined)}
+            onClose={() => setPictureFor(null)}
+          />
+        )}
+      </PanelSection>
+
+      <PanelSection title="Paste from a spreadsheet">
+        {pasteOpen ? (
+          <div className="space-y-2">
+            <TextArea
+              aria-label="Pasted rows"
+              rows={6}
+              value={pasted}
+              placeholder={
+                race
+                  ? 'Movie\tDay 1\tDay 2\tDay 3\nFilm A\t50\t90\t120\nFilm B\t20\t48\t83'
+                  : 'Day 1\t52.5\nDay 2\t48.1\n\nor one per line:\nEpisode 1 1.2M'
+              }
+              onChange={(e) => setPasted(e.target.value)}
+            />
+            <p className="text-xs text-neutral-500">
+              Copy cells from Google Sheets or Excel, or type a name and a number on each line. A
+              first line without numbers names the columns. This replaces the rows above.
+              {race && ' For a race, the first line holds the moments (Day 1, Day 2…).'}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button size="sm" onClick={() => setPasteOpen(false)}>
+                Cancel
+              </Button>
+              <Button size="sm" variant="primary" disabled={!pasted.trim()} onClick={applyPasted}>
+                Use these rows
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <Button size="sm" icon={<ClipboardPaste />} onClick={() => setPasteOpen(true)}>
+              Paste rows
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => {
+                if (window.confirm('Remove every row?')) store.clearRows();
+              }}
+            >
+              Clear rows
+            </Button>
+            <Button
+              size="sm"
+              icon={<ArrowLeftRight />}
+              className="col-span-2"
+              disabled={data.rows.length === 0}
+              onClick={store.swapRowsColumns}
+            >
+              Swap rows and columns
+            </Button>
+          </div>
+        )}
+      </PanelSection>
+
+      <Button
+        variant="primary"
+        fullWidth
+        icon={<Download />}
+        onClick={() => useUiStore.getState().setDownloadDialogOpen(true)}
+      >
+        {race ? 'Download race video' : 'Download chart'}
+      </Button>
+    </div>
+  );
+}
+
+/** Chart type, titles, number format, order and value labels. */
+export function GraphChartPanel() {
+  const look = useGraphStore((s) => s.look);
+  const data = useGraphStore((s) => s.data);
+  const moments = data.series.length;
+  const update = useGraphStore((s) => s.updateLook);
+  const across = stillAcross(data, look);
+  const rowNames = data.rows
+    .slice(0, 2)
+    .map((r, i) => r.label.trim() || `Row ${i + 1}`)
+    .join(', ');
+  const columnNames = data.series
+    .slice(0, 2)
+    .map((n, i) => n.trim() || `Column ${i + 1}`)
+    .join(', ');
+  const pie = look.type === 'pie' || look.type === 'donut';
+  const race = look.type === 'race';
+  const categories = categoriesOf(data, look);
+  // Colors a still chart shows: the number columns, or the rows when they're turned.
+  const colorsShown = Math.min(
+    MAX_SERIES,
+    across === 'columns' ? data.rows.length : data.series.length,
+  );
+  return (
+    <div className="space-y-6">
+      <PanelSection title="Chart type">
+        <div role="radiogroup" aria-label="Chart type" className="grid grid-cols-3 gap-1.5">
+          {TYPES.map(({ value, label, icon: Icon }) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={look.type === value}
+              onClick={() => update({ type: value })}
+              className={cn(
+                'flex flex-col items-center gap-1 rounded-lg border py-2 text-xs font-medium transition-colors',
+                look.type === value
+                  ? 'border-brand-500 bg-brand-500/10 text-white'
+                  : 'border-neutral-800 text-neutral-400 hover:text-neutral-100',
+              )}
+            >
+              <Icon className="size-5" strokeWidth={value === 'donut' ? 4 : 2} aria-hidden />
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-neutral-500">{TYPE_HINT[look.type]}</p>
+        {race && (
+          <Button
+            fullWidth
+            size="sm"
+            icon={<Sparkles />}
+            className="mt-2"
+            onClick={() => useGraphStore.getState().fillRaceExample()}
+          >
+            Try an example race (as a new chart)
+          </Button>
+        )}
+      </PanelSection>
+
+      {race && (
+        <PanelSection title="Race">
+          <div className="space-y-3">
+            <div>
+              <p className="mb-1.5 text-sm text-neutral-300">Bars on screen</p>
+              <SegmentedControl
+                ariaLabel="Bars on screen"
+                options={BARS_SHOWN}
+                value={look.barsShown}
+                onChange={(barsShown) => update({ barsShown })}
+              />
+            </div>
+            <div>
+              <p className="mb-1.5 text-sm text-neutral-300">Time for each moment</p>
+              <SegmentedControl
+                ariaLabel="Time for each moment"
+                options={SPEEDS}
+                value={look.stepSeconds as (typeof SPEEDS)[number]['value']}
+                onChange={(stepSeconds) => update({ stepSeconds })}
+              />
+            </div>
+            {moments < 2 && (
+              <p className="text-xs text-amber-400">
+                A race needs at least two moments: add number columns in the Data tab, or paste a
+                table.
+              </p>
+            )}
+          </div>
+        </PanelSection>
+      )}
+
+      <PanelSection title="Text">
+        <div className="space-y-3">
+          <Field label="Title">
+            {(id) => (
+              <TextInput
+                id={id}
+                value={look.title}
+                placeholder="No title"
+                onChange={(e) => update({ title: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="Under the title">
+            {(id) => (
+              <TextInput
+                id={id}
+                value={look.subtitle}
+                placeholder="e.g. Worldwide gross, in crore"
+                onChange={(e) => update({ subtitle: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="Source (at the bottom)">
+            {(id) => (
+              <TextInput
+                id={id}
+                value={look.source}
+                placeholder="e.g. Source: YouTube, 10 Dec"
+                onChange={(e) => update({ source: e.target.value })}
+              />
+            )}
+          </Field>
+        </div>
+      </PanelSection>
+
+      <PanelSection title="Numbers">
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-1.5">
+            {UNITS.map((u) => {
+              const active =
+                u.patch.prefix === look.prefix &&
+                u.patch.suffix === look.suffix &&
+                u.patch.numberStyle === look.numberStyle;
+              return (
+                <Button
+                  key={u.label}
+                  size="sm"
+                  variant={active ? 'primary' : undefined}
+                  onClick={() => update(u.patch)}
+                >
+                  {u.label}
+                </Button>
+              );
+            })}
+          </div>
+          <SegmentedControl
+            ariaLabel="Number style"
+            options={STYLES}
+            value={look.numberStyle}
+            onChange={(numberStyle) => update({ numberStyle })}
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Before">
+              {(id) => (
+                <TextInput
+                  id={id}
+                  value={look.prefix}
+                  placeholder="₹, $"
+                  onChange={(e) => update({ prefix: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="After">
+              {(id) => (
+                <TextInput
+                  id={id}
+                  value={look.suffix}
+                  placeholder=" Cr, %"
+                  onChange={(e) => update({ suffix: e.target.value })}
+                />
+              )}
+            </Field>
+          </div>
+          <Toggle
+            label={pie ? 'Shares on slices' : 'Numbers on the chart'}
+            checked={look.showValues}
+            onChange={(showValues) => update({ showValues })}
+          />
+          {!pie && (
+            <Toggle
+              label="Add up as it goes"
+              checked={look.cumulative}
+              onChange={(cumulative) => update({ cumulative })}
+            />
+          )}
+          {!pie && look.cumulative && (
+            <p className="text-xs text-neutral-500">
+              Type each day&apos;s number: the chart shows the running total (Day 2 = Day 1 + Day
+              2…).
+            </p>
+          )}
+          {!race && (
+            <Toggle
+              label="Total under the title"
+              checked={look.showTotal}
+              onChange={(showTotal) => update({ showTotal })}
+            />
+          )}
+          {(look.type === 'bar' || look.type === 'column') && (
+            <>
+              <Toggle
+                label="Change from the one before (▲ 12%)"
+                checked={look.showChange}
+                onChange={(showChange) => update({ showChange })}
+              />
+              {look.showChange && colorsShown > 1 && (
+                <p className="text-xs text-amber-400">
+                  Change shows when the chart has one color. Put the columns along the bottom, or
+                  keep one number column.
+                </p>
+              )}
+              {look.showChange && colorsShown === 1 && look.sort !== 'none' && (
+                <p className="text-xs text-neutral-500">
+                  Each is compared with the one before it in the order shown.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </PanelSection>
+
+      <PanelSection title="Highlight">
+        <div className="space-y-3">
+          <select
+            aria-label="Highlight one"
+            value={categories.includes(look.highlight) ? look.highlight : ''}
+            onChange={(e) => update({ highlight: e.target.value })}
+            className="h-10 w-full rounded-lg border border-neutral-700 bg-neutral-800/60 px-2 text-sm text-neutral-100 focus:border-brand-500 focus:outline-none"
+          >
+            <option value="">Nothing highlighted</option>
+            {categories.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <Field label="Note">
+            {(id) => (
+              <TextInput
+                id={id}
+                value={look.note}
+                maxLength={60}
+                placeholder="e.g. Biggest opening day"
+                onChange={(e) => update({ note: e.target.value })}
+              />
+            )}
+          </Field>
+          <p className="text-xs text-neutral-500">
+            {look.highlight && categories.includes(look.highlight)
+              ? look.type === 'line'
+                ? 'A line marks it, with the note on top.'
+                : pie || race
+                  ? 'The rest turn gray; the note goes under the title.'
+                  : 'The rest turn gray; the note sits by it.'
+              : 'Pick one to keep in color and gray out the rest. A note without one goes under the title.'}
+          </p>
+        </div>
+      </PanelSection>
+
+      {!race && data.rows.length > 1 && moments > 1 && (
+        <PanelSection title={pie ? 'Slices' : 'Along the bottom'}>
+          <SegmentedControl
+            ariaLabel={pie ? 'Slices' : 'Along the bottom'}
+            options={[
+              { value: 'rows', label: 'Rows', hint: rowNames },
+              { value: 'columns', label: 'Columns', hint: columnNames },
+            ]}
+            value={across}
+            onChange={(value) => update({ across: value })}
+          />
+          <p className="mt-2 text-xs text-neutral-500">
+            {across === 'columns'
+              ? `Each row is a color${data.rows.length > MAX_SERIES ? ` (the first ${MAX_SERIES})` : ''}.`
+              : `Each number column is a color${moments > MAX_SERIES ? ` (the first ${MAX_SERIES})` : ''}.`}
+            {pie && ' A pie shows the first color only.'}
+          </p>
+        </PanelSection>
+      )}
+
+      {!race && (
+        <PanelSection title="Video animation">
+          <GrowControls />
+        </PanelSection>
+      )}
+
+      {look.type !== 'line' && !pie && !race && (
+        <PanelSection title="Order">
+          <SegmentedControl
+            ariaLabel="Order"
+            options={SORTS}
+            value={look.sort}
+            onChange={(sort) => update({ sort })}
+          />
+        </PanelSection>
+      )}
+    </div>
+  );
+}
+
+/** Size, theme, color and title font. */
+export function GraphLookPanel() {
+  const look = useGraphStore((s) => s.look);
+  const k = useGraphStore((s) => s.data.series.length);
+  const update = useGraphStore((s) => s.updateLook);
+  const pie = look.type === 'pie' || look.type === 'donut';
+  const race = look.type === 'race';
+  const colors = THEMES[look.theme].series;
+  const oneColor = race ? !look.colorEach : k === 1 && !pie;
+  return (
+    <div className="space-y-6">
+      <PanelSection title="Size">
+        <SegmentedControl
+          ariaLabel="Size"
+          options={SHAPES}
+          value={look.shape}
+          onChange={(shape) => update({ shape })}
+        />
+      </PanelSection>
+      <PanelSection title="Background">
+        <SegmentedControl
+          ariaLabel="Background"
+          options={THEME_OPTIONS}
+          value={look.theme}
+          onChange={(theme) => update({ theme })}
+        />
+      </PanelSection>
+      <PanelSection title="Color">
+        {race && (
+          <div className="mb-3">
+            <Toggle
+              label="Each bar its own color"
+              checked={look.colorEach}
+              onChange={(colorEach) => update({ colorEach })}
+            />
+            {look.colorEach && (
+              <p className="text-xs text-neutral-500">
+                The first 8 rows get colors that stay apart, also for color-blind readers; the rest
+                are gray. Every bar has its name beside it.
+              </p>
+            )}
+          </div>
+        )}
+        {oneColor ? (
+          <div role="radiogroup" aria-label="Bar color" className="flex flex-wrap gap-2">
+            {colors.map((c, i) => (
+              <button
+                key={c}
+                type="button"
+                role="radio"
+                aria-checked={look.color === i}
+                aria-label={`Color ${i + 1}`}
+                onClick={() => update({ color: i })}
+                className={cn(
+                  'size-8 rounded-full border border-white/15 transition-transform hover:scale-110',
+                  look.color === i && 'ring-2 ring-brand-500 ring-offset-2 ring-offset-neutral-900',
+                )}
+                style={{ background: c }}
+              />
+            ))}
+          </div>
+        ) : race ? null : (
+          <p className="text-xs text-neutral-500">
+            {pie ? 'Slices' : 'Columns'} take colors in a fixed order chosen so they stay apart,
+            also for color-blind readers.
+          </p>
+        )}
+      </PanelSection>
+      <PanelSection title="Title font">
+        <FontPicker value={look.fontId} onChange={(fontId) => update({ fontId })} />
+      </PanelSection>
+    </div>
+  );
+}
+
+const TABS = [
+  { id: 'data', label: 'Data', icon: Table2 },
+  { id: 'chart', label: 'Chart', icon: ChartColumn },
+  { id: 'look', label: 'Look', icon: Palette },
+] as const;
+type Tab = (typeof TABS)[number]['id'];
+
+function TabContent({ tab }: { tab: Tab }) {
+  if (tab === 'data') return <GraphDataPanel />;
+  if (tab === 'chart') return <GraphChartPanel />;
+  return <GraphLookPanel />;
+}
+
+/** Sidebar (tablet/desktop) while the chart maker is open. */
+export function GraphSidebar() {
+  const [tab, setTab] = useState<Tab>('data');
+  return (
+    <aside className="hidden w-80 shrink-0 flex-col border-r border-neutral-800 bg-neutral-900/40 md:flex xl:w-96">
+      <nav className="grid shrink-0 grid-cols-3 border-b border-neutral-800 p-1">
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={tab === id}
+            onClick={() => setTab(id)}
+            className={cn(
+              'flex flex-col items-center gap-1 rounded-lg py-2 text-xs font-medium transition-colors',
+              tab === id ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-neutral-200',
+            )}
+          >
+            <Icon className="size-5" aria-hidden />
+            {label}
+          </button>
+        ))}
+      </nav>
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <TabContent tab={tab} />
+      </div>
+    </aside>
+  );
+}
+
+/** Phone: three tabs that open the panels under the chart. */
+export function GraphMobilePanel() {
+  const open = useUiStore((s) => s.mobilePanelOpen);
+  const [tab, setTab] = useState<Tab>('data');
+  const toggle = (id: Tab) => {
+    if (open && tab === id) useUiStore.getState().closeMobilePanel();
+    else {
+      setTab(id);
+      useUiStore.setState({ mobilePanelOpen: true });
+    }
+  };
+  return (
+    <div className="shrink-0 md:hidden">
+      {open && (
+        <div className="max-h-[50dvh] overflow-y-auto overscroll-contain border-t border-neutral-800 bg-neutral-900 p-4">
+          <TabContent tab={tab} />
+        </div>
+      )}
+      <nav className="grid grid-cols-3 border-t border-neutral-800 bg-neutral-950 px-1 pb-[env(safe-area-inset-bottom)]">
+        {TABS.map(({ id, label, icon: Icon }) => {
+          const active = open && tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => toggle(id)}
+              className={cn(
+                'flex flex-col items-center gap-1 py-2 text-xs font-medium transition-colors',
+                active ? 'text-brand-400' : 'text-neutral-400 hover:text-neutral-200',
+              )}
+            >
+              <Icon className="size-5" aria-hidden />
+              {label}
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}

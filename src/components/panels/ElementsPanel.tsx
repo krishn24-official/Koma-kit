@@ -11,6 +11,8 @@ import {
   MessageCircle,
   MessageSquareQuote,
   MoveUpRight,
+  Newspaper,
+  Captions,
   RectangleHorizontal,
   Smile,
   Timer,
@@ -104,16 +106,33 @@ export function ElementsPanel() {
       <PanelSection title="Today in anime">
         <p className="mb-2 text-xs text-neutral-400">
           Today's character birthdays, and episodes, chapters and movies that came out on this day.
-          Pick one for a poster, or several for a grid.
+          Pick one for a poster, or several for a grid. Or make a banner from the latest news, or
+          caption your own screenshots like subtitles.
         </p>
-        <Button
-          size="sm"
-          fullWidth
-          icon={<CalendarHeart />}
-          onClick={() => useUiStore.getState().setTodayAnime(true)}
-        >
-          Today in anime
-        </Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            size="sm"
+            icon={<CalendarHeart />}
+            onClick={() => useUiStore.getState().setTodayAnime(true)}
+          >
+            Today in anime
+          </Button>
+          <Button
+            size="sm"
+            icon={<Newspaper />}
+            onClick={() => useUiStore.getState().setAnimeNews(true)}
+          >
+            Anime news
+          </Button>
+          <Button
+            size="sm"
+            icon={<Captions />}
+            className="col-span-2"
+            onClick={() => useUiStore.getState().setScreenshotCaptions(true)}
+          >
+            Screenshot captions
+          </Button>
+        </div>
       </PanelSection>
 
       <PanelSection title="Text & pictures on top">

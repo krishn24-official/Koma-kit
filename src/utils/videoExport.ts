@@ -192,14 +192,15 @@ export async function exportVideo(
           width: Math.max(2, Math.round(track.displayWidth * shrink)),
           height: Math.max(2, Math.round(track.displayHeight * shrink)),
           fit: 'fill',
-          poolSize: 2,
+          // One canvas drawn, one being decoded ahead, one spare.
+          poolSize: 3,
         });
         readers.set(item.id, { frames: sink.canvasesAtTimestamps(times), current: null });
       }
     }
     for (const post of clipPosts) {
-      const onScreen = Array.from({ length: frameCount }, (_, f) => from + f / fps).some((t) =>
-        getAppearance(post, t, duration).visible,
+      const onScreen = Array.from({ length: frameCount }, (_, f) => from + f / fps).some(
+        (t) => getAppearance(post, t, duration).visible,
       );
       if (!onScreen) continue;
       const timing = postClipTiming(post)!;
@@ -219,7 +220,7 @@ export async function exportVideo(
         width: Math.max(2, Math.round(track.displayWidth * shrink)),
         height: Math.max(2, Math.round(track.displayHeight * shrink)),
         fit: 'fill',
-        poolSize: 2,
+        poolSize: 3,
       });
       readers.set(postReaderKey(post.id), {
         frames: sink.canvasesAtTimestamps(times),
@@ -293,26 +294,43 @@ export async function exportVideo(
 
     if (!gif) await output.start();
 
+    /** Decodes every clip's picture for frame `f`, all clips at once. */
+    const decodeFrame = (f: number) => {
+      const t = from + f / fps;
+      const wanted: FrameReader[] = [];
+      for (const items of visibleCells) {
+        const item = getActiveItem(items, t);
+        const reader = item?.kind === 'video' ? readers.get(item.id) : undefined;
+        if (reader) wanted.push(reader);
+      }
+      for (const post of clipPosts) {
+        const reader = readers.get(postReaderKey(post.id));
+        if (reader) wanted.push(reader);
+      }
+      const decoded = Promise.all(
+        wanted.map(async (reader) => [reader, await reader.frames.next()] as const),
+      );
+      // If the export stops (canceled) before this is awaited, its error isn't reported.
+      decoded.catch(() => undefined);
+      return decoded;
+    };
+
     const writeVideo = async () => {
       const size = { width, height };
+      // The next frame's pictures are decoded while this one is drawn and encoded.
+      let decoding = frameCount > 0 ? decodeFrame(0) : null;
       for (let f = 0; f < frameCount; f++) {
         throwIfAborted(signal);
         const t = from + f / fps;
 
-        for (const items of visibleCells) {
-          const item = getActiveItem(items, t);
-          const reader = item?.kind === 'video' ? readers.get(item.id) : undefined;
-          if (!reader) continue;
-          const next = await reader.frames.next();
+        for (const [reader, next] of await decoding!) {
           if (!next.done && next.value) reader.current = next.value.canvas;
         }
+        decoding = f + 1 < frameCount ? decodeFrame(f + 1) : null;
         // Each card shows its clip's current frame in place of its picture.
         for (const post of clipPosts) {
           const reader = readers.get(postReaderKey(post.id));
-          if (!reader) continue;
-          const next = await reader.frames.next();
-          if (!next.done && next.value) reader.current = next.value.canvas;
-          if (reader.current) assets.stickers.set(postImageKey(post.id, 'media'), reader.current);
+          if (reader?.current) assets.stickers.set(postImageKey(post.id, 'media'), reader.current);
         }
 
         drawTemplate(

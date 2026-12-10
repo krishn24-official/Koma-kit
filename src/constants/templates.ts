@@ -295,7 +295,7 @@ const episodePreview = (): TemplateDesign => {
     layoutRoot: getPreset('single').root,
     presetId: 'single',
     style: { ...DEFAULT_STYLE, gap: 0, padding: 0, radius: 0, backgroundColor: '#0b0b14' },
-    boxFades: { 0: { color: '#0b0b14', opacity: 0.96, from: 'left', reach: 0.75 } },
+    boxFades: { 0: { color: '#0b0b14', opacity: 0.96, from: 'left', reach: 0.85, hold: 0.45 } },
     elements: [
       createSticker({ label: 'Anime logo', x: 0.86, y: 70 / H, width: 220 }),
       createBadge({

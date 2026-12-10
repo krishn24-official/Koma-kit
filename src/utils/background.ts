@@ -116,14 +116,46 @@ function fadeStops(fade: BoxFade): { direction: FadeDirection; stops: Array<[num
       const direction = (
         { left: 'to right', right: 'to left', top: 'to bottom', bottom: 'to top' } as const
       )[fade.from];
+      const hold = Math.min(0.95, Math.max(0, fade.hold ?? 0));
       return {
         direction,
-        stops: [
-          [0, op],
-          [reach, 0],
-        ],
+        stops:
+          hold > 0
+            ? [
+                [0, op],
+                [reach * hold, op],
+                // Eased out, so the edge of the solid part doesn't show as a line.
+                [reach * (hold + (1 - hold) * 0.35), op * 0.7],
+                [reach * (hold + (1 - hold) * 0.7), op * 0.22],
+                [reach, 0],
+              ]
+            : [
+                [0, op],
+                [reach, 0],
+              ],
       };
     }
+  }
+}
+
+/**
+ * Where the clear part of a faded box is, as shares of its width and height: the
+ * middle of what the fade leaves (a box faded from the left shows its art on the right).
+ */
+export function clearSpot(fade: BoxFade | undefined): { x: number; y: number } {
+  if (!fade || fade.from === 'full' || fade.from === 'sides') return { x: 0.5, y: 0.5 };
+  // Not right at the edge, so the box's buttons still fit.
+  const middle = Math.min(0.5, Math.max(0.22, (1 - Math.min(1, fade.reach)) / 2));
+  const far = 1 - middle;
+  switch (fade.from) {
+    case 'left':
+      return { x: Math.max(0.5, far), y: 0.5 };
+    case 'right':
+      return { x: Math.min(0.5, middle), y: 0.5 };
+    case 'top':
+      return { x: 0.5, y: Math.max(0.5, far) };
+    default:
+      return { x: 0.5, y: Math.min(0.5, middle) };
   }
 }
 

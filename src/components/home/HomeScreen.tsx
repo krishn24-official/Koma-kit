@@ -3,8 +3,12 @@ import {
   BookOpen,
   BookOpenText,
   CalendarDays,
+  ChartColumn,
   Clapperboard,
   FilePlus2,
+  FileDown,
+  IdCard,
+  UserRound,
   ImagePlus,
   LayoutGrid,
   LayoutTemplate,
@@ -28,6 +32,7 @@ import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { useSheetStore } from '@/store/useSheetStore';
 import { useTemplatesStore } from '@/store/useTemplatesStore';
 import { useTierStore } from '@/store/useTierStore';
+import { useGraphStore } from '@/store/useGraphStore';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 
@@ -61,6 +66,12 @@ const TOOLS: Tool[] = [
     open: () => useTierStore.getState().open(),
   },
   {
+    icon: ChartColumn,
+    title: 'Bar, line & pie chart',
+    text: 'Box office, views or any numbers as a chart, or a bar chart race video',
+    open: () => useGraphStore.getState().open(),
+  },
+  {
     icon: CalendarDays,
     title: 'Season chart',
     text: "This season's shows by airing day",
@@ -89,6 +100,24 @@ const TOOLS: Tool[] = [
     title: 'Photo mosaic',
     text: 'One big picture made of many small ones',
     open: () => void useMosaicStore.getState().open(),
+  },
+  {
+    icon: IdCard,
+    title: 'Photo & signature for forms',
+    text: 'Exact size in cm and file size in KB, e.g. 3.6 × 5 cm, 10–15 KB',
+    open: () => useUiStore.getState().setFormPhoto(true),
+  },
+  {
+    icon: UserRound,
+    title: 'Passport photo',
+    text: 'India, USA, UK and more: right size, white background, print sheet',
+    open: () => useUiStore.getState().setPassportPhoto(true),
+  },
+  {
+    icon: FileDown,
+    title: 'Compress images',
+    text: 'Make pictures under 20 KB, 100 KB or any size you need',
+    open: () => useUiStore.getState().setCompressImage(true),
   },
   {
     icon: LayoutGrid,

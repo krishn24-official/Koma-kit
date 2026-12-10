@@ -7,6 +7,11 @@ import { UpscaleDialog } from '@/components/editor/UpscaleDialog';
 import { BlurBackgroundDialog } from '@/components/editor/BlurBackgroundDialog';
 import { ScreentoneDialog } from '@/components/editor/ScreentoneDialog';
 import { LineArtDialog } from '@/components/editor/LineArtDialog';
+import { AnimeNewsDialog } from '@/components/editor/AnimeNewsDialog';
+import { ScreenshotCaptionsDialog } from '@/components/editor/ScreenshotCaptionsDialog';
+import { FormPhotoDialog } from '@/components/editor/FormPhotoDialog';
+import { PassportPhotoDialog } from '@/components/editor/PassportPhotoDialog';
+import { CompressImageDialog } from '@/components/editor/CompressImageDialog';
 import { PosterLooksDialog } from '@/components/editor/PosterLooksDialog';
 import { CharacterFrontDialog } from '@/components/editor/CharacterFrontDialog';
 import { BatchPostsDialog } from '@/components/editor/BatchPostsDialog';
@@ -32,6 +37,8 @@ import { MangaMobilePanel, MangaSidebar } from '@/components/manga/MangaPanels';
 import { MangaWorkspace } from '@/components/manga/MangaWorkspace';
 import { TierMobilePanel, TierSidebar } from '@/components/tier/TierPanels';
 import { TierWorkspace } from '@/components/tier/TierWorkspace';
+import { GraphMobilePanel, GraphSidebar } from '@/components/graph/GraphPanels';
+import { GraphWorkspace } from '@/components/graph/GraphWorkspace';
 import { GifMobilePanel, GifSidebar } from '@/components/gif/GifPanels';
 import { GifWorkspace } from '@/components/gif/GifWorkspace';
 import { MosaicMobilePanel, MosaicSidebar } from '@/components/mosaic/MosaicPanels';
@@ -51,6 +58,7 @@ import { useVideoFormatDefault } from '@/hooks/useVideoFormatDefault';
 import { useChartStore } from '@/store/useChartStore';
 import { useMangaStore } from '@/store/useMangaStore';
 import { useTierStore } from '@/store/useTierStore';
+import { useGraphStore } from '@/store/useGraphStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
@@ -70,6 +78,7 @@ export default function App() {
   const chartOpen = useChartStore((s) => s.active);
   const mangaOpen = useMangaStore((s) => s.active);
   const tierOpen = useTierStore((s) => s.active);
+  const graphOpen = useGraphStore((s) => s.active);
   const flipbookOpen = useFlipbookStore((s) => s.active);
 
   return (
@@ -90,6 +99,14 @@ export default function App() {
             <main className="flex min-w-0 flex-1 flex-col">
               <MangaWorkspace />
               <MangaMobilePanel />
+            </main>
+          </>
+        ) : graphOpen ? (
+          <>
+            <GraphSidebar />
+            <main className="flex min-w-0 flex-1 flex-col">
+              <GraphWorkspace />
+              <GraphMobilePanel />
             </main>
           </>
         ) : tierOpen ? (
@@ -159,6 +176,11 @@ export default function App() {
       <BlurBackgroundDialog />
       <ScreentoneDialog />
       <LineArtDialog />
+      <AnimeNewsDialog />
+      <ScreenshotCaptionsDialog />
+      <FormPhotoDialog />
+      <PassportPhotoDialog />
+      <CompressImageDialog />
       <PosterLooksDialog />
       <CharacterFrontDialog />
       <BatchPostsDialog />
