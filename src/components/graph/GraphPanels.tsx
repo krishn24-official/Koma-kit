@@ -19,6 +19,8 @@ import {
   Link,
   ListOrdered,
   ImagePlus,
+  LayoutDashboard,
+  Star,
   Save,
   Swords,
   Target,
@@ -55,6 +57,7 @@ import {
   parsePasted,
   parseValue,
   stillAcross,
+  isShare,
   isSingle,
   isTimeline,
   readsAsIs,
@@ -76,6 +79,8 @@ const TYPES: ReadonlyArray<{ value: GraphType; label: string; icon: LucideIcon }
   { value: 'table', label: 'Top table', icon: ListOrdered },
   { value: 'versus', label: 'Head to head', icon: Swords },
   { value: 'ring', label: 'Progress ring', icon: Target },
+  { value: 'score', label: 'Score card', icon: Star },
+  { value: 'treemap', label: 'Share blocks', icon: LayoutDashboard },
 ];
 
 const TYPE_HINT: Record<GraphType, string> = {
@@ -93,10 +98,20 @@ const TYPE_HINT: Record<GraphType, string> = {
     'A ranked list with pictures, like a weekly top 10. Ranked by the first number column; a second one (last week) gives the place changes.',
   versus:
     'Two sides face each other, bars growing out from the middle: Film A vs Film B, day by day. Uses the first two rows (or number columns).',
+  score:
+    'A review card: each row is a score (Story 8.5, Music 9) as a bar or stars, with a picture and the overall score. Uses the first number column.',
+  treemap:
+    'Shares as blocks sized by their number, like each film’s part of a month’s box office. Reads better than a pie past 8 items. Up to 20 blocks.',
   ring: 'A ring filling up toward a target, like ₹780 Cr of the ₹1,000 Cr club. Uses the first row (its numbers added up) and the target below.',
 };
 
 const BARS_SHOWN = [5, 8, 10, 12, 15].map((n) => ({ value: n, label: String(n) }));
+
+const SCORE_MAX = [5, 10, 100].map((n) => ({ value: n, label: `Out of ${n}` }));
+const SCORE_STYLES = [
+  { value: 'bars', label: 'Bars' },
+  { value: 'stars', label: 'Stars' },
+] as const;
 
 const SPEEDS = [
   { value: 0.5, label: 'Fast', hint: '0.5 s' },
@@ -291,17 +306,19 @@ export function GraphDataPanel() {
         <p className="mt-2 text-xs text-neutral-500">
           {race
             ? 'Each moment is a number column: the bars race from the first to the last.'
-            : type === 'table'
-              ? 'Ranked by the first number column. A second one (e.g. Last week) gives the place changes.'
-              : k > 1 && across === 'columns'
-                ? `${data.series[0] || 'Column 1'}, ${data.series[1] || 'Column 2'}… go along the bottom${
-                    data.rows.length > 1 ? '; each row is a color' : ''
-                  }${data.rows.length > MAX_SERIES ? ` (the first ${MAX_SERIES} rows)` : ''}. Change it in the Chart tab.`
-                : k > MAX_SERIES
-                  ? `This chart draws the first ${MAX_SERIES} columns as colors. To show them all, put the columns along the bottom in the Chart tab.`
-                  : k > 1
-                    ? 'Each column is a colored bar or line, e.g. two movies day by day.'
-                    : null}
+            : type === 'score'
+              ? 'Each row is a score, e.g. Story 8.5. The card picture is under Chart → Score card.'
+              : type === 'table'
+                ? 'Ranked by the first number column. A second one (e.g. Last week) gives the place changes.'
+                : k > 1 && across === 'columns'
+                  ? `${data.series[0] || 'Column 1'}, ${data.series[1] || 'Column 2'}… go along the bottom${
+                      data.rows.length > 1 ? '; each row is a color' : ''
+                    }${data.rows.length > MAX_SERIES ? ` (the first ${MAX_SERIES} rows)` : ''}. Change it in the Chart tab.`
+                  : k > MAX_SERIES
+                    ? `This chart draws the first ${MAX_SERIES} columns as colors. To show them all, put the columns along the bottom in the Chart tab.`
+                    : k > 1
+                      ? 'Each column is a colored bar or line, e.g. two movies day by day.'
+                      : null}
         </p>
       </PanelSection>
 
@@ -583,10 +600,12 @@ export function GraphChartPanel() {
     .slice(0, 2)
     .map((n, i) => n.trim() || `Column ${i + 1}`)
     .join(', ');
-  const pie = look.type === 'pie' || look.type === 'donut';
+  const pie = isShare(look.type);
+  const treemap = look.type === 'treemap';
   const race = isTimeline(look.type);
   const counter = isSingle(look.type);
   const ring = look.type === 'ring';
+  const score = look.type === 'score';
   const table = look.type === 'table';
   const versus = look.type === 'versus';
   const categories = categoriesOf(data, look);
@@ -749,11 +768,19 @@ export function GraphChartPanel() {
             </Field>
           </div>
           <Toggle
-            label={pie ? 'Shares on slices' : 'Numbers on the chart'}
+            label={
+              treemap
+                ? 'Numbers in the blocks'
+                : pie
+                  ? 'Shares on slices'
+                  : score
+                    ? 'Scores'
+                    : 'Numbers on the chart'
+            }
             checked={look.showValues}
             onChange={(showValues) => update({ showValues })}
           />
-          {!pie && !counter && !table && (
+          {!pie && !counter && !table && !score && (
             <Toggle
               label="Add up as it goes"
               checked={look.cumulative}
@@ -768,7 +795,13 @@ export function GraphChartPanel() {
           )}
           {!counter && !table && (
             <Toggle
-              label={race ? 'Total in the corner' : 'Total under the title'}
+              label={
+                race
+                  ? 'Total in the corner'
+                  : score
+                    ? 'Overall score (the average)'
+                    : 'Total under the title'
+              }
               checked={look.showTotal}
               onChange={(showTotal) => update({ showTotal })}
             />
@@ -818,7 +851,7 @@ export function GraphChartPanel() {
         </div>
       </PanelSection>
 
-      {!pie && (!counter || ring) && !table && !versus && (
+      {!pie && (!counter || ring) && !table && !versus && !score && (
         <PanelSection title={ring ? 'Target' : 'Target line'}>
           <div className="grid grid-cols-2 gap-2">
             <Field label="At">
@@ -855,7 +888,7 @@ export function GraphChartPanel() {
         </PanelSection>
       )}
 
-      {!counter && !versus && (
+      {!counter && !versus && !score && (
         <PanelSection title="Highlight">
           <div className="space-y-3">
             <select
@@ -896,9 +929,9 @@ export function GraphChartPanel() {
       )}
 
       {!readsAsIs(look.type) && data.rows.length > 1 && moments > 1 && (
-        <PanelSection title={pie ? 'Slices' : 'Along the bottom'}>
+        <PanelSection title={treemap ? 'Blocks' : pie ? 'Slices' : 'Along the bottom'}>
           <SegmentedControl
-            ariaLabel={pie ? 'Slices' : 'Along the bottom'}
+            ariaLabel={treemap ? 'Blocks' : pie ? 'Slices' : 'Along the bottom'}
             options={[
               { value: 'rows', label: 'Rows', hint: rowNames },
               { value: 'columns', label: 'Columns', hint: columnNames },
@@ -910,8 +943,17 @@ export function GraphChartPanel() {
             {across === 'columns'
               ? `Each row is a color${data.rows.length > MAX_SERIES ? ` (the first ${MAX_SERIES})` : ''}.`
               : `Each number column is a color${moments > MAX_SERIES ? ` (the first ${MAX_SERIES})` : ''}.`}
-            {pie && ' A pie shows the first color only.'}
+            {pie &&
+              (treemap
+                ? ' Blocks use the first color only.'
+                : ' A pie shows the first color only.')}
           </p>
+        </PanelSection>
+      )}
+
+      {score && (
+        <PanelSection title="Score card">
+          <ScoreControls />
         </PanelSection>
       )}
 
@@ -959,7 +1001,7 @@ export function GraphChartPanel() {
         </PanelSection>
       )}
 
-      {look.type !== 'line' && !pie && !race && !counter && (
+      {look.type !== 'line' && !pie && !race && !counter && !score && (
         <PanelSection title={table ? 'Ranking' : 'Order'}>
           <SegmentedControl
             ariaLabel="Order"
@@ -968,6 +1010,55 @@ export function GraphChartPanel() {
             onChange={(sort) => update({ sort })}
           />
         </PanelSection>
+      )}
+    </div>
+  );
+}
+
+/** Score card: the best score, bars or stars, and the card's picture. */
+function ScoreControls() {
+  const look = useGraphStore((s) => s.look);
+  const update = useGraphStore((s) => s.updateLook);
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="space-y-3">
+      <SegmentedControl
+        ariaLabel="Best score"
+        options={SCORE_MAX}
+        value={look.scoreMax}
+        onChange={(scoreMax) => update({ scoreMax })}
+      />
+      <SegmentedControl
+        ariaLabel="Scores as"
+        options={SCORE_STYLES}
+        value={look.scoreStyle}
+        onChange={(scoreStyle) => update({ scoreStyle })}
+      />
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label={look.poster ? 'Change the card picture' : 'Add a card picture'}
+          className="flex h-16 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-dashed border-neutral-700 text-neutral-500 hover:border-brand-500 hover:text-white [&_svg]:size-5"
+        >
+          {look.poster ? (
+            <img src={look.poster} alt="" className="size-full object-cover" />
+          ) : (
+            <ImagePlus />
+          )}
+        </button>
+        <p className="text-xs text-neutral-500">
+          The card&apos;s picture, beside the overall score: a poster or a cover.
+        </p>
+      </div>
+      {open && (
+        <GraphPictureDialog
+          heading="Card picture"
+          hasPicture={!!look.poster}
+          onPick={(poster) => update({ poster })}
+          onRemove={() => update({ poster: '' })}
+          onClose={() => setOpen(false)}
+        />
       )}
     </div>
   );
@@ -1068,12 +1159,17 @@ export function GraphLookPanel() {
   const look = useGraphStore((s) => s.look);
   const k = useGraphStore((s) => s.data.series.length);
   const update = useGraphStore((s) => s.updateLook);
-  const pie = look.type === 'pie' || look.type === 'donut';
+  const pie = isShare(look.type);
   const race = isTimeline(look.type);
   const colors = THEMES[look.theme].series;
+  const data = useGraphStore((s) => s.data);
+  const hasPictures = data.rows.some((r) => r.picture) || !!look.poster;
   const oneColor = race
     ? !look.colorEach
-    : isSingle(look.type) || look.type === 'table' || (k === 1 && !pie && look.type !== 'versus');
+    : isSingle(look.type) ||
+      look.type === 'table' ||
+      look.type === 'score' ||
+      (k === 1 && !pie && look.type !== 'versus');
   return (
     <div className="space-y-6">
       <PanelSection title="My style">
@@ -1131,9 +1227,23 @@ export function GraphLookPanel() {
           </div>
         ) : race ? null : (
           <p className="text-xs text-neutral-500">
-            {pie ? 'Slices' : 'Columns'} take colors in a fixed order chosen so they stay apart,
-            also for color-blind readers.
+            {look.type === 'treemap' ? 'Blocks' : pie ? 'Slices' : 'Columns'} take colors in a fixed
+            order chosen so they stay apart, also for color-blind readers.
           </p>
+        )}
+        {hasPictures && (
+          <div className="mt-3">
+            <Toggle
+              label="Colors from the pictures"
+              checked={look.posterColors}
+              onChange={(posterColors) => update({ posterColors })}
+            />
+            <p className="text-xs text-neutral-500">
+              {look.posterColors
+                ? 'Each one with a picture takes its main color, made bright enough to read. The rest keep the colors above. Two posters with the same color look alike: turn this off if that happens.'
+                : 'Each bar, line, slice or block with a picture takes its color from it, so the chart matches the movies.'}
+            </p>
+          </div>
         )}
       </PanelSection>
       <PanelSection title="Background picture">

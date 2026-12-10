@@ -19,6 +19,8 @@ const TYPE_NAME: Record<GraphType, string> = {
   table: 'Top table',
   versus: 'Head to head',
   ring: 'Progress ring',
+  score: 'Score card',
+  treemap: 'Share blocks',
 };
 
 const nameOf = (c: Pick<SavedChart, 'look'>) =>

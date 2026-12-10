@@ -786,6 +786,10 @@ const PAGES = [
         'Draw a dashed line at a record or a club, like ₹100 Cr. Or make one big number count up to a milestone, with its poster, or a ring that fills up toward it.',
       ],
       [
+        'Score cards and share blocks',
+        'Make a review card with a poster, an overall score and each score as a bar or stars. Show each film’s share of a month as blocks sized by its number. One tap colors every bar, line or block from its poster.',
+      ],
+      [
         'Top 10 tables and head to head',
         'A ranked list with posters and ▲2 or NEW place changes from last week, or two films facing each other day by day. Pin short notes like "Holiday" above any day.',
       ],
