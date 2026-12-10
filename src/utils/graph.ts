@@ -2237,13 +2237,28 @@ function drawChart(
   // 9:16: clear of the app's buttons and captions over the top and bottom of a Reel.
   let y = story ? 200 : pad;
   const inner = W - pad * 2;
+
+  // A turned table's rows are the colors, with no bar of their own for a picture: one
+  // row's picture goes beside the title, several rows' pictures in the color key.
+  const turnsRows =
+    !isTimeline(look.type) && look.type !== 'counter' && stillAcross(data, look) === 'columns';
+  const rowImages = turnsRows
+    ? data.rows.slice(0, MAX_SERIES).map((r) => (r.picture ? pictures?.get(r.picture) : undefined))
+    : [];
+  const headImage = rowImages.length === 1 ? rowImages[0] : undefined;
+  const headH = headImage ? (wide ? 120 : story ? 230 : 170) : 0;
+  const headW = headH * 0.75;
+  const headTop = y;
+  // Right edge of the header's text.
+  const headRight = W - pad - (headImage ? headW + 28 : 0);
+  if (headImage) picture(ctx, headImage, W - pad - headW, headTop, headW, headH);
   if (look.title.trim()) {
     const size = wide ? 48 : 60;
     ctx.font = toCssFont(getFont(look.fontId), size);
     ctx.fillStyle = t.ink;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    for (const line of wrap(ctx, look.title.trim(), inner, wide ? 1 : 2)) {
+    for (const line of wrap(ctx, look.title.trim(), headRight - pad, wide ? 1 : 2)) {
       ctx.fillText(line, pad, y);
       y += size * 1.18;
     }
@@ -2255,7 +2270,7 @@ function drawChart(
     ctx.fillStyle = t.ink2;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    for (const line of wrap(ctx, look.subtitle.trim(), inner, wide ? 1 : 2)) {
+    for (const line of wrap(ctx, look.subtitle.trim(), headRight - pad, wide ? 1 : 2)) {
       ctx.fillText(line, pad, y);
       y += size * 1.3;
     }
@@ -2299,8 +2314,8 @@ function drawChart(
       const base = y + size * 0.85;
       const put = (text: string, color: string, font: string, after: number) => {
         ctx.font = font;
-        if (x >= W - pad) return;
-        const shown = fit(ctx, text, W - pad - x);
+        if (x >= headRight) return;
+        const shown = fit(ctx, text, headRight - x);
         ctx.fillStyle = color;
         ctx.fillText(shown, x, base);
         x += ctx.measureText(shown).width + after;
@@ -2324,7 +2339,7 @@ function drawChart(
   if (note && (pie || race || p.focus < 0)) {
     y += 14;
     ctx.globalAlpha = at === undefined ? 1 : fadeIn(grow);
-    pill(ctx, t, note, pad, y + PILL_H / 2, inner);
+    pill(ctx, t, note, pad, y + PILL_H / 2, headRight - pad);
     ctx.globalAlpha = 1;
     y += PILL_H;
   }
@@ -2343,9 +2358,10 @@ function drawChart(
         : Math.min(names.length - 1, Math.floor(grow * names.length));
       caption = captionOf(names[i]) ?? '';
     }
-    if (caption) pill(ctx, t, caption, pad, y + PILL_H / 2, inner);
+    if (caption) pill(ctx, t, caption, pad, y + PILL_H / 2, headRight - pad);
     y += PILL_H;
   }
+  if (headImage) y = Math.max(y, headTop + headH);
   y += wide ? 20 : 32;
 
   // Legend: only with two or more series (a single one is named by the title).
@@ -2355,7 +2371,9 @@ function drawChart(
     ctx.textAlign = 'left';
     let x = pad;
     for (const [j, s] of p.series.entries()) {
-      const w = 20 + 10 + ctx.measureText(s.name).width;
+      const img = rowImages[j];
+      const picW = img ? 32 : 0;
+      const w = 20 + 10 + picW + ctx.measureText(s.name).width;
       if (x > pad && x + w > W - pad) {
         x = pad;
         y += 36;
@@ -2364,8 +2382,9 @@ function drawChart(
       ctx.globalAlpha = behind && j === 1 ? BEHIND_ALPHA : 1;
       swatch(ctx, x, y + 4);
       ctx.globalAlpha = 1;
+      if (img) picture(ctx, img, x + 28, y - 2, 24, 32);
       ctx.fillStyle = t.ink2;
-      ctx.fillText(fit(ctx, s.name, W - pad - x - 30), x + 30, y + 15);
+      ctx.fillText(fit(ctx, s.name, W - pad - x - 30 - picW), x + 30 + picW, y + 15);
       x += w + 32;
     }
     y += 36 + (wide ? 12 : 20);

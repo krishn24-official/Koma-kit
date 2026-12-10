@@ -392,7 +392,9 @@ export function GraphDataPanel() {
           {data.rows.some((r) => r.picture) &&
             !race &&
             across === 'columns' &&
-            ' Pictures show when the rows go along the bottom (Chart tab).'}
+            (data.rows.length === 1
+              ? ' The picture shows beside the title.'
+              : ' Pictures show in the color key.')}
         </p>
         {pictureRow && (
           <GraphPictureDialog
