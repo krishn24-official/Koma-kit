@@ -391,6 +391,88 @@ export const GRAPH_STARTERS: GraphStarter[] = [
     }),
   },
   {
+    id: 'rank',
+    name: 'Weekly places',
+    description: 'Places week by week as crossing lines: who climbed, who fell',
+    make: () => ({
+      data: table(
+        ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Week 5', 'Week 6'],
+        [
+          ['Show A', [1, 1, 2, 3, 4, 5]],
+          ['Show B', [4, 2, 1, 1, 1, 2]],
+          ['Show C', [2, 3, 3, 2, 3, 3]],
+          ['Show D', [6, 5, 4, 4, 2, 1]],
+          ['Show E', [3, 4, 5, 6, 6, 6]],
+          ['Show F', [5, 6, 6, 5, 5, 4]],
+        ],
+      ),
+      look: {
+        ...DEFAULT_LOOK,
+        type: 'rank',
+        title: 'Top shows, week by week',
+        subtitle: MADE_UP,
+        numberStyle: 'full',
+        growSeconds: 4,
+      },
+    }),
+  },
+  {
+    id: 'world',
+    name: 'Overseas collection',
+    description: 'A world map shaded by each country’s number',
+    make: () => ({
+      data: table(
+        ['Gross'],
+        [
+          ['USA', [42]],
+          ['GCC', [35]],
+          ['UK', [18]],
+          ['Australia', [12]],
+          ['Canada', [9]],
+          ['Malaysia', [5]],
+          ['Singapore', [4]],
+          ['Germany', [3]],
+          ['Nepal', [2.5]],
+          ['New Zealand', [2]],
+        ],
+      ),
+      look: {
+        ...DEFAULT_LOOK,
+        type: 'map',
+        title: 'Overseas box office',
+        subtitle: MADE_UP,
+        prefix: '₹',
+        suffix: ' Cr',
+        numberStyle: 'full',
+        showTotal: true,
+        growStyle: 'oneByOne',
+        itemSeconds: 0.35,
+      },
+    }),
+  },
+  {
+    id: 'countdown',
+    name: 'Countdown',
+    description: 'Days to a release, with the poster, flipping down in the video',
+    make: () => {
+      const day = new Date(Date.now() + 30 * 86_400_000);
+      const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+      return {
+        data: table(['Value'], [['Your movie', []]]),
+        look: {
+          ...DEFAULT_LOOK,
+          type: 'countdown',
+          shape: 'portrait',
+          title: 'Coming soon',
+          subtitle: '',
+          releaseDate: iso,
+          countStyle: 'flip',
+          growSeconds: 3,
+        },
+      };
+    },
+  },
+  {
     id: 'blank',
     name: 'Blank',
     description: 'An empty table to fill in',

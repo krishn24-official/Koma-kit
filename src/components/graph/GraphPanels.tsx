@@ -5,6 +5,9 @@ import {
   ArrowUp,
   BookOpen,
   CalendarDays,
+  Earth,
+  Hourglass,
+  Spline,
   Scale,
   ChartBar,
   ChartBarDecreasing,
@@ -35,7 +38,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FontPicker } from '@/components/panels/FontPicker';
 import { Button } from '@/components/ui/Button';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
@@ -64,6 +67,8 @@ import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import {
   categoriesOf,
+  chartSuggestion,
+  unplacedNames,
   MAX_COLUMNS,
   MAX_ROWS,
   MAX_SERIES,
@@ -96,6 +101,9 @@ const TYPES: ReadonlyArray<{ value: GraphType; label: string; icon: LucideIcon }
   { value: 'treemap', label: 'Share blocks', icon: LayoutDashboard },
   { value: 'verdict', label: 'Budget vs hit', icon: Scale },
   { value: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { value: 'rank', label: 'Rank chart', icon: Spline },
+  { value: 'map', label: 'World map', icon: Earth },
+  { value: 'countdown', label: 'Countdown', icon: Hourglass },
 ];
 
 const TYPE_HINT: Record<GraphType, string> = {
@@ -121,6 +129,10 @@ const TYPE_HINT: Record<GraphType, string> = {
     'Each film placed by its budget (across) and collection (up), with a break-even line and a rough verdict: Flop under 1×, Average to 1.5×, Hit to 2.5×, Blockbuster past it. First number column: budget; second: collection.',
   calendar:
     'A month of daily numbers as calendar squares, stronger on bigger days, the best day ringed. Row names can be dates (1 Dec, 2026-12-01); otherwise set the first day below.',
+  rank: 'Places over time as crossing lines: who climbed, who fell. Rows are items, number columns are moments (Week 1, Week 2…). Type places (1, 2, 3) or the numbers themselves: they are ranked, biggest first.',
+  map: 'A world map shaded by each country’s number, darker for more, with the top ones numbered and listed. Rows are countries (USA, UK, UAE, GCC…), from the first number column.',
+  countdown:
+    'Days to a release in big numbers, with the poster: counts down in the video. Set the date below; the first row gives the name and picture.',
   ring: 'A ring filling up toward a target, like ₹780 Cr of the ₹1,000 Cr club. Uses the first row (its numbers added up) and the target below.',
 };
 
@@ -176,6 +188,15 @@ const SHAPES = [
 const THEME_OPTIONS = [
   { value: 'dark', label: 'Dark' },
   { value: 'light', label: 'Light' },
+  { value: 'gold', label: 'Gold' },
+  { value: 'neon', label: 'Neon' },
+  { value: 'paper', label: 'Paper' },
+] as const;
+
+const COUNT_STYLES = [
+  { value: 'count', label: 'Count' },
+  { value: 'roll', label: 'Roll', hint: 'Odometer' },
+  { value: 'flip', label: 'Flip', hint: 'Cards' },
 ] as const;
 
 const ICON_BTN =
@@ -184,7 +205,8 @@ const ICON_BTN =
 /** Names and numbers: typed row by row, or pasted from a spreadsheet. */
 export function GraphDataPanel() {
   const data = useGraphStore((s) => s.data);
-  const race = useGraphStore((s) => isTimeline(s.look.type));
+  // A rank chart's number columns are moments too.
+  const race = useGraphStore((s) => isTimeline(s.look.type) || s.look.type === 'rank');
   const sheetLink = useGraphStore((s) => s.look.sheetLink);
   const across = useGraphStore((s) =>
     readsAsIs(s.look.type) ? 'rows' : stillAcross(s.data, s.look),
@@ -398,25 +420,31 @@ export function GraphDataPanel() {
           </Button>
         )}
         <p className="mt-2 text-xs text-neutral-500">
-          {race
-            ? 'Each moment is a number column: the bars race from the first to the last.'
-            : type === 'verdict'
-              ? 'Two number columns: the budget, then the collection. Pictures show as the dots.'
-              : type === 'calendar'
-                ? 'One row a day, in order, with its number. Names can be dates (1 Dec).'
-                : type === 'score'
-                  ? 'Each row is a score, e.g. Story 8.5. The card picture is under Chart → Score card.'
-                  : type === 'table'
-                    ? 'Ranked by the first number column. A second one (e.g. Last week) gives the place changes.'
-                    : k > 1 && across === 'columns'
-                      ? `${data.series[0] || 'Column 1'}, ${data.series[1] || 'Column 2'}… go along the bottom${
-                          data.rows.length > 1 ? '; each row is a color' : ''
-                        }${data.rows.length > MAX_SERIES ? ` (the first ${MAX_SERIES} rows)` : ''}. Change it in the Chart tab.`
-                      : k > MAX_SERIES
-                        ? `This chart draws the first ${MAX_SERIES} columns as colors. To show them all, put the columns along the bottom in the Chart tab.`
-                        : k > 1
-                          ? 'Each column is a colored bar or line, e.g. two movies day by day.'
-                          : null}
+          {type === 'rank'
+            ? 'Each moment is a number column (Week 1, Week 2…), with places or numbers.'
+            : race
+              ? 'Each moment is a number column: the bars race from the first to the last.'
+              : type === 'map'
+                ? 'One row a country, with its number. USA, UK, UAE and GCC (the Gulf) are understood; totals and “Others” are left off the map.'
+                : type === 'countdown'
+                  ? 'The first row gives the name and picture. The date is in the Chart tab.'
+                  : type === 'verdict'
+                    ? 'Two number columns: the budget, then the collection. Pictures show as the dots.'
+                    : type === 'calendar'
+                      ? 'One row a day, in order, with its number. Names can be dates (1 Dec).'
+                      : type === 'score'
+                        ? 'Each row is a score, e.g. Story 8.5. The card picture is under Chart → Score card.'
+                        : type === 'table'
+                          ? 'Ranked by the first number column. A second one (e.g. Last week) gives the place changes.'
+                          : k > 1 && across === 'columns'
+                            ? `${data.series[0] || 'Column 1'}, ${data.series[1] || 'Column 2'}… go along the bottom${
+                                data.rows.length > 1 ? '; each row is a color' : ''
+                              }${data.rows.length > MAX_SERIES ? ` (the first ${MAX_SERIES} rows)` : ''}. Change it in the Chart tab.`
+                            : k > MAX_SERIES
+                              ? `This chart draws the first ${MAX_SERIES} columns as colors. To show them all, put the columns along the bottom in the Chart tab.`
+                              : k > 1
+                                ? 'Each column is a colored bar or line, e.g. two movies day by day.'
+                                : null}
         </p>
       </PanelSection>
 
@@ -779,6 +807,10 @@ export function GraphChartPanel() {
   const calendar = look.type === 'calendar';
   const table = look.type === 'table';
   const versus = look.type === 'versus';
+  const rank = look.type === 'rank';
+  const map = look.type === 'map';
+  const countdown = look.type === 'countdown';
+  const suggestion = chartSuggestion(data, look);
   const categories = categoriesOf(data, look);
   // Colors a still chart shows: the number columns, or the rows when they're turned.
   const colorsShown = Math.min(
@@ -809,6 +841,19 @@ export function GraphChartPanel() {
           ))}
         </div>
         <p className="mt-2 text-xs text-neutral-500">{TYPE_HINT[look.type]}</p>
+        {suggestion && (
+          <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5">
+            <p className="text-xs text-amber-200">{suggestion.why}</p>
+            <Button
+              size="sm"
+              className="mt-2"
+              icon={<Wand2 />}
+              onClick={() => update({ type: suggestion.type })}
+            >
+              Switch to {suggestion.label}
+            </Button>
+          </div>
+        )}
         {race && (
           <Button
             fullWidth
@@ -852,6 +897,47 @@ export function GraphChartPanel() {
               </p>
             )}
           </div>
+        </PanelSection>
+      )}
+
+      {rank && (
+        <PanelSection title="Rank chart">
+          <p className="mb-1.5 text-sm text-neutral-300">Places shown</p>
+          <SegmentedControl
+            ariaLabel="Places shown"
+            options={BARS_SHOWN}
+            value={look.barsShown}
+            onChange={(barsShown) => update({ barsShown })}
+          />
+          {moments < 2 && (
+            <p className="mt-2 text-xs text-amber-400">
+              Add two or more number columns (Week 1, Week 2…) in the Data tab.
+            </p>
+          )}
+        </PanelSection>
+      )}
+
+      {map && (
+        <PanelSection title="World map">
+          <MapNames />
+        </PanelSection>
+      )}
+
+      {countdown && (
+        <PanelSection title="Countdown">
+          <Field label="Release date">
+            {(id) => (
+              <TextInput
+                id={id}
+                type="date"
+                value={look.releaseDate}
+                onChange={(e) => update({ releaseDate: e.target.value })}
+              />
+            )}
+          </Field>
+          <p className="mt-2 text-xs text-neutral-500">
+            Days are counted from the day you download, so make it on the day you post.
+          </p>
         </PanelSection>
       )}
 
@@ -951,7 +1037,7 @@ export function GraphChartPanel() {
             checked={look.showValues}
             onChange={(showValues) => update({ showValues })}
           />
-          {!pie && !counter && !table && !score && !verdict && !calendar && (
+          {!pie && !counter && !table && !score && !verdict && !calendar && !rank && !map && (
             <Toggle
               label="Add up as it goes"
               checked={look.cumulative}
@@ -964,7 +1050,7 @@ export function GraphChartPanel() {
               2…).
             </p>
           )}
-          {!counter && !table && !verdict && (
+          {!counter && !table && !verdict && !rank && (
             <Toggle
               label={
                 race
@@ -976,6 +1062,24 @@ export function GraphChartPanel() {
               checked={look.showTotal}
               onChange={(showTotal) => update({ showTotal })}
             />
+          )}
+          {(counter || (look.showTotal && !race && !table && !verdict && !rank)) && (
+            <div>
+              <p className="mb-1.5 text-sm text-neutral-300">
+                {counter ? 'Digits in the video' : 'Total in the video'}
+              </p>
+              <SegmentedControl
+                ariaLabel="Digits in the video"
+                options={COUNT_STYLES}
+                value={look.countStyle}
+                onChange={(countStyle) => update({ countStyle })}
+              />
+              {!counter && look.countStyle === 'flip' && (
+                <p className="mt-1 text-xs text-neutral-500">
+                  The total is small, so it rolls; cards are for the counter and countdown.
+                </p>
+              )}
+            </div>
           )}
           {look.type === 'race' && (
             <Toggle
@@ -1022,44 +1126,52 @@ export function GraphChartPanel() {
         </div>
       </PanelSection>
 
-      {!pie && (!counter || ring) && !table && !versus && !score && !verdict && !calendar && (
-        <PanelSection title={ring ? 'Target' : 'Target line'}>
-          <div className="grid grid-cols-2 gap-2">
-            <Field label="At">
-              {(id) => (
-                <TextInput
-                  id={id}
-                  value={look.target}
-                  placeholder="e.g. 100"
-                  onChange={(e) => update({ target: e.target.value })}
-                  className={cn(
-                    look.target.trim() && parseValue(look.target) === null && 'border-red-500',
-                  )}
-                />
-              )}
-            </Field>
-            <Field label="Name">
-              {(id) => (
-                <TextInput
-                  id={id}
-                  value={look.targetLabel}
-                  maxLength={40}
-                  placeholder="e.g. ₹100 Cr club"
-                  onChange={(e) => update({ targetLabel: e.target.value })}
-                />
-              )}
-            </Field>
-          </div>
-          <p className="mt-2 text-xs text-neutral-500">
-            {ring
-              ? 'The ring is full at this number. The name shows in the middle ("of ₹1,000 Cr club").'
-              : 'A dashed line to compare with: a record, a club, a goal.'}
-            {race && ' In a race it appears once the leader reaches it.'}
-          </p>
-        </PanelSection>
-      )}
+      {!pie &&
+        (!counter || ring) &&
+        !table &&
+        !versus &&
+        !score &&
+        !verdict &&
+        !calendar &&
+        !rank &&
+        !map && (
+          <PanelSection title={ring ? 'Target' : 'Target line'}>
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="At">
+                {(id) => (
+                  <TextInput
+                    id={id}
+                    value={look.target}
+                    placeholder="e.g. 100"
+                    onChange={(e) => update({ target: e.target.value })}
+                    className={cn(
+                      look.target.trim() && parseValue(look.target) === null && 'border-red-500',
+                    )}
+                  />
+                )}
+              </Field>
+              <Field label="Name">
+                {(id) => (
+                  <TextInput
+                    id={id}
+                    value={look.targetLabel}
+                    maxLength={40}
+                    placeholder="e.g. ₹100 Cr club"
+                    onChange={(e) => update({ targetLabel: e.target.value })}
+                  />
+                )}
+              </Field>
+            </div>
+            <p className="mt-2 text-xs text-neutral-500">
+              {ring
+                ? 'The ring is full at this number. The name shows in the middle ("of ₹1,000 Cr club").'
+                : 'A dashed line to compare with: a record, a club, a goal.'}
+              {race && ' In a race it appears once the leader reaches it.'}
+            </p>
+          </PanelSection>
+        )}
 
-      {!counter && !versus && !score && !verdict && !calendar && (
+      {!counter && !versus && !score && !verdict && !calendar && !map && (
         <PanelSection title="Highlight">
           <div className="space-y-3">
             <select
@@ -1190,16 +1302,24 @@ export function GraphChartPanel() {
         </PanelSection>
       )}
 
-      {look.type !== 'line' && !pie && !race && !counter && !score && !verdict && !calendar && (
-        <PanelSection title={table ? 'Ranking' : 'Order'}>
-          <SegmentedControl
-            ariaLabel="Order"
-            options={SORTS}
-            value={look.sort}
-            onChange={(sort) => update({ sort })}
-          />
-        </PanelSection>
-      )}
+      {look.type !== 'line' &&
+        !pie &&
+        !race &&
+        !counter &&
+        !score &&
+        !verdict &&
+        !calendar &&
+        !rank &&
+        !map && (
+          <PanelSection title={table ? 'Ranking' : 'Order'}>
+            <SegmentedControl
+              ariaLabel="Order"
+              options={SORTS}
+              value={look.sort}
+              onChange={(sort) => update({ sort })}
+            />
+          </PanelSection>
+        )}
     </div>
   );
 }
@@ -1349,7 +1469,8 @@ export function GraphLookPanel() {
   const k = useGraphStore((s) => s.data.series.length);
   const update = useGraphStore((s) => s.updateLook);
   const pie = isShare(look.type);
-  const race = isTimeline(look.type);
+  // Rank lines, like race bars, can each take a color or all share one.
+  const race = isTimeline(look.type) || look.type === 'rank';
   const colors = THEMES[look.theme].series;
   const data = useGraphStore((s) => s.data);
   const hasPictures = data.rows.some((r) => r.picture) || !!look.poster;
@@ -1359,6 +1480,7 @@ export function GraphLookPanel() {
       look.type === 'table' ||
       look.type === 'score' ||
       look.type === 'calendar' ||
+      look.type === 'map' ||
       (k === 1 && !pie && look.type !== 'versus');
   return (
     <div className="space-y-6">
@@ -1385,7 +1507,7 @@ export function GraphLookPanel() {
         {race && (
           <div className="mb-3">
             <Toggle
-              label="Each bar its own color"
+              label={look.type === 'rank' ? 'Each line its own color' : 'Each bar its own color'}
               checked={look.colorEach}
               onChange={(colorEach) => update({ colorEach })}
             />
@@ -1531,6 +1653,36 @@ export function GraphMobilePanel() {
           );
         })}
       </nav>
+    </div>
+  );
+}
+
+/** Row names the world map can't place, to fix in the Data tab. */
+function MapNames() {
+  const data = useGraphStore((s) => s.data);
+  const [unplaced, setUnplaced] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void unplacedNames(data).then((names) => alive && setUnplaced(names));
+    return () => {
+      alive = false;
+    };
+  }, [data]);
+  return (
+    <div className="space-y-2 text-xs">
+      {unplaced.length > 0 ? (
+        <p className="text-amber-400">
+          Not found on the map: {unplaced.slice(0, 8).join(', ')}
+          {unplaced.length > 8 ? ` and ${unplaced.length - 8} more` : ''}. They stay in the list;
+          write the country name (e.g. Germany, not DE) to shade it.
+        </p>
+      ) : (
+        <p className="text-neutral-500">Every name was found on the map.</p>
+      )}
+      <p className="text-neutral-500">
+        One color, darker for bigger numbers. Small places (Singapore, Hong Kong, Bahrain) show as
+        dots. Pick the color in the Look tab.
+      </p>
     </div>
   );
 }

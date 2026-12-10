@@ -26,6 +26,9 @@ const TYPE_NAME: Record<GraphType, string> = {
   treemap: 'Share blocks',
   verdict: 'Budget vs collection',
   calendar: 'Calendar',
+  rank: 'Rank chart',
+  map: 'World map',
+  countdown: 'Countdown',
 };
 
 /** What a chart file holds: its rows and its look (pictures included). */

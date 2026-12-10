@@ -28,7 +28,8 @@ export function GraphWorkspace() {
   const [fontsReady, setFontsReady] = useState(0);
   const [pictures, setPictures] = useState<GraphPictures>(() => new Map());
   // Only a change of the pictures themselves loads them again.
-  const pictureKey = graphPictureUrls(data, look).join('\n');
+  // A map also waits for its country outlines.
+  const pictureKey = graphPictureUrls(data, look).join('\n') + (look.type === 'map' ? '\nmap' : '');
 
   const duration = videoDuration(data, look);
   // Seconds into the video (null: the finished chart, as the picture shows).

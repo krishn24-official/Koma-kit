@@ -798,6 +798,14 @@ const PAGES = [
         'One tap pins notes like "Best day" and "Crossed ₹250 Cr". Copy a caption written from your numbers, with your hashtags. Play several charts one after another in one video.',
       ],
       [
+        'Rank charts, world maps and countdowns',
+        'Show places week by week as crossing lines, overseas collections on a world map shaded by country, or the days left to a release with the poster, flipping down like an airport board.',
+      ],
+      [
+        'Looks and alt text',
+        'Dark, light, gold, neon or paper, each with colors checked for color-blind readers. Counters roll like an odometer or flip on cards. Copy alt text that describes the chart for screen readers, and get a hint when another chart type fits your numbers better.',
+      ],
+      [
         'Score cards and share blocks',
         'Make a review card with a poster, an overall score and each score as a bar or stars. Show each film’s share of a month as blocks sized by its number. One tap colors every bar, line or block from its poster.',
       ],

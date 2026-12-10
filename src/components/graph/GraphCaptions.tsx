@@ -10,7 +10,8 @@ export function GraphCaptions() {
   const data = useGraphStore((s) => s.data);
   const look = useGraphStore((s) => s.look);
   const update = useGraphStore((s) => s.updateLook);
-  const race = isTimeline(look.type);
+  // A rank chart, like a race, moves through its number columns.
+  const race = isTimeline(look.type) || look.type === 'rank';
   const counter = isSingle(look.type);
   const names = race
     ? [...new Set(data.series.map((n) => n.trim()).filter(Boolean))]

@@ -25,13 +25,18 @@ export type GraphType =
   | 'score'
   | 'treemap'
   | 'verdict'
-  | 'calendar';
+  | 'calendar'
+  | 'rank'
+  | 'map'
+  | 'countdown';
 export type GraphShape = 'square' | 'portrait' | 'wide' | 'story';
-export type GraphTheme = 'dark' | 'light';
+export type GraphTheme = 'dark' | 'light' | 'gold' | 'neon' | 'paper';
 export type GraphSort = 'none' | 'desc' | 'asc';
 /** full: 1,234,567 · short: 1.2M · indian: 12.3 L, 4.5 Cr */
 export type NumberStyle = 'full' | 'short' | 'indian';
 export type GrowStyle = 'together' | 'oneByOne';
+/** How a big number's digits change: counting, rolling like an odometer, flipping on cards. */
+export type CountStyle = 'count' | 'roll' | 'flip';
 
 /** Number columns a still chart draws (a race uses them all, as its moments). */
 export const MAX_SERIES = 4;
@@ -107,6 +112,10 @@ export interface GraphLook {
   scoreStyle: 'bars' | 'stars';
   /** Calendar: the first row's date ("2026-12-01") when the names aren't dates. */
   calendarStart: string;
+  /** Countdown: the release date ("2026-12-25"); '' for none. */
+  releaseDate: string;
+  /** Counter, countdown and the total: how the digits change in the video. */
+  countStyle: CountStyle;
   /** Bars and columns with several number columns: side by side, stacked, or behind. */
   multi: MultiLayout;
   /** Picture behind the whole chart (a data URL, blurred and dimmed); '' for none. */
@@ -136,8 +145,9 @@ export interface GraphLook {
 /** A race of bars or of lines: rows are items, number columns are moments in time. */
 export const isTimeline = (type: GraphType) => type === 'race' || type === 'linerace';
 
-/** One big number: a counter, or a ring filling up to the target. */
-export const isSingle = (type: GraphType) => type === 'counter' || type === 'ring';
+/** One big number: a counter, a ring filling up to the target, or days to a release. */
+export const isSingle = (type: GraphType) =>
+  type === 'counter' || type === 'ring' || type === 'countdown';
 
 /** Charts that read the table as it is (rows are the items), never turned. */
 export const readsAsIs = (type: GraphType) =>
@@ -146,7 +156,9 @@ export const readsAsIs = (type: GraphType) =>
   type === 'table' ||
   type === 'score' ||
   type === 'verdict' ||
-  type === 'calendar';
+  type === 'calendar' ||
+  type === 'rank' ||
+  type === 'map';
 
 /** Parts of a whole from the first number column: a pie, a donut, or blocks. */
 export const isShare = (type: GraphType) =>
@@ -175,6 +187,18 @@ interface Theme {
   series: string[];
   /** Text color on top of a fill. */
   onFill: (color: string) => string;
+}
+
+/** Black or white text on a fill: whichever reads better. */
+function inkOn(color: string): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(color);
+  if (!m) return '#ffffff';
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(m[1]!.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const lum = 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  return (lum + 0.05) / 0.05 > 1.05 / (lum + 0.05) ? '#0b0b0b' : '#ffffff';
 }
 
 export const THEMES: Record<GraphTheme, Theme> = {
@@ -224,6 +248,78 @@ export const THEMES: Record<GraphTheme, Theme> = {
     ],
     onFill: (c) => (c === '#f2a600' || c === '#b3b3b3' ? '#0b0b0b' : '#ffffff'),
   },
+  // Warm black with gold first, for film posts.
+  gold: {
+    dark: true,
+    surface: '#16130e',
+    ink: '#f4ecdc',
+    ink2: '#a89f8f',
+    grid: '#2e2920',
+    axis: '#4a4234',
+    other: '#6b6253',
+    muted: '#3e382e',
+    up: '#4ac26b',
+    down: '#f47067',
+    series: [
+      '#c39520',
+      '#4f8fe0',
+      '#e0673a',
+      '#2fb39a',
+      '#c470c9',
+      '#8ca83a',
+      '#8f86f0',
+      '#e8706f',
+    ],
+    onFill: inkOn,
+  },
+  // Deep blue-black with bright colors.
+  neon: {
+    dark: true,
+    surface: '#0c0b1d',
+    ink: '#f3f1ff',
+    ink2: '#9e99c6',
+    grid: '#24223f',
+    axis: '#3b3862',
+    other: '#5b5784',
+    muted: '#2d2b4c',
+    up: '#3ddc84',
+    down: '#ff6b8b',
+    series: [
+      '#ff3fa4',
+      '#79b103',
+      '#08b0c7',
+      '#e57e21',
+      '#b87cf3',
+      '#02b982',
+      '#bc9906',
+      '#5a9ff4',
+    ],
+    onFill: inkOn,
+  },
+  // Cream paper with ink colors.
+  paper: {
+    dark: false,
+    surface: '#f6f1e6',
+    ink: '#2b2620',
+    ink2: '#6b6255',
+    grid: '#e3dbca',
+    axis: '#c8bda7',
+    other: '#b3a892',
+    muted: '#ddd4c2',
+    up: '#1a7f37',
+    down: '#b42318',
+    series: [
+      '#265d93',
+      '#c1502e',
+      '#288d6c',
+      '#a37508',
+      '#9c4f87',
+      '#5c7a2b',
+      '#6b5ca5',
+      '#a33b3b',
+    ],
+    onFill: inkOn,
+  },
 };
 
 export const DEFAULT_LOOK: GraphLook = {
@@ -257,6 +353,8 @@ export const DEFAULT_LOOK: GraphLook = {
   scoreMax: 10,
   scoreStyle: 'bars',
   calendarStart: '',
+  releaseDate: '',
+  countStyle: 'count',
   multi: 'grouped',
   background: '',
   backgroundStrength: 0.3,
@@ -557,8 +655,9 @@ const pictureCache = new Map<string, Promise<HTMLImageElement | null>>();
 /** Loads a chart's pictures (kept loaded for the next drawing). */
 export async function loadGraphPictures(
   data: GraphData,
-  look?: Partial<Pick<GraphLook, 'background' | 'poster'>>,
+  look?: Partial<Pick<GraphLook, 'background' | 'poster' | 'type'>>,
 ): Promise<GraphPictures> {
+  if (look?.type === 'map') await loadWorld();
   const urls = graphPictureUrls(data, look);
   const loaded = await Promise.all(
     urls.map((url) => {
@@ -1375,10 +1474,26 @@ function drawColumns(
 
   // Names: up to two lines under each column, with a picture (3:4) above and the change
   // from the column before (or "vs" the one behind) below.
-  const labelSize = clamp(bandW * 0.26, 15, 26);
+  let labelSize = clamp(bandW * 0.26, 15, 26);
   ctx.font = sans(600, labelSize);
   const labelLines = p.labels.map((l) => wrap(ctx, l, bandW - 8, 2));
-  const lines = Math.max(1, ...labelLines.map((l) => l.length));
+  // Names that don't fit under their column are slanted instead of cut short, and when even
+  // slanted names would touch, every few are shown.
+  const slant = labelLines.some(
+    (ls, i) => ls.join(' ') !== p.labels[i]!.trim().split(/\s+/).join(' '),
+  );
+  let every = 1;
+  let slantLen = 0;
+  if (slant) {
+    labelSize = clamp(bandW * 0.62, 14, 22);
+    ctx.font = sans(600, labelSize);
+    every = Math.max(1, Math.ceil((labelSize * 1.2) / (bandW * Math.SQRT1_2)));
+    slantLen = Math.min(
+      Math.max(...p.labels.map((l) => ctx.measureText(l).width), 1),
+      Math.max(120, box.h * 0.26),
+    );
+  }
+  const lines = slant ? 0 : Math.max(1, ...labelLines.map((l) => l.length));
   const picW = p.images.some(Boolean) ? Math.min(bandW * 0.7, 96, box.h * 0.16) : 0;
   const picH = picW * (4 / 3);
   const changes = changesOf(p, look, layout);
@@ -1387,7 +1502,11 @@ function drawColumns(
   const underCount =
     (changes.some(Boolean) ? 1 : 0) + (versus.some((v) => v !== null) && look.showValues ? 1 : 0);
   const changeH = underCount * (changeSize * 1.3 + 4);
-  const labelH = lines * labelSize * 1.2 + 14 + (picH ? picH + 12 : 0) + changeH;
+  const labelH =
+    (slant ? slantLen * Math.SQRT1_2 + labelSize : lines * labelSize * 1.2) +
+    14 +
+    (picH ? picH + 12 : 0) +
+    changeH;
   const noteH = p.focus >= 0 && look.note.trim() ? PILL_H + 14 : 0;
   const pins = placePins(ctx, look, p.labels, (i) => plotX + i * bandW + bandW / 2, box);
   const pinsH = pinsHeight(pins);
@@ -1473,10 +1592,27 @@ function drawColumns(
     const img = p.images[i];
     if (img) picture(ctx, img, left + (bandW - picW) / 2, below, picW, picH);
     if (picH) below += picH + 12;
-    labelLines[i]!.forEach((line, li) => {
-      ctx.fillText(line, left + bandW / 2, below + li * labelSize * 1.2);
-    });
-    below += lines * labelSize * 1.2 + 4;
+    if (slant) {
+      if (i % every === 0) {
+        // Ends under the column, running down to the left; kept inside the picture.
+        const cx = left + bandW / 2;
+        const room = Math.min(slantLen, (cx - (box.x - 36)) / Math.SQRT1_2);
+        ctx.save();
+        ctx.translate(cx, below + labelSize * 0.5);
+        ctx.rotate(-Math.PI / 4);
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(fit(ctx, p.labels[i]!, room), 0, 0);
+        ctx.restore();
+        ctx.textAlign = 'center';
+      }
+      below += slantLen * Math.SQRT1_2 + labelSize + 4;
+    } else {
+      labelLines[i]!.forEach((line, li) => {
+        ctx.fillText(line, left + bandW / 2, below + li * labelSize * 1.2);
+      });
+      below += lines * labelSize * 1.2 + 4;
+    }
     const fade = seq ? clamp((grown - 0.85) / 0.15, 0, 1) : fadeIn(g);
     if (fade > 0) {
       ctx.globalAlpha = fade;
@@ -2360,12 +2496,24 @@ function drawCounter(
     picture(ctx, img, box.x + (box.w - picW) / 2, y, picW, picH);
     y += picH + 40;
   }
-  const value = c.value * (look.growStyle === 'oneByOne' ? easeOut(g) : easeInOut(g));
-  ctx.font = sans(800, size);
-  ctx.fillStyle = t.ink;
+  const share = look.growStyle === 'oneByOne' ? easeOut(g) : easeInOut(g);
+  const final = formatValue(c.value, look);
+  drawDigits(
+    ctx,
+    t,
+    final,
+    formatValue(c.value * share, look),
+    digitsAt(final, share),
+    look.countStyle,
+    box.x + box.w / 2,
+    y + size * 0.92,
+    size,
+    800,
+    'center',
+    box.w,
+  );
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillText(formatValue(value, look), box.x + box.w / 2, y);
   y += size + 24;
   // A bar under the number fills up with it.
   const barW = Math.min(box.w * 0.6, 420);
@@ -3518,6 +3666,831 @@ export function calendarStartOf(data: GraphData, look: GraphLook): string {
 
 // ── The whole picture ──────────────────────────────────────────────────────
 
+// ── Digits that roll or flip ──────────────────────────────────────────────
+
+/** Odometer zeros (and commas) ahead of the number so far. */
+const LEADING_ALPHA = 0.22;
+
+/** How far along a counting number is, as a number made of its digits ("₹12.34 Cr" → 1234). */
+const digitsAt = (text: string, share: number) => Number(text.replace(/\D/g, '') || 0) * share;
+
+/**
+ * A big number whose digits change in place. `text` is the finished number as shown (digits,
+ * commas, units), `at` how far along it is as a number made of the same digits (see
+ * digitsAt), `now` the number as counted so far. Count: `now`, as text. Roll: each digit turns
+ * like an odometer. Flip: each digit on a card, flipping like an airport board. The finished
+ * layout stays put, so nothing moves sideways while counting. `y` is the baseline; returns the
+ * width drawn.
+ */
+function drawDigits(
+  ctx: CanvasRenderingContext2D,
+  t: Theme,
+  text: string,
+  now: string,
+  at: number,
+  style: CountStyle,
+  x: number,
+  y: number,
+  size: number,
+  weight: number,
+  align: 'left' | 'center',
+  maxWidth = Infinity,
+): number {
+  ctx.textBaseline = 'alphabetic';
+  if (style === 'count' || !/\d/.test(text) || text.trim().startsWith('-')) {
+    ctx.font = sans(weight, size);
+    const w = Math.min(maxWidth, ctx.measureText(text).width);
+    ctx.fillStyle = t.ink;
+    ctx.textAlign = 'left';
+    ctx.fillText(fit(ctx, now, maxWidth), align === 'center' ? x - w / 2 : x, y);
+    return w;
+  }
+  const chars = [...text];
+  const flip = style === 'flip';
+  const layout = (s: number) => {
+    ctx.font = sans(weight, s);
+    const digitW = Math.max(...'0123456789'.split('').map((d) => ctx.measureText(d).width));
+    const cardW = digitW * 1.16;
+    const gap = s * 0.06;
+    const widths = chars.map((c) =>
+      /\d/.test(c) ? (flip ? cardW + gap : digitW) : ctx.measureText(c).width + (flip ? gap : 0),
+    );
+    return { digitW, cardW, widths, total: widths.reduce((a, b) => a + b, 0) };
+  };
+  let l = layout(size);
+  if (l.total > maxWidth) {
+    size *= maxWidth / l.total;
+    l = layout(size);
+  }
+  const { digitW, cardW, widths, total } = l;
+  ctx.font = sans(weight, size);
+  ctx.textAlign = 'center';
+  const nDigits = chars.filter((c) => /\d/.test(c)).length;
+  // Each digit's weight (1, 10, 100…), right to left; leading ones stay empty until reached.
+  let place = nDigits;
+  let shownYet = false;
+  let cx = align === 'center' ? x - total / 2 : x;
+  // Digits stand about 0.73 of the size above the baseline: cards and the rolling window
+  // hug them, so the next digit doesn't show below.
+  const top = y - size * (flip ? 0.88 : 0.8);
+  const h = size * (flip ? 1.02 : 0.86);
+  for (const [i, c] of chars.entries()) {
+    const w = widths[i]!;
+    if (!/\d/.test(c)) {
+      // Commas and points before the first digit reached are faint (or, on cards, hidden).
+      const faint = !shownYet && /[.,]/.test(c);
+      if (!faint || !flip) {
+        ctx.globalAlpha = faint ? LEADING_ALPHA : 1;
+        ctx.fillStyle = t.ink;
+        ctx.fillText(c, cx + (flip ? w - size * 0.06 : w) / 2, y);
+        ctx.globalAlpha = 1;
+      }
+      cx += w;
+      continue;
+    }
+    place--;
+    const unit = 10 ** place;
+    const whole = Math.floor(at / unit + 1e-9);
+    const digit = whole % 10;
+    const lower = at - whole * unit;
+    // This digit turns while the digits after it go from 9… to 0….
+    const turn = place === 0 ? lower : clamp(lower - (unit - 1), 0, 1);
+    const finalDigit = Number(c);
+    const leading = at < unit && finalDigit !== 0 && whole === 0;
+    if (!leading || turn > 0) shownYet = true;
+    const next = (digit + 1) % 10;
+    const mid = cx + (flip ? cardW : digitW) / 2;
+    if (flip) {
+      const card = (from: number, to: number, d: number | null, squash = 1) => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cx - 1, from, cardW + 2, to - from);
+        ctx.clip();
+        const midY = top + h / 2;
+        ctx.translate(0, midY);
+        ctx.scale(1, squash);
+        ctx.translate(0, -midY);
+        ctx.fillStyle = t.grid;
+        rounded(ctx, cx, top, cardW, h, Math.min(14, size * 0.1));
+        ctx.fill();
+        if (d !== null) {
+          ctx.fillStyle = t.ink;
+          ctx.fillText(String(d), mid, y);
+        }
+        ctx.restore();
+      };
+      const midY = top + h / 2;
+      const cur = leading ? null : digit;
+      const nxt = leading && next === 0 ? null : next;
+      if (turn <= 0) card(top, top + h, cur);
+      else {
+        // The next digit waits on the top half, the current one on the bottom; the flap
+        // folds down over the middle.
+        card(top, midY, nxt);
+        card(midY, top + h, cur);
+        if (turn < 0.5) card(top, midY, cur, 1 - turn * 2);
+        else card(midY, top + h, nxt, turn * 2 - 1);
+      }
+      ctx.fillStyle = t.surface;
+      hline(ctx, cx, cx + cardW, midY, Math.max(2, size * 0.015));
+    } else {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(cx - 2, top, digitW + 4, h);
+      ctx.clip();
+      ctx.fillStyle = t.ink;
+      const step = h;
+      // Leading digits not reached yet show as faint zeros, like an odometer.
+      ctx.globalAlpha = leading ? LEADING_ALPHA : 1;
+      ctx.fillText(String(digit), mid, y - turn * step);
+      ctx.globalAlpha = 1;
+      if (turn > 0) ctx.fillText(String(next), mid, y + (1 - turn) * step);
+      ctx.restore();
+    }
+    cx += w;
+  }
+  return total;
+}
+
+// ── Rank chart ─────────────────────────────────────────────────────────────
+
+interface RankItem {
+  label: string;
+  image?: HTMLImageElement;
+  color: string;
+  /** Place at each moment (1 = first); null when not in the places shown. */
+  places: (number | null)[];
+  focus: boolean;
+}
+
+/**
+ * Each row's place at each moment (number column). Typed places (1, 2, 3…, each once in a
+ * column) are kept; any other numbers are ranked, biggest first.
+ */
+function rankItems(data: GraphData, look: GraphLook, t: Theme, pictures?: GraphPictures) {
+  const scale = unitScale(look);
+  const rows = data.rows.filter((r) => r.label.trim());
+  const m = Math.min(data.series.length, MAX_COLUMNS);
+  const values = rows.map((r) =>
+    Array.from({ length: m }, (_, j) => parseValue(r.values[j] ?? '', scale)),
+  );
+  const columns = Array.from({ length: m }, (_, j) =>
+    values.map((vs) => vs[j]).filter((v): v is number => v !== null && v !== undefined),
+  );
+  const typedPlaces =
+    columns.some((c) => c.length) &&
+    columns.every(
+      (c) =>
+        c.every((v) => Number.isInteger(v) && v >= 1 && v <= rows.length) &&
+        new Set(c).size === c.length,
+    );
+  const places = values.map((vs) => vs.map(() => null as number | null));
+  for (let j = 0; j < m; j++) {
+    if (typedPlaces) values.forEach((vs, i) => (places[i]![j] = vs[j] ?? null));
+    else {
+      values
+        .map((vs, i) => ({ v: vs[j] ?? null, i }))
+        .filter((e): e is { v: number; i: number } => e.v !== null)
+        .sort((a, b) => b.v - a.v)
+        .forEach(({ i }, place) => (places[i]![j] = place + 1));
+    }
+  }
+  const shown = Math.max(2, Math.min(look.barsShown, rows.length));
+  const focus = look.highlight.trim();
+  const items: RankItem[] = rows
+    .map((r, i) => {
+      const label = r.label.trim();
+      const image = r.picture ? pictures?.get(r.picture) : undefined;
+      return {
+        label,
+        image,
+        focus: !!focus && label === focus,
+        places: places[i]!.map((pl) => (pl !== null && pl <= shown ? pl : null)),
+        color:
+          focus && label !== focus
+            ? t.muted
+            : (look.posterColors && image && colorFromPicture(image, t)) ||
+              (look.colorEach ? (t.series[i] ?? t.other) : t.series[look.color % t.series.length]!),
+      };
+    })
+    .filter((it) => it.places.some((pl) => pl !== null));
+  const moments = data.series.slice(0, m).map((s, j) => s.trim() || `#${j + 1}`);
+  return { items, moments, shown };
+}
+
+/** Places over time as crossing lines: who climbed, who fell. */
+function drawRank(
+  ctx: CanvasRenderingContext2D,
+  data: GraphData,
+  look: GraphLook,
+  t: Theme,
+  box: Box,
+  g: number,
+  pictures?: GraphPictures,
+) {
+  const { items, moments, shown: n } = rankItems(data, look, t, pictures);
+  const m = moments.length;
+  const last = m - 1;
+  const labelRoom = 40;
+  const rowH = (box.h - labelRoom) / n;
+  const yOf = (place: number) => box.y + rowH * (place - 0.5);
+  const numW = 48;
+  const nameSize = clamp(rowH * 0.36, 15, 26);
+  const anyPic = items.some((it) => it.image && it.places[last] !== null);
+  const picH = anyPic ? clamp(rowH * 0.84, 24, 64) : 0;
+  const picW = picH * 0.75;
+  ctx.font = sans(600, nameSize);
+  const ending = items.filter((it) => it.places[last] !== null);
+  const widest = Math.max(0, ...ending.map((it) => ctx.measureText(it.label).width));
+  const nameW = Math.min(box.w * 0.32, widest + (picW ? picW + 10 : 0) + 18);
+  const colGuess = (box.w - numW - nameW) / Math.max(1, last);
+  const r = clamp(Math.min(rowH * 0.3, colGuess * 0.26), 5, 18);
+  const plot = { x: box.x + numW + r, w: box.w - numW - nameW - r * 2 - 8 };
+  const xOf = (j: number) => (m === 1 ? plot.x + plot.w / 2 : plot.x + (plot.w * j) / last);
+  const seq = look.growStyle === 'oneByOne';
+  const reveal = seq ? g : easeInOut(g);
+  const edge = plot.x + plot.w * reveal;
+
+  // Places down the left, a faint line for each.
+  ctx.font = sans(600, clamp(rowH * 0.34, 14, 24));
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (let place = 1; place <= n; place++) {
+    ctx.fillStyle = t.grid;
+    hline(ctx, plot.x, plot.x + plot.w, yOf(place));
+    ctx.fillStyle = t.ink2;
+    ctx.fillText(String(place), box.x + numW - 14, yOf(place));
+  }
+
+  // Moments along the bottom, every few when crowded.
+  ctx.font = sans(500, 20);
+  const widestMoment = Math.max(...moments.map((s) => ctx.measureText(s).width), 1);
+  const stepW = m > 1 ? plot.w / last : plot.w;
+  const every = Math.max(1, Math.ceil((Math.min(widestMoment, 200) + 18) / stepW));
+  ctx.fillStyle = t.ink2;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  for (let j = 0; j < m; j += every) {
+    const text = fit(ctx, moments[j]!, Math.min(200, stepW * every - 12));
+    const half = ctx.measureText(text).width / 2;
+    ctx.fillText(text, clamp(xOf(j), box.x + half, box.x + box.w - half), box.y + n * rowH + 12);
+  }
+
+  // Lines, grown from the left: lower finishers first, so the leaders (and the highlighted
+  // one) are drawn on top.
+  const finish = (it: RankItem) => it.places[last] ?? n + 1;
+  const order = [...items].sort(
+    (a, b) => Number(a.focus) - Number(b.focus) || finish(b) - finish(a),
+  );
+  const lw = clamp(r * 0.55, 3, 8);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(box.x, box.y - r - 4, edge - box.x + r + 2, box.h + r * 2);
+  ctx.clip();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const it of order) {
+    ctx.strokeStyle = it.color;
+    ctx.lineWidth = it.focus ? lw * 1.5 : lw;
+    ctx.beginPath();
+    let open = false;
+    for (let j = 0; j < m; j++) {
+      const pl = it.places[j];
+      if (pl === null || pl === undefined) {
+        open = false;
+        continue;
+      }
+      const x = xOf(j);
+      const y = yOf(pl);
+      if (!open) ctx.moveTo(x, y);
+      else {
+        // An S-curve from the moment before.
+        const px = xOf(j - 1);
+        const py = yOf(it.places[j - 1]!);
+        const mx = (px + x) / 2;
+        ctx.bezierCurveTo(mx, py, mx, y, x, y);
+      }
+      open = true;
+    }
+    ctx.stroke();
+  }
+  // A dot at each moment, its place inside when there's room.
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = sans(700, r * 1.05);
+  for (const it of order) {
+    it.places.forEach((pl, j) => {
+      if (pl === null) return;
+      const x = xOf(j);
+      const y = yOf(pl);
+      ctx.fillStyle = t.surface;
+      ctx.beginPath();
+      ctx.arc(x, y, r + 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = it.color;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      if (r >= 12) {
+        ctx.fillStyle = inkOn(it.color);
+        ctx.fillText(String(pl), x, y + 1);
+      }
+    });
+  }
+  ctx.restore();
+
+  // Names: at the right end for those still in, above the last dot for those that fell out.
+  for (const it of items) {
+    const end = it.places[last];
+    if (end !== null && end !== undefined) {
+      const a = clamp((reveal - 0.9) / 0.1, 0, 1);
+      if (a <= 0) continue;
+      ctx.globalAlpha = a;
+      let x = plot.x + plot.w + r + 10;
+      const y = yOf(end);
+      if (it.image) {
+        const ph = Math.min(picH, rowH * 0.9);
+        picture(ctx, it.image, x, y - ph / 2, ph * 0.75, ph);
+      }
+      if (picW) x += picW + 10;
+      ctx.font = sans(it.focus ? 700 : 600, nameSize);
+      ctx.fillStyle = it.focus || !look.highlight.trim() ? t.ink : t.ink2;
+      ctx.textAlign = 'left';
+      ctx.fillText(fit(ctx, it.label, box.x + box.w - x), x, y);
+      ctx.globalAlpha = 1;
+      continue;
+    }
+    let j = last;
+    while (j >= 0 && it.places[j] === null) j--;
+    if (j < 0 || xOf(j) > edge) continue;
+    ctx.font = sans(500, clamp(nameSize * 0.7, 13, 18));
+    ctx.fillStyle = t.ink2;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    const room = Math.max(stepW - 8, 60);
+    const text = fit(ctx, it.label, room);
+    const half = ctx.measureText(text).width / 2;
+    ctx.fillText(
+      text,
+      clamp(xOf(j), box.x + half, box.x + box.w - half),
+      yOf(it.places[j]!) - r - 4,
+    );
+    ctx.textBaseline = 'middle';
+  }
+}
+
+// ── World map ──────────────────────────────────────────────────────────────
+
+interface World {
+  width: number;
+  height: number;
+  countries: Array<{ name: string; path: string; x: number; y: number }>;
+  /** Places too small for the outlines, drawn as dots. */
+  points: Array<{ name: string; x: number; y: number }>;
+}
+let world: (World & { shapes: Path2D[] }) | null = null;
+let worldLoad: Promise<void> | null = null;
+
+/** Loads the country outlines (once, and only when a map is drawn). */
+export function loadWorld(): Promise<void> {
+  worldLoad ??= import('@/data/world.json')
+    .then((m) => {
+      const w = m.default as World;
+      world = { ...w, shapes: w.countries.map((c) => new Path2D(c.path)) };
+    })
+    .catch(() => {
+      worldLoad = null;
+    });
+  return worldLoad;
+}
+
+/** A place name made comparable: "U.S.A." → "usa", "Côte d'Ivoire" → "cote divoire". */
+const placeKey = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[.'’]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/^the /, '');
+
+const USA = 'United States of America';
+const GULF = ['Saudi Arabia', 'United Arab Emirates', 'Qatar', 'Kuwait', 'Bahrain', 'Oman'];
+/** Other names for places (and groups of them) as box office tables write them. */
+const PLACE_NAMES: Record<string, string[]> = {
+  usa: [USA],
+  us: [USA],
+  'united states': [USA],
+  america: [USA],
+  'north america': [USA, 'Canada'],
+  'us and canada': [USA, 'Canada'],
+  'usa and canada': [USA, 'Canada'],
+  'us canada': [USA, 'Canada'],
+  'usa canada': [USA, 'Canada'],
+  uk: ['United Kingdom'],
+  britain: ['United Kingdom'],
+  'great britain': ['United Kingdom'],
+  england: ['United Kingdom'],
+  'uk and ireland': ['United Kingdom', 'Ireland'],
+  'uk ireland': ['United Kingdom', 'Ireland'],
+  uae: ['United Arab Emirates'],
+  emirates: ['United Arab Emirates'],
+  gcc: GULF,
+  'gcc countries': GULF,
+  gulf: GULF,
+  'gulf countries': GULF,
+  'middle east': GULF,
+  korea: ['South Korea'],
+  's korea': ['South Korea'],
+  'republic of korea': ['South Korea'],
+  'russian federation': ['Russia'],
+  'czech republic': ['Czechia'],
+  bosnia: ['Bosnia and Herz.'],
+  'bosnia and herzegovina': ['Bosnia and Herz.'],
+  drc: ['Dem. Rep. Congo'],
+  'dr congo': ['Dem. Rep. Congo'],
+  'democratic republic of the congo': ['Dem. Rep. Congo'],
+  'central african republic': ['Central African Rep.'],
+  'dominican republic': ['Dominican Rep.'],
+  'south sudan': ['S. Sudan'],
+  swaziland: ['eSwatini'],
+  'north macedonia': ['Macedonia'],
+  'ivory coast': ["Côte d'Ivoire"],
+  'equatorial guinea': ['Eq. Guinea'],
+  'solomon islands': ['Solomon Is.'],
+  'falkland islands': ['Falkland Is.'],
+  'western sahara': ['W. Sahara'],
+  'east timor': ['Timor-Leste'],
+  burma: ['Myanmar'],
+  holland: ['Netherlands'],
+  turkiye: ['Turkey'],
+  'australia and new zealand': ['Australia', 'New Zealand'],
+  'australia nz': ['Australia', 'New Zealand'],
+  anz: ['Australia', 'New Zealand'],
+  trinidad: ['Trinidad and Tobago'],
+  macao: ['Macau'],
+  hongkong: ['Hong Kong'],
+  'mainland china': ['China'],
+  scandinavia: ['Norway', 'Sweden', 'Denmark'],
+};
+/** Rows that are not a place: totals and leftovers. */
+const NOT_A_PLACE =
+  /^(grand )?total$|^worldwide$|^world$|^global$|^overseas$|^international$|^others?$|^rest of (the )?world$|^row$/;
+
+let placeIndex: Map<string, { shapes: number[]; points: number[] }> | null = null;
+function placeOf(label: string) {
+  if (!world) return null;
+  if (!placeIndex) {
+    const index = new Map<string, { shapes: number[]; points: number[] }>();
+    const byName = new Map<string, { shapes: number[]; points: number[] }>();
+    world.countries.forEach((c, i) => byName.set(c.name, { shapes: [i], points: [] }));
+    world.points.forEach((c, i) => byName.set(c.name, { shapes: [], points: [i] }));
+    for (const [name, place] of byName) index.set(placeKey(name), place);
+    for (const [alias, names] of Object.entries(PLACE_NAMES)) {
+      const parts = names.map((n) => byName.get(n)).filter((p) => !!p);
+      index.set(alias, {
+        shapes: parts.flatMap((p) => p.shapes),
+        points: parts.flatMap((p) => p.points),
+      });
+    }
+    placeIndex = index;
+  }
+  return placeIndex.get(placeKey(label)) ?? null;
+}
+
+interface MapItem {
+  label: string;
+  value: number;
+  shapes: number[];
+  points: number[];
+}
+
+/** The map's places, biggest first (totals and "Others" left out). */
+function mapItems(data: GraphData, look: GraphLook): MapItem[] {
+  const scale = unitScale(look);
+  return data.rows
+    .map((r) => ({ label: r.label.trim(), value: parseValue(r.values[0] ?? '', scale) }))
+    .filter(
+      (r): r is { label: string; value: number } =>
+        !!r.label && r.value !== null && r.value > 0 && !NOT_A_PLACE.test(placeKey(r.label)),
+    )
+    .map((r) => {
+      const place = placeOf(r.label);
+      return { ...r, shapes: place?.shapes ?? [], points: place?.points ?? [] };
+    })
+    .sort((a, b) => b.value - a.value);
+}
+
+/** Row names the map can't place (after loading its outlines). */
+export async function unplacedNames(data: GraphData): Promise<string[]> {
+  await loadWorld();
+  if (!world) return [];
+  return data.rows
+    .map((r) => r.label.trim())
+    .filter((l) => l && !NOT_A_PLACE.test(placeKey(l)) && !placeOf(l));
+}
+
+/**
+ * Countries shaded by their number (one color, stronger for more), the top ones numbered, with
+ * a ranked list beside or below.
+ */
+function drawMap(
+  ctx: CanvasRenderingContext2D,
+  data: GraphData,
+  look: GraphLook,
+  t: Theme,
+  box: Box,
+  g: number,
+) {
+  if (!world) {
+    ctx.font = sans(500, 28);
+    ctx.fillStyle = t.ink2;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Loading the map…', box.x + box.w / 2, box.y + box.h / 2);
+    return;
+  }
+  const w = world;
+  const items = mapItems(data, look);
+  const n = items.length;
+  const seq = look.growStyle === 'oneByOne';
+  const color = t.series[look.color % t.series.length]!;
+  const placed = items.filter((it) => it.shapes.length || it.points.length);
+  const max = Math.max(1e-9, ...placed.map((it) => it.value));
+  // One color, light to strong; square root so a few big places don't wash out the rest.
+  const strength = (v: number) => 0.18 + 0.82 * Math.sqrt(v / max);
+  const side = box.w / box.h > 1.5;
+  const listW = side ? Math.min(400, box.w * 0.38) : box.w;
+  const k = Math.min(
+    (side ? box.w - listW - 32 : box.w) / w.width,
+    (side ? box.h : box.h * 0.6) / w.height,
+  );
+  const mw = w.width * k;
+  const mh = w.height * k;
+  const mx = side ? box.x : box.x + (box.w - mw) / 2;
+  const my = side ? box.y + (box.h - mh) / 2 : box.y;
+  const grownOf = (i: number) => growOf(g, i, n, seq);
+
+  ctx.save();
+  ctx.translate(mx, my);
+  ctx.scale(k, k);
+  ctx.fillStyle = t.grid;
+  for (const s of w.shapes) ctx.fill(s);
+  items.forEach((it, i) => {
+    const a = strength(it.value) * grownOf(i);
+    if (a <= 0 || !it.shapes.length) return;
+    for (const si of it.shapes) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = t.surface;
+      ctx.fill(w.shapes[si]!);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = color;
+      ctx.fill(w.shapes[si]!);
+    }
+  });
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = t.surface;
+  ctx.lineWidth = 1 / k;
+  ctx.lineJoin = 'round';
+  for (const s of w.shapes) ctx.stroke(s);
+  ctx.restore();
+
+  // Small places as dots, only when they have a number.
+  const dot = (x: number, y: number, a: number) => {
+    ctx.fillStyle = t.surface;
+    ctx.beginPath();
+    ctx.arc(x, y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  };
+  items.forEach((it, i) => {
+    const a = strength(it.value) * grownOf(i);
+    if (a > 0)
+      for (const pi of it.points) dot(mx + w.points[pi]!.x * k, my + w.points[pi]!.y * k, a);
+  });
+
+  // The list: as many as fit, in two columns under the map when there are many.
+  const rowH = 48;
+  const listTop = side ? box.y : my + mh + 28;
+  const listH = side ? box.h : box.y + box.h - listTop;
+  const perColumn = Math.max(0, Math.floor(listH / rowH));
+  const columns = !side && n > perColumn && box.w > 600 ? 2 : 1;
+  const listed = items.slice(0, Math.min(10, perColumn * columns));
+  const rowsUsed = Math.ceil(listed.length / columns);
+  const startY = side ? box.y + (box.h - rowsUsed * rowH) / 2 : listTop;
+  const colW = (side ? listW : box.w) / columns;
+  const listX = side ? box.x + box.w - listW : box.x;
+
+  // Numbered badges on the map for the listed places, nudged up when they'd overlap.
+  const badges: Array<[number, number]> = [];
+  const badgeR = 14;
+  listed.forEach((it, i) => {
+    let x: number;
+    let y: number;
+    if (it.shapes.length) {
+      const c = w.countries[it.shapes[0]!]!;
+      [x, y] = [mx + c.x * k, my + c.y * k];
+    } else if (it.points.length) {
+      const c = w.points[it.points[0]!]!;
+      [x, y] = [mx + c.x * k, my + c.y * k - badgeR - 6];
+    } else return;
+    for (
+      let tries = 0;
+      tries < 6 && badges.some(([bx, by]) => Math.hypot(bx - x, by - y) < badgeR * 2 + 2);
+      tries++
+    ) {
+      y -= badgeR * 1.6;
+    }
+    badges.push([x, y]);
+    const a = seq ? clamp((grownOf(i) - 0.6) / 0.4, 0, 1) : fadeIn(g);
+    if (a <= 0) return;
+    ctx.globalAlpha = a;
+    badge(ctx, t, i + 1, x, y, badgeR);
+    ctx.globalAlpha = 1;
+  });
+
+  // Less → more key, in the empty ocean at the map's bottom left.
+  if (placed.length > 1 && fadeIn(g) > 0) {
+    ctx.globalAlpha = fadeIn(g);
+    ctx.font = sans(500, 18);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    const ky = my + mh - 16;
+    let kx = mx + 4;
+    ctx.fillStyle = t.ink2;
+    ctx.fillText('Less', kx, ky);
+    kx += ctx.measureText('Less').width + 10;
+    for (let s = 0; s < 5; s++) {
+      ctx.fillStyle = t.surface;
+      ctx.fillRect(kx, ky - 9, 18, 18);
+      ctx.globalAlpha = fadeIn(g) * (0.18 + 0.82 * (s / 4));
+      ctx.fillStyle = color;
+      ctx.fillRect(kx, ky - 9, 18, 18);
+      ctx.globalAlpha = fadeIn(g);
+      kx += 22;
+    }
+    ctx.fillStyle = t.ink2;
+    ctx.fillText('More', kx + 6, ky);
+    ctx.globalAlpha = 1;
+  }
+
+  const big = items[0]?.value ?? 1;
+  listed.forEach((it, i) => {
+    const grown = grownOf(i);
+    if (grown <= 0) return;
+    const col = Math.floor(i / rowsUsed);
+    const x = listX + col * colW;
+    const y = startY + (i % rowsUsed) * rowH + rowH / 2 - 6;
+    const right = x + colW - (columns > 1 && col === 0 ? 28 : 0);
+    ctx.globalAlpha = clamp(grown * 2, 0, 1);
+    badge(ctx, t, i + 1, x + badgeR, y, badgeR);
+    ctx.font = sans(700, 24);
+    const value = formatValue(it.value * grown, look);
+    const valueW = ctx.measureText(formatValue(it.value, look)).width;
+    ctx.fillStyle = t.ink;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(value, right, y);
+    ctx.font = sans(600, 24);
+    ctx.textAlign = 'left';
+    const nameX = x + badgeR * 2 + 12;
+    ctx.fillText(fit(ctx, it.label, right - valueW - 16 - nameX), nameX, y);
+    // A thin bar for its size, in the map's color.
+    ctx.fillStyle = t.grid;
+    rounded(ctx, nameX, y + 20, right - nameX, 5, 2.5);
+    ctx.fill();
+    ctx.fillStyle = color;
+    rounded(ctx, nameX, y + 20, Math.max(5, (right - nameX) * (it.value / big) * grown), 5, 2.5);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+}
+
+/** A numbered circle (the map's top places). */
+function badge(
+  ctx: CanvasRenderingContext2D,
+  t: Theme,
+  n: number,
+  x: number,
+  y: number,
+  r: number,
+) {
+  ctx.fillStyle = t.ink;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = t.surface;
+  ctx.font = sans(700, r * 1.15);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(n), x, y + 1);
+}
+
+// ── Countdown ──────────────────────────────────────────────────────────────
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** Days from today to the release date (the first row gives the name and picture). */
+function countdownOf(data: GraphData, look: GraphLook, today = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(look.releaseDate.trim());
+  if (!m) return null;
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const days = Math.round((date.getTime() - start.getTime()) / 86_400_000);
+  const row = data.rows.find((r) => r.label.trim() || r.picture);
+  return { label: row?.label.trim() ?? '', picture: row?.picture, days, date };
+}
+
+const dateText = (d: Date) =>
+  `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
+
+/** Days to a release, big, with its picture: counts down in the video. */
+function drawCountdown(
+  ctx: CanvasRenderingContext2D,
+  data: GraphData,
+  look: GraphLook,
+  t: Theme,
+  box: Box,
+  g: number,
+  pictures?: GraphPictures,
+) {
+  const c = countdownOf(data, look)!;
+  const img = c.picture ? pictures?.get(c.picture) : undefined;
+  const out = c.days <= 0;
+  const size = Math.min(out ? 150 : 230, box.h * 0.26);
+  const wordSize = clamp(size * 0.2, 24, 40);
+  const lineSize = clamp(size * 0.15, 20, 30);
+  const textH = size * 1.2 + 24 + wordSize * 1.4 + lineSize * 1.5 + (c.label ? lineSize * 1.5 : 0);
+  const picH = img ? Math.min(box.h - textH - 40, 640) : 0;
+  const picW = picH * 0.75;
+  let y = box.y + Math.max(0, (box.h - textH - (picH > 0 ? picH + 40 : 0)) / 2);
+  const cx = box.x + box.w / 2;
+  if (img && picH > 0) {
+    picture(ctx, img, cx - picW / 2, y, picW, picH);
+    y += picH + 40;
+  }
+  if (out) {
+    ctx.font = sans(800, size);
+    ctx.fillStyle = t.ink;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    const text = c.days === 0 ? 'OUT TODAY' : 'OUT NOW';
+    ctx.globalAlpha = clamp(g * 3, 0, 1);
+    ctx.fillText(fit(ctx, text, box.w), cx, y + size * 0.92);
+    ctx.globalAlpha = 1;
+  } else {
+    // Counts down to the days left, from a little more (as many digits).
+    const final = String(c.days);
+    const top = 10 ** final.length - 1;
+    const from = Math.min(top, c.days + clamp(Math.round(c.days * 0.5), 5, 30));
+    const now = from - (from - c.days) * easeOut(g);
+    drawDigits(
+      ctx,
+      t,
+      final,
+      String(Math.round(now)),
+      now,
+      look.countStyle,
+      cx,
+      y + size * 0.92,
+      size,
+      800,
+      'center',
+      box.w,
+    );
+  }
+  y += size * 1.2 + 24;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.font = sans(800, wordSize);
+  const word = out
+    ? c.days === 0
+      ? 'IN CINEMAS NOW'
+      : `RELEASED ${-c.days} DAY${c.days === -1 ? '' : 'S'} AGO`
+    : c.days === 1
+      ? 'DAY TO GO'
+      : 'DAYS TO GO';
+  ctx.fillStyle = t.ink;
+  ctx.fillText(fit(ctx, word, box.w), cx, y);
+  y += wordSize * 1.4;
+  ctx.font = sans(500, lineSize);
+  ctx.fillStyle = t.ink2;
+  ctx.fillText(fit(ctx, dateText(c.date), box.w), cx, y);
+  y += lineSize * 1.5;
+  if (c.label) {
+    ctx.font = sans(600, lineSize);
+    ctx.fillStyle = t.ink2;
+    ctx.fillText(fit(ctx, c.label, box.w), cx, y);
+  }
+}
+
 // ── Videos ─────────────────────────────────────────────────────────────────
 
 /** Grow video: a moment before it starts, and held on the finished chart. */
@@ -3530,6 +4503,8 @@ const INTRO_FADE = 0.4;
 export function growItems(data: GraphData, look: GraphLook): number {
   const t = THEMES[look.theme];
   if (isSingle(look.type)) return 1;
+  if (look.type === 'rank') return Math.max(1, rankItems(data, look, t).moments.length);
+  if (look.type === 'map') return mapItems(data, look).length;
   if (look.type === 'table') return tableShown(tableItems(data, look), look).length;
   if (look.type === 'score') return scoreItems(data).length;
   if (look.type === 'verdict') return verdictItems(data, look).length;
@@ -3717,6 +4692,8 @@ function drawChart(
   const treemap = look.type === 'treemap';
   const verdict = look.type === 'verdict';
   const calendar = look.type === 'calendar';
+  const rank = look.type === 'rank';
+  const map = look.type === 'map';
   // Still charts may turn the table (a race, a counter and a table read it as it is).
   const still =
     !readsAsIs(look.type) && stillAcross(data, look) === 'columns' ? turned(data) : data;
@@ -3742,7 +4719,7 @@ function drawChart(
   }
 
   // Total: of each series (as typed, before adding up), counting up as the chart grows.
-  if (look.showTotal && !race && !counter && !table && !score && !verdict) {
+  if (look.showTotal && !race && !counter && !table && !score && !verdict && !rank) {
     const totals: Array<[string, number]> =
       pie || treemap
         ? [['', slices.reduce((n, s) => n + s.value, 0)]]
@@ -3775,12 +4752,29 @@ function drawChart(
       put('Total', t.ink2, sans(500, size * 0.75), 14);
       totals.forEach(([name, v], i) => {
         if (name) put(name, t.ink2, sans(500, size * 0.75), 10);
-        put(
-          formatValue(totalSoFar(v, i), look),
-          t.ink,
-          sans(700, size),
-          i < totals.length - 1 ? 28 : 0,
-        );
+        const after = i < totals.length - 1 ? 28 : 0;
+        if (look.countStyle === 'count' || v <= 0 || x >= headRight) {
+          put(formatValue(totalSoFar(v, i), look), t.ink, sans(700, size), after);
+          return;
+        }
+        // Rolling like an odometer (cards would be too small here).
+        const final = formatValue(v, look);
+        const soFar = totalSoFar(v, i);
+        x +=
+          drawDigits(
+            ctx,
+            t,
+            final,
+            formatValue(soFar, look),
+            digitsAt(final, soFar / v),
+            'roll',
+            x,
+            base,
+            size,
+            700,
+            'left',
+            headRight - x,
+          ) + after;
       });
       y += size * 1.15;
     }
@@ -3790,7 +4784,17 @@ function drawChart(
   const note = look.note.trim();
   if (
     note &&
-    (pie || race || table || versus || score || treemap || verdict || calendar || p.focus < 0)
+    (pie ||
+      race ||
+      table ||
+      versus ||
+      score ||
+      treemap ||
+      verdict ||
+      calendar ||
+      rank ||
+      map ||
+      p.focus < 0)
   ) {
     y += 14;
     ctx.globalAlpha = at === undefined ? 1 : fadeIn(grow);
@@ -3803,15 +4807,18 @@ function drawChart(
   // The row is kept in the picture too, so pressing play doesn't move the chart.
   const raceStep = race ? (at === undefined ? raceSteps(data) - 1 : raceStepAt(at, data, look)) : 0;
   // A table comes in from the bottom up.
-  const names = race
-    ? data.series
-    : pie || treemap
-      ? slices.map((s) => s.label)
-      : table
-        ? tableShown(tableItems(data, look), look)
-            .map((it) => it.label)
-            .reverse()
-        : p.labels;
+  const names =
+    race || rank
+      ? data.series
+      : map
+        ? mapItems(data, look).map((it) => it.label)
+        : pie || treemap
+          ? slices.map((s) => s.label)
+          : table
+            ? tableShown(tableItems(data, look), look)
+                .map((it) => it.label)
+                .reverse()
+            : p.labels;
   const captionOf = (name: string | undefined) => (name ? look.captions[name.trim()]?.trim() : '');
   if (!counter && names.some((name) => captionOf(name))) {
     y += 14;
@@ -3819,7 +4826,9 @@ function drawChart(
     if (at !== undefined) {
       const i = race
         ? Math.round(raceStep)
-        : Math.min(names.length - 1, Math.floor(grow * names.length));
+        : rank
+          ? Math.min(names.length - 1, Math.round(easeInOut(grow) * (names.length - 1)))
+          : Math.min(names.length - 1, Math.floor(grow * names.length));
       caption = captionOf(names[i]) ?? '';
     }
     if (caption) pill(ctx, t, caption, pad, y + PILL_H / 2, headRight - pad);
@@ -3830,7 +4839,17 @@ function drawChart(
 
   // Legend: only with two or more series (a single one is named by the title).
   const legend =
-    !pie && !race && !counter && !table && !versus && !score && !treemap && !verdict && !calendar;
+    !pie &&
+    !race &&
+    !counter &&
+    !table &&
+    !versus &&
+    !score &&
+    !treemap &&
+    !verdict &&
+    !calendar &&
+    !rank &&
+    !map;
   if (legend && p.series.length > 1) {
     ctx.font = sans(500, 24);
     ctx.textBaseline = 'middle';
@@ -3868,33 +4887,46 @@ function drawChart(
 
   const box: Box = { x: pad, y, w: inner, h: Math.max(60, bottom - y) };
   const target = targetOf(look);
-  const hasData =
-    pie || treemap
-      ? slices.length > 0
-      : score
-        ? scoreItems(data).length > 0
-        : verdict
-          ? verdictItems(data, look).length > 0
-          : calendar
-            ? calendarDays(data, look).some((d) => d.value !== null)
-            : counter
-              ? counterOf(data, look) !== null
-              : race
-                ? data.rows.some((r) => r.values.some((v) => parseValue(v) !== null))
-                : table
-                  ? tableItems(data, look).length > 0
-                  : p.labels.length > 0 && p.series.some((s) => s.values.some((v) => v !== null));
-  const missing = !hasData
-    ? verdict
-      ? 'Type each film’s budget and collection (two number columns)'
-      : pie
-        ? 'Add numbers above zero in the Data tab'
-        : 'Add names and numbers in the Data tab'
-    : look.type === 'ring' && (target === null || target <= 0)
-      ? 'Set a target in the Chart tab, e.g. 1000'
-      : versus && p.series.length < 2
-        ? 'Head-to-head needs two rows or two number columns'
-        : '';
+  const countdown = look.type === 'countdown';
+  const hasData = countdown
+    ? true
+    : rank
+      ? rankItems(data, look, t).items.length > 0
+      : map
+        ? mapItems(data, look).length > 0
+        : pie || treemap
+          ? slices.length > 0
+          : score
+            ? scoreItems(data).length > 0
+            : verdict
+              ? verdictItems(data, look).length > 0
+              : calendar
+                ? calendarDays(data, look).some((d) => d.value !== null)
+                : counter
+                  ? counterOf(data, look) !== null
+                  : race
+                    ? data.rows.some((r) => r.values.some((v) => parseValue(v) !== null))
+                    : table
+                      ? tableItems(data, look).length > 0
+                      : p.labels.length > 0 &&
+                        p.series.some((s) => s.values.some((v) => v !== null));
+  const missing = countdown
+    ? countdownOf(data, look)
+      ? ''
+      : 'Pick the release date in the Chart tab'
+    : !hasData
+      ? verdict
+        ? 'Type each film’s budget and collection (two number columns)'
+        : pie
+          ? 'Add numbers above zero in the Data tab'
+          : 'Add names and numbers in the Data tab'
+      : look.type === 'ring' && (target === null || target <= 0)
+        ? 'Set a target in the Chart tab, e.g. 1000'
+        : versus && p.series.length < 2
+          ? 'Head-to-head needs two rows or two number columns'
+          : rank && data.series.length < 2
+            ? 'Add two or more number columns (Week 1, Week 2…)'
+            : '';
 
   if (missing) {
     ctx.font = sans(500, 28);
@@ -3908,6 +4940,9 @@ function drawChart(
   else if (calendar) drawCalendar(ctx, data, look, t, box, grow);
   else if (score) drawScore(ctx, data, look, t, box, grow, pictures);
   else if (treemap) drawTreemap(ctx, slices, look, t, box, grow);
+  else if (countdown) drawCountdown(ctx, data, look, t, box, grow, pictures);
+  else if (rank) drawRank(ctx, data, look, t, box, grow, pictures);
+  else if (map) drawMap(ctx, data, look, t, box, grow);
   else if (look.type === 'ring') drawRing(ctx, data, look, t, box, grow, pictures);
   else if (counter) drawCounter(ctx, data, look, t, box, grow, pictures);
   else if (table) drawTable(ctx, data, look, t, box, grow, pictures);
@@ -4013,6 +5048,28 @@ export function postText(data: GraphData, look: GraphLook): string {
     const moment = data.series[lastStep]?.trim();
     ranked.slice(0, 3).forEach((it, i) => lines.push(`${i + 1}. ${it.label}: ${fmt(it.value)}`));
     if (moment && ranked[0]) lines.push(`${ranked[0].label} leads after ${moment}.`);
+  } else if (look.type === 'countdown') {
+    const c = countdownOf(data, look);
+    if (c) lines.push(countdownLine(c));
+  } else if (look.type === 'rank') {
+    const { items, moments } = rankItems(data, look, t);
+    const last = moments.length - 1;
+    const final = items
+      .filter((it) => it.places[last] !== null)
+      .sort((a, b) => a.places[last]! - b.places[last]!);
+    final.slice(0, 3).forEach((it) => lines.push(`${it.places[last]}. ${it.label}`));
+    const climb = biggestClimb(items, last);
+    if (climb) {
+      lines.push(
+        `Biggest climb: ${climb.item.label}, #${climb.from} → #${climb.to} (${moments[last]})`,
+      );
+    }
+  } else if (look.type === 'map') {
+    const items = mapItems(data, look);
+    items.slice(0, 3).forEach((it, i) => lines.push(`${i + 1}. ${it.label}: ${fmt(it.value)}`));
+    if (look.showTotal && items.length > 1) {
+      lines.push(`Total: ${fmt(items.reduce((a, it) => a + it.value, 0))}`);
+    }
   } else if (look.type === 'counter' || look.type === 'ring') {
     const c = counterOf(data, look);
     const target = targetOf(look);
@@ -4098,6 +5155,208 @@ export function postText(data: GraphData, look: GraphLook): string {
   const source = look.source.trim();
   if (source) lines.push(source);
   return lines.join('\n');
+}
+
+/** "12 days to go: Film (Friday, 25 December 2026)", or out now. */
+function countdownLine(c: NonNullable<ReturnType<typeof countdownOf>>): string {
+  const name = c.label ? `${c.label} ` : '';
+  if (c.days < 0) return `${name}released ${-c.days} day${c.days === -1 ? '' : 's'} ago`.trim();
+  if (c.days === 0) return `${name}is out today`.trim();
+  return `${c.days} day${c.days === 1 ? '' : 's'} to go${c.label ? `: ${c.label}` : ''} (${dateText(c.date)})`;
+}
+
+/** The item that gained the most places from its first place to its last. */
+function biggestClimb(items: RankItem[], last: number) {
+  let best: { item: RankItem; from: number; to: number } | null = null;
+  for (const it of items) {
+    const from = it.places.find((pl) => pl !== null);
+    const to = it.places[last];
+    if (from === undefined || from === null || to === null || to === undefined) continue;
+    if (from - to > 0 && (!best || from - to > best.from - best.to)) best = { item: it, from, to };
+  }
+  return best;
+}
+
+const KIND_NAME: Record<GraphType, string> = {
+  bar: 'Bar chart',
+  column: 'Column chart',
+  line: 'Line chart',
+  pie: 'Pie chart',
+  donut: 'Donut chart',
+  race: 'Bar chart race',
+  linerace: 'Line chart race',
+  counter: 'A big number',
+  table: 'Ranked table',
+  versus: 'Head-to-head bar chart',
+  ring: 'Progress ring',
+  score: 'Score card',
+  treemap: 'Share blocks',
+  verdict: 'Budget versus collection chart',
+  calendar: 'Calendar of daily numbers',
+  rank: 'Rank chart',
+  map: 'World map',
+  countdown: 'Countdown',
+};
+
+/**
+ * A description of the picture for people who can't see it (the alt text box on X and
+ * Instagram): what kind of chart, its title, and its numbers in words.
+ */
+export function altText(data: GraphData, look: GraphLook): string {
+  const t = THEMES[look.theme];
+  const fmt = (v: number) => formatValue(v, look);
+  const title = look.title.trim();
+  const subtitle = look.subtitle.trim();
+  const parts: string[] = [
+    `${KIND_NAME[look.type]}${title ? `: ${title}` : ''}.${subtitle ? ` ${subtitle}.` : ''}`,
+  ];
+  const list = (items: string[], most = 12) =>
+    items.slice(0, most).join('; ') +
+    (items.length > most ? `; and ${items.length - most} more` : '');
+  const still =
+    !readsAsIs(look.type) && stillAcross(data, look) === 'columns' ? turned(data) : data;
+
+  if (look.type === 'countdown') {
+    const c = countdownOf(data, look);
+    if (c) parts.push(`${countdownLine(c)}.`);
+  } else if (look.type === 'rank') {
+    const { items, moments } = rankItems(data, look, t);
+    const last = moments.length - 1;
+    if (moments.length) parts.push(`Places from ${moments[0]} to ${moments[last]}.`);
+    const ranked = items
+      .filter((it) => it.places[last] !== null)
+      .sort((a, b) => a.places[last]! - b.places[last]!);
+    if (ranked.length) {
+      parts.push(
+        `At ${moments[last]}: ${list(ranked.map((it) => `${it.places[last]}. ${it.label}`))}.`,
+      );
+    }
+    const climb = biggestClimb(items, last);
+    if (climb) parts.push(`${climb.item.label} climbed from ${climb.from} to ${climb.to}.`);
+  } else if (look.type === 'map') {
+    const items = mapItems(data, look);
+    if (items.length) {
+      parts.push(
+        `Countries shaded by their number, darker for more. ${list(items.map((it, i) => `${i + 1}. ${it.label} ${fmt(it.value)}`))}.`,
+      );
+    }
+  } else if (isTimeline(look.type)) {
+    const items = raceItems(data, look, t);
+    const lastStep = raceSteps(data) - 1;
+    const ranked = items
+      .map((it) => ({ label: it.label, value: raceValue(it, lastStep) }))
+      .sort((a, b) => b.value - a.value);
+    const first = data.series[0]?.trim();
+    const lastName = data.series[lastStep]?.trim();
+    if (first && lastName && lastStep > 0) parts.push(`It plays from ${first} to ${lastName}.`);
+    if (ranked.length) {
+      parts.push(
+        `Final standings: ${list(
+          ranked.map((it, i) => `${i + 1}. ${it.label} ${fmt(it.value)}`),
+          10,
+        )}.`,
+      );
+    }
+  } else if (isShare(look.type)) {
+    const shares = look.type === 'treemap' ? blocksOf(still, look, t) : slicesOf(still, look, t);
+    const total = shares.reduce((a, b) => a + b.value, 0) || 1;
+    parts.push(
+      `${list(shares.map((x) => `${x.label} ${fmt(x.value)} (${Math.round((x.value / total) * 100)}%)`))}.`,
+    );
+  } else if (
+    look.type === 'counter' ||
+    look.type === 'ring' ||
+    look.type === 'table' ||
+    look.type === 'score' ||
+    look.type === 'verdict' ||
+    look.type === 'calendar'
+  ) {
+    const body = postText(data, { ...look, title: '', source: '' }).trim();
+    if (body) parts.push(body.split('\n').join('. ').replace(/\.\./g, '.') + '.');
+  } else {
+    const p = prepare(still, look, t);
+    const names = p.labels;
+    if (p.series.length === 1) {
+      const vs = p.series[0]!.values;
+      parts.push(
+        `${list(names.map((n, i) => `${n} ${vs[i] === null || vs[i] === undefined ? 'no number' : fmt(vs[i]!)}`))}.`,
+      );
+      const known = vs.filter((v): v is number => v !== null);
+      if (known.length > 1) {
+        const hi = vs.indexOf(Math.max(...known));
+        const lo = vs.indexOf(Math.min(...known));
+        parts.push(`Highest: ${names[hi]}. Lowest: ${names[lo]}.`);
+      }
+    } else {
+      parts.push(`${p.series.length} colors: ${p.series.map((x) => x.name).join(', ')}.`);
+      parts.push(
+        `${list(
+          names.map(
+            (n, i) =>
+              `${n}: ${p.series
+                .map(
+                  (x) =>
+                    `${x.name} ${x.values[i] === null || x.values[i] === undefined ? '–' : fmt(x.values[i]!)}`,
+                )
+                .join(', ')}`,
+          ),
+          8,
+        )}.`,
+      );
+    }
+    const target = targetOf(look);
+    if (target !== null)
+      parts.push(`A dashed line marks ${look.targetLabel.trim() || fmt(target)}.`);
+  }
+  const source = look.source.trim();
+  if (source) parts.push(source.endsWith('.') ? source : `${source}.`);
+  return parts.join(' ');
+}
+
+/** A better chart type for this table, with why; null when the current one suits it. */
+export function chartSuggestion(
+  data: GraphData,
+  look: GraphLook,
+): { type: GraphType; label: string; why: string } | null {
+  const rows = data.rows.filter((r) => r.label.trim() || r.values.some((v) => v.trim())).length;
+  const columns = data.series.length;
+  const along = stillAcross(data, look) === 'columns' ? columns : rows;
+  if (look.type === 'column' && along > 16) {
+    return {
+      type: 'bar',
+      label: 'Bars',
+      why: `${along} names is a lot for columns: bars have room to write each one in full.`,
+    };
+  }
+  if ((look.type === 'pie' || look.type === 'donut') && rows > MAX_SLICES) {
+    return {
+      type: 'treemap',
+      label: 'Share blocks',
+      why: `A pie keeps ${MAX_SLICES} slices and puts the other ${rows - MAX_SLICES} in “Other”: share blocks show up to ${MAX_BLOCKS}.`,
+    };
+  }
+  if (look.type === 'line' && along <= 2 && along > 0) {
+    return {
+      type: 'column',
+      label: 'Columns',
+      why: `A line needs a few points to show a trend: ${along === 1 ? 'one item reads' : 'two items read'} better as columns.`,
+    };
+  }
+  if ((isTimeline(look.type) || look.type === 'rank') && columns < 2 && rows > 1) {
+    return {
+      type: 'bar',
+      label: 'Bars',
+      why: 'This chart moves through number columns (Day 1, Day 2…) and there is only one: bars show it as it is.',
+    };
+  }
+  if ((look.type === 'bar' || look.type === 'column') && rows === 1 && columns === 1) {
+    return {
+      type: 'counter',
+      label: 'Counter',
+      why: 'One number on its own makes a bigger splash as a counter.',
+    };
+  }
+  return null;
 }
 
 export interface SoundCue {
