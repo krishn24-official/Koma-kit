@@ -132,6 +132,8 @@ interface GraphStore {
   newChart: (starterId: string) => void;
   switchChart: (id: string) => void;
   duplicateChart: () => void;
+  /** Adds a chart (opened from a file) and opens it. */
+  addChart: (data: GraphData, look: Partial<GraphLook>) => void;
   deleteChart: (id: string) => void;
   updateLook: (patch: Partial<GraphLook>) => void;
   setSeriesName: (index: number, name: string) => void;
@@ -304,6 +306,29 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
 
     newChart: (starterId) => {
       const chart = chartFrom(starterId);
+      const charts = [chart, ...synced()]
+        .sort((a, b) => b.updated - a.updated)
+        .slice(0, MAX_CHARTS);
+      show(charts, chart);
+    },
+
+    addChart: (data, look) => {
+      const chart: SavedChart = {
+        id: createId(),
+        data: {
+          series: data.series.slice(0, MAX_COLUMNS).map(String),
+          rows: data.rows.slice(0, MAX_ROWS).map((r) => ({
+            id: createId(),
+            label: String(r.label ?? ''),
+            values: (r.values ?? []).slice(0, MAX_COLUMNS).map(String),
+            ...(typeof r.picture === 'string' && r.picture.startsWith('data:image/')
+              ? { picture: r.picture }
+              : {}),
+          })),
+        },
+        look: { ...DEFAULT_LOOK, ...look },
+        updated: Date.now(),
+      };
       const charts = [chart, ...synced()]
         .sort((a, b) => b.updated - a.updated)
         .slice(0, MAX_CHARTS);

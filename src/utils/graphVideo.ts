@@ -17,6 +17,7 @@ import {
   type SoundCue,
   type GraphData,
   type GraphLook,
+  type GraphPictures,
 } from './graph';
 
 const FPS = 30;
@@ -35,6 +36,93 @@ export function videoSize(look: GraphLook, resolution: number) {
   const width = even((height * 16) / 9);
   scale = width / GRAPH_WIDTH;
   return { scale, width, height };
+}
+
+/** Another chart played after the first in the same video (a playlist). */
+export interface VideoPart {
+  data: GraphData;
+  look: GraphLook;
+}
+
+interface PlacedPart extends VideoPart {
+  start: number;
+  duration: number;
+  pictures: GraphPictures;
+}
+
+/** Seconds one chart fades into the next. */
+const CROSSFADE = 0.35;
+
+/** Length of a video of these charts, one after another. */
+export const playlistDuration = (parts: VideoPart[]) =>
+  parts.reduce((sum, p) => sum + videoDuration(p.data, p.look), 0);
+
+/** Sound effects of every chart in the playlist, at their times in the whole video. */
+export function playlistCues(parts: VideoPart[]): SoundCue[] {
+  const cues: SoundCue[] = [];
+  let start = 0;
+  for (const p of parts) {
+    if (p.look.sounds) {
+      for (const c of soundCues(p.data, p.look)) cues.push({ ...c, at: c.at + start });
+    }
+    start += videoDuration(p.data, p.look);
+  }
+  return cues;
+}
+
+/** The charts, all in the first one's shape, each with its start, length and pictures. */
+async function placeParts(parts: VideoPart[]): Promise<PlacedPart[]> {
+  const shape = parts[0]!.look.shape;
+  let start = 0;
+  const timed = parts.map((p) => {
+    const look = { ...p.look, shape };
+    const duration = videoDuration(p.data, look);
+    const placed = { data: p.data, look, start, duration };
+    start += duration;
+    return placed;
+  });
+  return Promise.all(
+    timed.map(async (p) => {
+      const [, pictures] = await Promise.all([
+        loadGraphFonts(p.look),
+        loadGraphPictures(p.data, p.look),
+      ]);
+      return { ...p, pictures };
+    }),
+  );
+}
+
+/**
+ * Draws the playlist `seconds` in: the chart playing then, fading in over the last frame of
+ * the one before.
+ */
+function drawPlaylist(
+  ctx: CanvasRenderingContext2D,
+  parts: PlacedPart[],
+  seconds: number,
+  scale: number,
+  lastFrames: Map<number, HTMLCanvasElement>,
+) {
+  let i = parts.findIndex((p) => seconds < p.start + p.duration);
+  if (i < 0) i = parts.length - 1;
+  const part = parts[i]!;
+  const local = seconds - part.start;
+  drawGraph(ctx, part.data, part.look, scale, local, part.pictures);
+  if (i === 0 || local >= CROSSFADE) return;
+  let last = lastFrames.get(i - 1);
+  if (!last) {
+    const prev = parts[i - 1]!;
+    last = document.createElement('canvas');
+    last.width = ctx.canvas.width;
+    last.height = ctx.canvas.height;
+    drawGraph(last.getContext('2d')!, prev.data, prev.look, scale, prev.duration, prev.pictures);
+    lastFrames.set(i - 1, last);
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1 - local / CROSSFADE;
+  ctx.drawImage(last, 0, 0);
+  ctx.restore();
 }
 
 const throwIfAborted = (signal: AbortSignal) => {
@@ -131,6 +219,8 @@ export async function exportVideo(
   onProgress: (p: number) => void,
   signal: AbortSignal,
   music: GraphMusic | null = null,
+  /** Charts played after this one (a playlist), in its shape. */
+  more: VideoPart[] = [],
 ): Promise<GraphVideoResult> {
   const {
     AudioBufferSource,
@@ -143,7 +233,9 @@ export async function exportVideo(
     QUALITY_HIGH,
     QUALITY_MEDIUM,
   } = await import('mediabunny');
-  const [, pictures] = await Promise.all([loadGraphFonts(look), loadGraphPictures(data, look)]);
+  const all: VideoPart[] = [{ data, look }, ...more];
+  const parts = await placeParts(all);
+  const lastFrames = new Map<number, HTMLCanvasElement>();
 
   // The largest size up to `resolution` this browser can encode.
   let size = videoSize(look, resolution);
@@ -165,10 +257,10 @@ export async function exportVideo(
   const source = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH });
   output.addVideoTrack(source, { frameRate: FPS });
 
-  const duration = videoDuration(data, look);
+  const duration = playlistDuration(all);
   let audio: InstanceType<typeof AudioBufferSource> | null = null;
   let warning: string | null = null;
-  const cues = look.sounds ? soundCues(data, look) : [];
+  const cues = playlistCues(all);
   if (music || cues.length) {
     const codec = await getFirstEncodableAudioCodec(['aac', 'opus'], {
       numberOfChannels: 2,
@@ -198,7 +290,7 @@ export async function exportVideo(
     for (let f = 0; f < frames; f++) {
       throwIfAborted(signal);
       const seconds = f / FPS;
-      drawGraph(ctx, data, look, size.scale, seconds, pictures);
+      drawPlaylist(ctx, parts, seconds, size.scale, lastFrames);
       await source.add(seconds, 1 / FPS);
       onProgress((f + 1) / frames);
     }
@@ -218,6 +310,7 @@ export async function exportVideo(
     throw error;
   } finally {
     canvas.width = canvas.height = 0;
+    for (const c of lastFrames.values()) c.width = c.height = 0;
   }
 }
 
@@ -228,19 +321,22 @@ export async function exportGif(
   resolution: number,
   onProgress: (p: number) => void,
   signal: AbortSignal,
+  more: VideoPart[] = [],
 ): Promise<Blob> {
-  const [, pictures] = await Promise.all([loadGraphFonts(look), loadGraphPictures(data, look)]);
+  const all: VideoPart[] = [{ data, look }, ...more];
+  const parts = await placeParts(all);
+  const lastFrames = new Map<number, HTMLCanvasElement>();
   const size = videoSize(look, resolution);
   const canvas = document.createElement('canvas');
   canvas.width = size.width;
   canvas.height = size.height;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const encoder = new GifEncoder(size.width, size.height);
-  const frames = gifFrameCount(videoDuration(data, look), GIF_FPS);
+  const frames = gifFrameCount(playlistDuration(all), GIF_FPS);
   try {
     for (let f = 0; f < frames; f++) {
       throwIfAborted(signal);
-      drawGraph(ctx, data, look, size.scale, f / GIF_FPS, pictures);
+      drawPlaylist(ctx, parts, f / GIF_FPS, size.scale, lastFrames);
       encoder.addFrame(ctx.getImageData(0, 0, size.width, size.height).data, gifDelay(f, GIF_FPS));
       onProgress((f + 1) / frames);
       // Lets the page update (and Cancel be tapped) between frames.
@@ -249,5 +345,6 @@ export async function exportGif(
     return encoder.finish();
   } finally {
     canvas.width = canvas.height = 0;
+    for (const c of lastFrames.values()) c.width = c.height = 0;
   }
 }

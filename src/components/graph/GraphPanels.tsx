@@ -3,6 +3,9 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowUp,
+  BookOpen,
+  CalendarDays,
+  Scale,
   ChartBar,
   ChartBarDecreasing,
   ChartColumn,
@@ -46,6 +49,16 @@ import { GraphChartList } from './GraphChartList';
 import { GraphPictureDialog } from './GraphPictureDialog';
 import { GraphCaptions } from './GraphCaptions';
 import { GraphPins } from './GraphPins';
+import { GraphTableChoice } from './GraphTableChoice';
+import {
+  applyChoice,
+  choiceFits,
+  needsChoice,
+  splitGrid,
+  unitsOf,
+  type TableChoice,
+} from '@/utils/tableChoice';
+import type { WikiTable } from '@/utils/tableImport';
 import { GrowControls } from './GrowControls';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
@@ -81,6 +94,8 @@ const TYPES: ReadonlyArray<{ value: GraphType; label: string; icon: LucideIcon }
   { value: 'ring', label: 'Progress ring', icon: Target },
   { value: 'score', label: 'Score card', icon: Star },
   { value: 'treemap', label: 'Share blocks', icon: LayoutDashboard },
+  { value: 'verdict', label: 'Budget vs hit', icon: Scale },
+  { value: 'calendar', label: 'Calendar', icon: CalendarDays },
 ];
 
 const TYPE_HINT: Record<GraphType, string> = {
@@ -102,6 +117,10 @@ const TYPE_HINT: Record<GraphType, string> = {
     'A review card: each row is a score (Story 8.5, Music 9) as a bar or stars, with a picture and the overall score. Uses the first number column.',
   treemap:
     'Shares as blocks sized by their number, like each film’s part of a month’s box office. Reads better than a pie past 8 items. Up to 20 blocks.',
+  verdict:
+    'Each film placed by its budget (across) and collection (up), with a break-even line and a rough verdict: Flop under 1×, Average to 1.5×, Hit to 2.5×, Blockbuster past it. First number column: budget; second: collection.',
+  calendar:
+    'A month of daily numbers as calendar squares, stronger on bigger days, the best day ringed. Row names can be dates (1 Dec, 2026-12-01); otherwise set the first day below.',
   ring: 'A ring filling up toward a target, like ₹780 Cr of the ₹1,000 Cr club. Uses the first row (its numbers added up) and the target below.',
 };
 
@@ -171,6 +190,7 @@ export function GraphDataPanel() {
     readsAsIs(s.look.type) ? 'rows' : stillAcross(s.data, s.look),
   );
   const type = useGraphStore((s) => s.look.type);
+  const look = useGraphStore((s) => s.look);
   const store = useGraphStore.getState();
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasted, setPasted] = useState('');
@@ -183,11 +203,21 @@ export function GraphDataPanel() {
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetInput, setSheetInput] = useState('');
-  const [importing, setImporting] = useState<'file' | 'sheet' | null>(null);
+  const [importing, setImporting] = useState<'file' | 'sheet' | 'wiki' | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [wikiOpen, setWikiOpen] = useState(false);
+  const [wikiInput, setWikiInput] = useState('');
+  const [wikiTables, setWikiTables] = useState<WikiTable[] | null>(null);
+  /** A table with more columns than names and numbers, waiting for its columns to be chosen. */
+  const [choosing, setChoosing] = useState<{
+    grid: string[][];
+    from: string;
+    done?: (choice: TableChoice | null) => void;
+  } | null>(null);
+  const hasRows = data.rows.some((r) => r.label.trim() || r.values.some((v) => v.trim()));
 
-  /** Uses a table (as pasting text); false when there was nothing in it. */
-  const applyTable = (text: string, from: string) => {
+  /** Puts a table's rows in (as pasting text); false when there was nothing in it. */
+  const takeRows = (text: string, from: string) => {
     const { rows, series } = parsePasted(text);
     if (rows.length === 0) {
       useUiStore
@@ -196,15 +226,39 @@ export function GraphDataPanel() {
       return false;
     }
     store.replaceRows(rows, series);
+    // Numbers written with their units (₹6.00 Cr): the chart takes them, if it has none.
+    const now = useGraphStore.getState().look;
+    if (!now.prefix && !now.suffix) {
+      const units = unitsOf(rows.flatMap((r) => r.values));
+      if (units) store.updateLook(units);
+    }
     useUiStore.getState().showToast(`Added ${rows.length} rows from ${from}`, 'success');
     return true;
   };
 
-  const applyPasted = () => {
-    if (!applyTable(pasted, 'the pasted text')) return;
-    setPasted('');
-    setPasteOpen(false);
+  /**
+   * Uses a table: as it is when it's names and numbers, or after its columns are chosen
+   * (a table from a web page). `done` runs once its rows are in, with the columns chosen.
+   */
+  const applyTable = (
+    text: string,
+    from: string,
+    done?: (choice: TableChoice | null) => void,
+    always = false,
+  ) => {
+    const grid = text.includes('\t') ? splitGrid(text) : null;
+    if (grid && (always || needsChoice(grid))) {
+      setChoosing({ grid, from, done });
+      return;
+    }
+    if (takeRows(text, from)) done?.(null);
   };
+
+  const applyPasted = () =>
+    applyTable(pasted, 'the pasted text', () => {
+      setPasted('');
+      setPasteOpen(false);
+    });
 
   const importFrom = async (
     kind: 'file' | 'sheet',
@@ -213,14 +267,23 @@ export function GraphDataPanel() {
     link = '',
     ask = true,
   ) => {
-    if (ask && data.rows.some((r) => r.label.trim() || r.values.some((v) => v.trim()))) {
+    if (ask && hasRows) {
       if (!window.confirm(`Replace your rows with ${from}?`)) return;
     }
     setImporting(kind);
     try {
-      if (applyTable(await read(), from) && kind === 'sheet') {
-        setSheetOpen(false);
-        store.updateLook({ sheetLink: link });
+      const text = await read();
+      const saved = !ask ? look.sheetColumns : null;
+      const grid = splitGrid(text);
+      if (kind === 'sheet' && saved && choiceFits(grid, saved)) {
+        // Refreshing: the columns chosen the first time.
+        takeRows(applyChoice(grid, saved), from);
+      } else {
+        applyTable(text, from, (choice) => {
+          if (kind !== 'sheet') return;
+          setSheetOpen(false);
+          store.updateLook({ sheetLink: link, sheetColumns: choice });
+        });
       }
     } catch (error) {
       useUiStore
@@ -245,6 +308,37 @@ export function GraphDataPanel() {
       'the sheet',
       sheetInput.trim(),
     );
+
+  const findWikiTables = async () => {
+    setImporting('wiki');
+    setWikiTables(null);
+    try {
+      const { fetchWikipediaTables } = await import('@/utils/tableImport');
+      setWikiTables(await fetchWikipediaTables(wikiInput.trim()));
+    } catch (error) {
+      useUiStore
+        .getState()
+        .showToast(error instanceof Error ? error.message : "Couldn't read that page", 'error');
+    } finally {
+      setImporting(null);
+    }
+  };
+
+  const pickWikiTable = (table: WikiTable) => {
+    if (hasRows && !window.confirm('Replace your rows with this table?')) return;
+    setChoosing({
+      grid: table.cells,
+      from: 'Wikipedia',
+      done: () => {
+        setWikiOpen(false);
+        setWikiTables(null);
+        // Wikipedia's text is shared on the condition that it's credited.
+        if (!useGraphStore.getState().look.source.trim()) {
+          store.updateLook({ source: 'Source: Wikipedia' });
+        }
+      },
+    });
+  };
 
   /** The same sheet again, after it changed (no question: it's where the rows came from). */
   const refreshSheet = () =>
@@ -306,19 +400,23 @@ export function GraphDataPanel() {
         <p className="mt-2 text-xs text-neutral-500">
           {race
             ? 'Each moment is a number column: the bars race from the first to the last.'
-            : type === 'score'
-              ? 'Each row is a score, e.g. Story 8.5. The card picture is under Chart → Score card.'
-              : type === 'table'
-                ? 'Ranked by the first number column. A second one (e.g. Last week) gives the place changes.'
-                : k > 1 && across === 'columns'
-                  ? `${data.series[0] || 'Column 1'}, ${data.series[1] || 'Column 2'}… go along the bottom${
-                      data.rows.length > 1 ? '; each row is a color' : ''
-                    }${data.rows.length > MAX_SERIES ? ` (the first ${MAX_SERIES} rows)` : ''}. Change it in the Chart tab.`
-                  : k > MAX_SERIES
-                    ? `This chart draws the first ${MAX_SERIES} columns as colors. To show them all, put the columns along the bottom in the Chart tab.`
-                    : k > 1
-                      ? 'Each column is a colored bar or line, e.g. two movies day by day.'
-                      : null}
+            : type === 'verdict'
+              ? 'Two number columns: the budget, then the collection. Pictures show as the dots.'
+              : type === 'calendar'
+                ? 'One row a day, in order, with its number. Names can be dates (1 Dec).'
+                : type === 'score'
+                  ? 'Each row is a score, e.g. Story 8.5. The card picture is under Chart → Score card.'
+                  : type === 'table'
+                    ? 'Ranked by the first number column. A second one (e.g. Last week) gives the place changes.'
+                    : k > 1 && across === 'columns'
+                      ? `${data.series[0] || 'Column 1'}, ${data.series[1] || 'Column 2'}… go along the bottom${
+                          data.rows.length > 1 ? '; each row is a color' : ''
+                        }${data.rows.length > MAX_SERIES ? ` (the first ${MAX_SERIES} rows)` : ''}. Change it in the Chart tab.`
+                      : k > MAX_SERIES
+                        ? `This chart draws the first ${MAX_SERIES} columns as colors. To show them all, put the columns along the bottom in the Chart tab.`
+                        : k > 1
+                          ? 'Each column is a colored bar or line, e.g. two movies day by day.'
+                          : null}
         </p>
       </PanelSection>
 
@@ -462,8 +560,9 @@ export function GraphDataPanel() {
               onChange={(e) => setPasted(e.target.value)}
             />
             <p className="text-xs text-neutral-500">
-              Copy cells from Google Sheets or Excel, or type a name and a number on each line. A
-              first line without numbers names the columns. This replaces the rows above.
+              Copy cells from Google Sheets or Excel, or a table on a web page (select it, copy,
+              paste here), or type a name and a number on each line. A first line without numbers
+              names the columns. This replaces the rows above.
               {race && ' For a race, the first line holds the moments (Day 1, Day 2…).'}
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -547,6 +646,64 @@ export function GraphDataPanel() {
             )}
             <Button
               size="sm"
+              icon={<BookOpen />}
+              variant={wikiOpen ? 'primary' : undefined}
+              className="col-span-2"
+              onClick={() => setWikiOpen((v) => !v)}
+            >
+              Wikipedia link
+            </Button>
+            {wikiOpen && (
+              <div className="col-span-2 space-y-2 rounded-lg border border-neutral-800 p-2">
+                <TextInput
+                  aria-label="Wikipedia link"
+                  value={wikiInput}
+                  placeholder="https://en.wikipedia.org/wiki/…"
+                  onChange={(e) => setWikiInput(e.target.value)}
+                />
+                <Button
+                  size="sm"
+                  fullWidth
+                  variant="primary"
+                  loading={importing === 'wiki'}
+                  disabled={!wikiInput.trim() || importing !== null}
+                  onClick={() => void findWikiTables()}
+                >
+                  Find tables
+                </Button>
+                {wikiTables && (
+                  <ul
+                    className="max-h-64 space-y-1 overflow-y-auto"
+                    aria-label="Tables on the page"
+                  >
+                    {wikiTables.map((table, i) => (
+                      <li key={i}>
+                        <button
+                          type="button"
+                          onClick={() => pickWikiTable(table)}
+                          className="w-full rounded-lg border border-neutral-800 px-3 py-2 text-left hover:border-brand-500 hover:bg-brand-500/10"
+                        >
+                          <span className="block truncate text-sm text-neutral-100">
+                            {table.name}
+                          </span>
+                          <span className="block text-xs text-neutral-500">
+                            {table.cells.length - 1} rows ·{' '}
+                            {Math.max(...table.cells.map((r) => r.length))} columns
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="text-xs text-neutral-500">
+                  Paste the link of any Wikipedia page with a table, like a list of the
+                  highest-grossing films, then pick the table. &quot;Source: Wikipedia&quot; is
+                  added at the bottom.
+                </p>
+              </div>
+            )}
+            <Button
+              size="sm"
               icon={<ArrowLeftRight />}
               disabled={data.rows.length === 0}
               onClick={store.swapRowsColumns}
@@ -581,6 +738,18 @@ export function GraphDataPanel() {
       >
         {race ? 'Download race video' : 'Download chart'}
       </Button>
+      {choosing && (
+        <GraphTableChoice
+          grid={choosing.grid}
+          from={choosing.from}
+          onClose={() => setChoosing(null)}
+          onApply={(text, choice) => {
+            const { from, done } = choosing;
+            setChoosing(null);
+            if (takeRows(text, from)) done?.(choice);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -606,6 +775,8 @@ export function GraphChartPanel() {
   const counter = isSingle(look.type);
   const ring = look.type === 'ring';
   const score = look.type === 'score';
+  const verdict = look.type === 'verdict';
+  const calendar = look.type === 'calendar';
   const table = look.type === 'table';
   const versus = look.type === 'versus';
   const categories = categoriesOf(data, look);
@@ -780,7 +951,7 @@ export function GraphChartPanel() {
             checked={look.showValues}
             onChange={(showValues) => update({ showValues })}
           />
-          {!pie && !counter && !table && !score && (
+          {!pie && !counter && !table && !score && !verdict && !calendar && (
             <Toggle
               label="Add up as it goes"
               checked={look.cumulative}
@@ -793,7 +964,7 @@ export function GraphChartPanel() {
               2…).
             </p>
           )}
-          {!counter && !table && (
+          {!counter && !table && !verdict && (
             <Toggle
               label={
                 race
@@ -851,7 +1022,7 @@ export function GraphChartPanel() {
         </div>
       </PanelSection>
 
-      {!pie && (!counter || ring) && !table && !versus && !score && (
+      {!pie && (!counter || ring) && !table && !versus && !score && !verdict && !calendar && (
         <PanelSection title={ring ? 'Target' : 'Target line'}>
           <div className="grid grid-cols-2 gap-2">
             <Field label="At">
@@ -888,7 +1059,7 @@ export function GraphChartPanel() {
         </PanelSection>
       )}
 
-      {!counter && !versus && !score && (
+      {!counter && !versus && !score && !verdict && !calendar && (
         <PanelSection title="Highlight">
           <div className="space-y-3">
             <select
@@ -951,6 +1122,24 @@ export function GraphChartPanel() {
         </PanelSection>
       )}
 
+      {calendar && (
+        <PanelSection title="Calendar">
+          <Field label="First day (when the row names aren't dates)">
+            {(id) => (
+              <TextInput
+                id={id}
+                type="date"
+                value={look.calendarStart}
+                onChange={(e) => update({ calendarStart: e.target.value })}
+              />
+            )}
+          </Field>
+          <p className="mt-2 text-xs text-neutral-500">
+            Each row is a day, in order. Empty: the first of this month.
+          </p>
+        </PanelSection>
+      )}
+
       {score && (
         <PanelSection title="Score card">
           <ScoreControls />
@@ -1001,7 +1190,7 @@ export function GraphChartPanel() {
         </PanelSection>
       )}
 
-      {look.type !== 'line' && !pie && !race && !counter && !score && (
+      {look.type !== 'line' && !pie && !race && !counter && !score && !verdict && !calendar && (
         <PanelSection title={table ? 'Ranking' : 'Order'}>
           <SegmentedControl
             ariaLabel="Order"
@@ -1169,6 +1358,7 @@ export function GraphLookPanel() {
     : isSingle(look.type) ||
       look.type === 'table' ||
       look.type === 'score' ||
+      look.type === 'calendar' ||
       (k === 1 && !pie && look.type !== 'versus');
   return (
     <div className="space-y-6">
@@ -1225,7 +1415,12 @@ export function GraphLookPanel() {
               />
             ))}
           </div>
-        ) : race ? null : (
+        ) : race ? null : look.type === 'verdict' ? (
+          <p className="text-xs text-neutral-500">
+            Dots are green above break-even and red below it, each with its verdict written beside
+            it.
+          </p>
+        ) : (
           <p className="text-xs text-neutral-500">
             {look.type === 'treemap' ? 'Blocks' : pie ? 'Slices' : 'Columns'} take colors in a fixed
             order chosen so they stay apart, also for color-blind readers.

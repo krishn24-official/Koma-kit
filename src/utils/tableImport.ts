@@ -220,3 +220,93 @@ export async function fetchGoogleSheet(link: string, signal?: AbortSignal): Prom
   }
   return toPastedText(parseCsv(await res.text()));
 }
+
+// ── Wikipedia ─────────────────────────────────────────────────────────────
+
+/** The page in a Wikipedia link (any language, phone or desktop), or null. */
+export function wikipediaPageOf(link: string): { lang: string; title: string } | null {
+  const m = /^https?:\/\/([a-z0-9-]+)(?:\.m)?\.wikipedia\.org\/wiki\/([^?#]+)/i.exec(link.trim());
+  if (!m) return null;
+  let title = m[2]!;
+  try {
+    title = decodeURIComponent(title);
+  } catch {
+    // Already plain.
+  }
+  return { lang: m[1]!.toLowerCase(), title };
+}
+
+export interface WikiTable {
+  /** Its caption, or its first column names. */
+  name: string;
+  cells: string[][];
+}
+
+/** A cell's text without footnote marks ([1], [a]) and daggers. */
+const cellText = (text: string) =>
+  text
+    .replace(/\[[^\]]{1,12}\]/g, '')
+    .replace(/[\u00a0\s]+/g, ' ')
+    .replace(/^[†‡*§#]+\s*|\s*[†‡*§#]+$/g, '')
+    .trim();
+
+/** A table's cells, with cells spanning several rows or columns repeated in each. */
+function gridOf(table: HTMLTableElement): string[][] {
+  const grid: string[][] = [];
+  Array.from(table.rows).forEach((tr, r) => {
+    grid[r] ??= [];
+    let c = 0;
+    for (const cell of Array.from(tr.cells)) {
+      while (grid[r]![c] !== undefined) c++;
+      const text = cellText(cell.textContent ?? '');
+      const rows = Math.min(cell.rowSpan || 1, 60);
+      const cols = Math.min(cell.colSpan || 1, 20);
+      for (let dr = 0; dr < rows; dr++) {
+        const row = (grid[r + dr] ??= []);
+        for (let dc = 0; dc < cols; dc++) row[c + dc] = text;
+      }
+      c += cols;
+    }
+  });
+  return grid.map((row) => Array.from(row, (v) => v ?? ''));
+}
+
+/**
+ * The tables on a Wikipedia page (its "wikitable" ones), read through Wikipedia's own
+ * public page API, which allows apps to read pages from the browser.
+ */
+export async function fetchWikipediaTables(
+  link: string,
+  signal?: AbortSignal,
+): Promise<WikiTable[]> {
+  const page = wikipediaPageOf(link);
+  if (!page) throw new Error('That isn’t a Wikipedia page link');
+  const url =
+    `https://${page.lang}.wikipedia.org/w/api.php?action=parse&prop=text&format=json` +
+    `&formatversion=2&redirects=1&origin=*&page=${encodeURIComponent(page.title)}`;
+  let json: { parse?: { text?: string }; error?: unknown };
+  try {
+    const res = await fetch(url, { signal, credentials: 'omit' });
+    json = (await res.json()) as typeof json;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new Error('Couldn’t reach Wikipedia. Check the connection and try again.');
+  }
+  if (!json.parse?.text) throw new Error('Couldn’t find that page on Wikipedia');
+  const doc = new DOMParser().parseFromString(json.parse.text, 'text/html');
+  doc
+    .querySelectorAll(
+      'sup.reference, style, .sortkey, .mw-editsection, .reference, [style*="display:none"]',
+    )
+    .forEach((el) => el.remove());
+  const tables = Array.from(doc.querySelectorAll<HTMLTableElement>('table.wikitable'))
+    .map((table) => {
+      const cells = gridOf(table);
+      const caption = cellText(table.caption?.textContent ?? '');
+      const heads = (cells[0] ?? []).filter(Boolean).slice(0, 3).join(' · ');
+      return { name: caption || heads || 'Table', cells };
+    })
+    .filter((t) => t.cells.length >= 2 && Math.max(...t.cells.map((r) => r.length)) >= 2);
+  if (tables.length === 0) throw new Error('No tables on that page');
+  return tables;
+}

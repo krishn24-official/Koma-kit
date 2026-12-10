@@ -334,6 +334,63 @@ export const GRAPH_STARTERS: GraphStarter[] = [
     }),
   },
   {
+    id: 'budget',
+    name: 'Budget vs collection',
+    description: 'Hit or flop: each film by its budget and collection',
+    make: () => ({
+      data: table(
+        ['Budget', 'Collection'],
+        [
+          ['Film A', [250, 820]],
+          ['Film B', [400, 610]],
+          ['Film C', [180, 140]],
+          ['Film D', [90, 310]],
+          ['Film E', [300, 330]],
+          ['Film F', [60, 45]],
+        ],
+      ),
+      look: {
+        ...DEFAULT_LOOK,
+        type: 'verdict',
+        title: 'Hit or flop?',
+        subtitle: MADE_UP,
+        prefix: '₹',
+        suffix: ' Cr',
+        numberStyle: 'full',
+        growStyle: 'oneByOne',
+      },
+    }),
+  },
+  {
+    id: 'calendar',
+    name: 'Calendar',
+    description: 'A month of daily numbers, the best day ringed',
+    make: () => ({
+      data: table(
+        ['Views'],
+        Array.from({ length: 31 }, (_, i): [string, number[]] => {
+          const weekend = [5, 6].includes((i + 1) % 7);
+          return [
+            `${i + 1} Dec`,
+            [Math.round((weekend ? 90 : 55) + 30 * Math.sin(i / 3) + i * 1.5)],
+          ];
+        }),
+      ),
+      look: {
+        ...DEFAULT_LOOK,
+        type: 'calendar',
+        shape: 'portrait',
+        title: 'Daily views in December',
+        subtitle: MADE_UP,
+        suffix: 'K',
+        numberStyle: 'full',
+        showTotal: true,
+        growStyle: 'oneByOne',
+        itemSeconds: 0.15,
+      },
+    }),
+  },
+  {
     id: 'blank',
     name: 'Blank',
     description: 'An empty table to fill in',

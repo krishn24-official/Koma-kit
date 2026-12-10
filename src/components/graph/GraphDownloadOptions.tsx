@@ -10,6 +10,7 @@ import { useGraphStore } from '@/store/useGraphStore';
 import { useUiStore } from '@/store/useUiStore';
 import { canvasToBlob, downloadBlob, sanitizeFileName } from '@/utils/download';
 import { GRAPH_WIDTH, isTimeline, renderGraph, SHAPE_HEIGHT } from '@/utils/graph';
+import { GraphPostText } from './GraphPostText';
 import { VideoOptions } from './VideoOptions';
 
 type Format = 'png' | 'jpeg';
@@ -29,11 +30,17 @@ const KINDS = [
 export function GraphDownloadOptions({ onDone }: { onDone: () => void }) {
   const race = useGraphStore((s) => isTimeline(s.look.type));
   const [kind, setKind] = useState<(typeof KINDS)[number]['value']>('picture');
-  if (race) return <VideoOptions onDone={onDone} />;
   return (
     <div className="space-y-4">
-      <SegmentedControl ariaLabel="Download as" options={KINDS} value={kind} onChange={setKind} />
-      {kind === 'video' ? <VideoOptions onDone={onDone} /> : <PictureOptions onDone={onDone} />}
+      {!race && (
+        <SegmentedControl ariaLabel="Download as" options={KINDS} value={kind} onChange={setKind} />
+      )}
+      {race || kind === 'video' ? (
+        <VideoOptions onDone={onDone} />
+      ) : (
+        <PictureOptions onDone={onDone} />
+      )}
+      <GraphPostText />
     </div>
   );
 }

@@ -1,9 +1,12 @@
-import { Copy, Plus, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { Copy, FileDown, FileUp, Plus, Trash2, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
+import { useUiStore } from '@/store/useUiStore';
+import { downloadBlob, sanitizeFileName } from '@/utils/download';
 import { Button } from '@/components/ui/Button';
 import { PanelSection } from '@/components/ui/PanelSection';
 import { useGraphStore, type SavedChart } from '@/store/useGraphStore';
-import type { GraphType } from '@/utils/graph';
+import type { GraphData, GraphLook, GraphType } from '@/utils/graph';
 import { GRAPH_STARTERS } from '@/utils/graphStarters';
 import { cn } from '@/utils/cn';
 
@@ -21,7 +24,50 @@ const TYPE_NAME: Record<GraphType, string> = {
   ring: 'Progress ring',
   score: 'Score card',
   treemap: 'Share blocks',
+  verdict: 'Budget vs collection',
+  calendar: 'Calendar',
 };
+
+/** What a chart file holds: its rows and its look (pictures included). */
+interface ChartFile {
+  app: 'koma-kit';
+  kind: 'chart';
+  version: 1;
+  data: GraphData;
+  look: GraphLook;
+}
+
+const CHART_FILE_END = '.chart.json';
+
+/** Saves the open chart as a file, to open on another device or keep as a backup. */
+function saveChartFile() {
+  const { data, look } = useGraphStore.getState();
+  const file: ChartFile = { app: 'koma-kit', kind: 'chart', version: 1, data, look };
+  const name = look.title.trim() ? sanitizeFileName(look.title) : 'chart';
+  downloadBlob(
+    new Blob([JSON.stringify(file)], { type: 'application/json' }),
+    `${name}${CHART_FILE_END}`,
+  );
+}
+
+/** Opens a chart file as a new chart. */
+async function openChartFile(file: File) {
+  const { showToast } = useUiStore.getState();
+  try {
+    if (file.size > 30 * 1024 * 1024) throw new Error('too big');
+    const parsed = JSON.parse(await file.text()) as Partial<ChartFile>;
+    const ok =
+      parsed?.app === 'koma-kit' &&
+      parsed.kind === 'chart' &&
+      Array.isArray(parsed.data?.series) &&
+      Array.isArray(parsed.data?.rows);
+    if (!ok) throw new Error('not a chart');
+    useGraphStore.getState().addChart(parsed.data!, parsed.look ?? {});
+    showToast('Chart opened', 'success');
+  } catch {
+    showToast("That isn't a Koma Kit chart file", 'error');
+  }
+}
 
 const nameOf = (c: Pick<SavedChart, 'look'>) =>
   `${c.look.title.trim() || 'Untitled chart'} · ${TYPE_NAME[c.look.type]}`;
@@ -33,6 +79,7 @@ export function GraphChartList() {
   const look = useGraphStore((s) => s.look);
   const store = useGraphStore.getState();
   const [starting, setStarting] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const sorted = [...charts].sort((a, b) => b.updated - a.updated);
 
   return (
@@ -100,9 +147,27 @@ export function GraphChartList() {
           </ul>
         )}
         {!starting && (
-          <p className="text-xs text-neutral-500">
-            Every chart is kept in this browser. New starts a fresh one; your others stay here.
-          </p>
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <Button size="sm" icon={<FileDown />} onClick={saveChartFile}>
+                Save as file
+              </Button>
+              <Button size="sm" icon={<FileUp />} onClick={() => fileRef.current?.click()}>
+                Open a chart file
+              </Button>
+            </div>
+            <HiddenFileInput
+              ref={fileRef}
+              accept=".json,application/json"
+              onFiles={([file]) => {
+                if (file) void openChartFile(file);
+              }}
+            />
+            <p className="text-xs text-neutral-500">
+              Every chart is kept in this browser. Save one as a file to open it on another device,
+              send it to someone, or keep a backup.
+            </p>
+          </>
         )}
       </div>
     </PanelSection>

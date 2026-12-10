@@ -786,6 +786,18 @@ const PAGES = [
         'Draw a dashed line at a record or a club, like ₹100 Cr. Or make one big number count up to a milestone, with its poster, or a ring that fills up toward it.',
       ],
       [
+        'Hit or flop, and calendars',
+        'Place films by budget and collection with a break-even line and a Flop, Average, Hit or Blockbuster verdict on each. Or show a month of daily numbers as a calendar with the best day ringed.',
+      ],
+      [
+        'Bring your numbers in',
+        'Paste a table copied from any web page and pick the columns to chart, with long day names cut to "Day 1". Or paste a Wikipedia link and pick one of its tables. Save a chart as a file to open on another device.',
+      ],
+      [
+        'Ready to post',
+        'One tap pins notes like "Best day" and "Crossed ₹250 Cr". Copy a caption written from your numbers, with your hashtags. Play several charts one after another in one video.',
+      ],
+      [
         'Score cards and share blocks',
         'Make a review card with a poster, an overall score and each score as a bar or stars. Show each film’s share of a month as blocks sized by its number. One tap colors every bar, line or block from its poster.',
       ],

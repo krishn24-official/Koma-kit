@@ -23,7 +23,9 @@ export type GraphType =
   | 'versus'
   | 'ring'
   | 'score'
-  | 'treemap';
+  | 'treemap'
+  | 'verdict'
+  | 'calendar';
 export type GraphShape = 'square' | 'portrait' | 'wide' | 'story';
 export type GraphTheme = 'dark' | 'light';
 export type GraphSort = 'none' | 'desc' | 'asc';
@@ -103,6 +105,8 @@ export interface GraphLook {
   scoreMax: number;
   /** Score card: each score as a filling bar, or as stars. */
   scoreStyle: 'bars' | 'stars';
+  /** Calendar: the first row's date ("2026-12-01") when the names aren't dates. */
+  calendarStart: string;
   /** Bars and columns with several number columns: side by side, stacked, or behind. */
   multi: MultiLayout;
   /** Picture behind the whole chart (a data URL, blurred and dimmed); '' for none. */
@@ -113,6 +117,8 @@ export interface GraphLook {
   sounds: boolean;
   /** The Google Sheets link the rows came from, to refresh them; '' for none. */
   sheetLink: string;
+  /** The columns chosen from that sheet, used again on refresh (see tableChoice). */
+  sheetColumns: { name: number; numbers: number[]; header: boolean; shorten: boolean } | null;
   /** Still charts: rows or number columns along the bottom (auto picks; see stillAcross). */
   across: 'auto' | Across;
   /** One series: ▲/▼ change from the item before, next to each value (bars, columns). */
@@ -135,7 +141,12 @@ export const isSingle = (type: GraphType) => type === 'counter' || type === 'rin
 
 /** Charts that read the table as it is (rows are the items), never turned. */
 export const readsAsIs = (type: GraphType) =>
-  isTimeline(type) || isSingle(type) || type === 'table' || type === 'score';
+  isTimeline(type) ||
+  isSingle(type) ||
+  type === 'table' ||
+  type === 'score' ||
+  type === 'verdict' ||
+  type === 'calendar';
 
 /** Parts of a whole from the first number column: a pie, a donut, or blocks. */
 export const isShare = (type: GraphType) =>
@@ -245,11 +256,13 @@ export const DEFAULT_LOOK: GraphLook = {
   poster: '',
   scoreMax: 10,
   scoreStyle: 'bars',
+  calendarStart: '',
   multi: 'grouped',
   background: '',
   backgroundStrength: 0.3,
   sounds: false,
   sheetLink: '',
+  sheetColumns: null,
   across: 'auto',
   showChange: false,
   showTotal: false,
@@ -3045,6 +3058,464 @@ function drawTreemap(
   });
 }
 
+// ── Budget vs collection ──────────────────────────────────────────────────
+
+interface VerdictItem {
+  label: string;
+  budget: number;
+  gross: number;
+  image?: HTMLImageElement;
+  ratio: number;
+  verdict: string;
+  /** 1 made money, -1 lost it, 0 about even. */
+  dir: number;
+}
+
+/** A rough verdict from collection ÷ budget (trade verdicts also weigh shares and costs). */
+export function verdictOf(ratio: number): { text: string; dir: number } {
+  if (ratio < 1) return { text: 'Flop', dir: -1 };
+  if (ratio < 1.5) return { text: 'Average', dir: 0 };
+  if (ratio < 2.5) return { text: 'Hit', dir: 1 };
+  return { text: 'Blockbuster', dir: 1 };
+}
+
+/** Rows with both numbers: the first number column is the budget, the second the collection. */
+function verdictItems(data: GraphData, look: GraphLook, pictures?: GraphPictures): VerdictItem[] {
+  const scale = unitScale(look);
+  const items: VerdictItem[] = [];
+  for (const r of data.rows) {
+    const budget = parseValue(r.values[0] ?? '', scale);
+    const gross = parseValue(r.values[1] ?? '', scale);
+    if (budget === null || gross === null || budget <= 0 || gross < 0) continue;
+    const ratio = gross / budget;
+    const v = verdictOf(ratio);
+    items.push({
+      label: r.label.trim() || '—',
+      budget,
+      gross,
+      image: r.picture ? pictures?.get(r.picture) : undefined,
+      ratio,
+      verdict: v.text,
+      dir: v.dir,
+    });
+  }
+  return items;
+}
+
+const ratioText = (r: number) => `${r < 10 ? r.toFixed(1) : Math.round(r)}×`;
+
+/**
+ * Each film placed by its budget (across) and collection (up) on one scale, so the dashed
+ * diagonal is break-even: above it made money. Each has its name and verdict beside it.
+ */
+function drawVerdict(
+  ctx: CanvasRenderingContext2D,
+  data: GraphData,
+  look: GraphLook,
+  t: Theme,
+  box: Box,
+  g: number,
+  pictures?: GraphPictures,
+) {
+  const items = verdictItems(data, look, pictures);
+  const n = items.length;
+  const seq = look.growStyle === 'oneByOne';
+  // Each direction on its own scale (so the films spread out); break-even is still where
+  // collection equals budget.
+  const xTicks = niceTicks(0, Math.max(...items.map((it) => it.budget), 1) * 1.08, 4);
+  const yTicks = niceTicks(0, Math.max(...items.map((it) => it.gross), 1) * 1.08, 4);
+  const xHi = xTicks[xTicks.length - 1]!;
+  const yHi = yTicks[yTicks.length - 1]!;
+  ctx.font = sans(500, 20);
+  const axisW =
+    Math.max(...yTicks.map((v) => ctx.measureText(formatTick(v, look, yHi)).width)) + 14;
+  const plot: Box = { x: box.x + axisW, y: box.y + 34, w: box.w - axisW, h: box.h - 34 - 74 };
+  const xOf = (v: number) => plot.x + (v / xHi) * plot.w;
+  const yOf = (v: number) => plot.y + plot.h - (v / yHi) * plot.h;
+  const even = Math.min(xHi, yHi);
+  const ex = xOf(even);
+  const ey = yOf(even);
+
+  // Above break-even, faintly tinted.
+  ctx.save();
+  ctx.globalAlpha = 0.07;
+  ctx.fillStyle = t.up;
+  ctx.beginPath();
+  ctx.moveTo(plot.x, plot.y + plot.h);
+  ctx.lineTo(ex, ey);
+  if (ex >= plot.x + plot.w - 0.5) ctx.lineTo(plot.x + plot.w, plot.y);
+  ctx.lineTo(plot.x, plot.y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  ctx.font = sans(500, 20);
+  for (const v of yTicks) {
+    ctx.fillStyle = v === 0 ? t.axis : t.grid;
+    hline(ctx, plot.x, plot.x + plot.w, yOf(v), v === 0 ? 2 : 1);
+    ctx.fillStyle = t.ink2;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(formatTick(v, look, yHi), plot.x - 14, yOf(v));
+  }
+  for (const v of xTicks) {
+    ctx.fillStyle = v === 0 ? t.axis : t.grid;
+    vline(ctx, xOf(v), plot.y, plot.y + plot.h, v === 0 ? 2 : 1);
+    ctx.fillStyle = t.ink2;
+    ctx.textAlign = v === 0 ? 'left' : v === xHi ? 'right' : 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(formatTick(v, look, xHi), xOf(v), plot.y + plot.h + 10);
+  }
+  // What the two directions are.
+  ctx.font = sans(600, 20);
+  ctx.fillStyle = t.ink2;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(`↑ ${data.series[1]?.trim() || 'Collection'}`, plot.x, plot.y - 8);
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+  ctx.fillText(`${data.series[0]?.trim() || 'Budget'} →`, plot.x + plot.w, plot.y + plot.h + 40);
+  dashed(ctx, t, plot.x, plot.y + plot.h, ex, ey);
+  ctx.save();
+  const angle = Math.atan2(ey - (plot.y + plot.h), ex - plot.x);
+  ctx.translate(plot.x + (ex - plot.x) * 0.8, plot.y + plot.h + (ey - plot.y - plot.h) * 0.8);
+  ctx.rotate(angle);
+  ctx.font = sans(600, 18);
+  ctx.fillStyle = t.ink2;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText('Break-even', 0, 6);
+  ctx.restore();
+
+  const picW = items.some((it) => it.image) ? clamp(plot.w * 0.06, 34, 60) : 0;
+  const picH = picW / 0.75;
+  const nameSize = clamp(plot.w * 0.024, 16, 24);
+  // Where everything goes, worked out once (so labels don't jump while the video plays):
+  // the dots first, then each label beside its dot where it covers the least.
+  const dots: Box[] = items.map((it) => {
+    const r = it.image ? picW / 2 + 3 : 10;
+    const h = it.image ? picH / 2 + 3 : 10;
+    return { x: xOf(it.budget) - r, y: yOf(it.gross) - h, w: r * 2, h: h * 2 };
+  });
+  const placed: Box[] = [...dots];
+  const overlap = (b: Box) =>
+    placed.reduce((sum, p) => {
+      const w = Math.min(b.x + b.w, p.x + p.w) - Math.max(b.x, p.x);
+      const h = Math.min(b.y + b.h, p.y + p.h) - Math.max(b.y, p.y);
+      return sum + (w > 0 && h > 0 ? w * h : 0);
+    }, 0);
+  const labels: Box[] = new Array(n);
+  const order = items.map((_, i) => i).sort((a, b) => items[b]!.gross - items[a]!.gross);
+  for (const i of order) {
+    const it = items[i]!;
+    const dot = dots[i]!;
+    ctx.font = sans(600, nameSize);
+    const w =
+      Math.max(
+        ctx.measureText(it.label).width,
+        ctx.measureText(`${it.verdict} · ${ratioText(it.ratio)}`).width,
+      ) + 4;
+    const h = nameSize * 2.4;
+    const cy = dot.y + dot.h / 2;
+    let best: Box | null = null;
+    let bestCost = Infinity;
+    for (const dy of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4]) {
+      for (const right of [true, false]) {
+        const x = right ? dot.x + dot.w + 8 : dot.x - 8 - w;
+        const y = clamp(cy - h / 2 + dy * h, box.y, box.y + box.h - h);
+        if (x < box.x || x + w > box.x + box.w) continue;
+        const b = { x, y, w, h };
+        // Covering nothing wins; nearer places win among equals.
+        const cost = overlap(b) * 10 + Math.abs(dy) * 50 + (right ? 0 : 20);
+        if (cost < bestCost) {
+          best = b;
+          bestCost = cost;
+        }
+      }
+    }
+    labels[i] = best ?? { x: dot.x + dot.w + 8, y: cy - h / 2, w, h };
+    placed.push(labels[i]!);
+  }
+
+  for (const i of order) {
+    const it = items[i]!;
+    const grown = growOf(g, i, n, seq);
+    if (grown <= 0) continue;
+    const x = xOf(it.budget);
+    const y = yOf(it.gross);
+    const color = it.dir > 0 ? t.up : it.dir < 0 ? t.down : t.ink2;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, grown * 1.4);
+    if (it.image) {
+      const w = picW * grown;
+      const h = picH * grown;
+      ctx.fillStyle = color;
+      rounded(ctx, x - w / 2 - 3, y - h / 2 - 3, w + 6, h + 6, 8);
+      ctx.fill();
+      picture(ctx, it.image, x - w / 2, y - h / 2, w, h);
+    } else {
+      ctx.beginPath();
+      ctx.arc(x, y, 10 * grown, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = t.surface;
+      ctx.stroke();
+    }
+    ctx.restore();
+    const fade = seq ? clamp((grown - 0.85) / 0.15, 0, 1) : fadeIn(g);
+    if (fade <= 0) continue;
+    const label = labels[i]!;
+    // A label moved away from its dot gets a thin line back to it.
+    const dot = dots[i]!;
+    const near = label.y + label.h > dot.y - 4 && label.y < dot.y + dot.h + 4;
+    ctx.globalAlpha = fade;
+    if (!near) {
+      ctx.strokeStyle = t.ink2;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(label.x < x ? label.x + label.w : label.x, label.y + nameSize * 0.6);
+      ctx.stroke();
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = t.ink;
+    ctx.font = sans(600, nameSize);
+    ctx.fillText(fit(ctx, it.label, label.w + 4), label.x, label.y);
+    ctx.font = sans(700, nameSize * 0.9);
+    ctx.fillStyle = color;
+    ctx.fillText(`${it.verdict} · ${ratioText(it.ratio)}`, label.x, label.y + nameSize * 1.2);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ── Calendar ──────────────────────────────────────────────────────────────
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/** A date in a row's name ("2026-12-01", "1 Dec", "Dec 1, 2026", "01/12/2026"), or null. */
+export function parseDay(text: string, year: number): Date | null {
+  const s = text.trim().toLowerCase();
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  m = /^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?$/.exec(s);
+  if (m) {
+    const y = m[3] ? Number(m[3].length === 2 ? `20${m[3]}` : m[3]) : year;
+    return new Date(y, Number(m[2]) - 1, Number(m[1]));
+  }
+  const month = (name: string) => MONTHS.indexOf(name.slice(0, 3));
+  m = /(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?,?\s*(\d{4})?/.exec(s);
+  if (m && month(m[2]!) >= 0) {
+    return new Date(m[3] ? Number(m[3]) : year, month(m[2]!), Number(m[1]));
+  }
+  m = /([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?/.exec(s);
+  if (m && month(m[1]!) >= 0) {
+    return new Date(m[3] ? Number(m[3]) : year, month(m[1]!), Number(m[2]));
+  }
+  return null;
+}
+
+const isoDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * The calendar's days: by the dates in the row names when they all have one, otherwise
+ * one row a day from `calendarStart` (the 1st of this month when it isn't set).
+ */
+function calendarDays(
+  data: GraphData,
+  look: GraphLook,
+): Array<{ date: Date; label: string; value: number | null }> {
+  const scale = unitScale(look);
+  const rows = data.rows.filter((r) => r.label.trim() || r.values[0]?.trim());
+  const now = new Date();
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(look.calendarStart)
+    ? parseDay(look.calendarStart, now.getFullYear())!
+    : new Date(now.getFullYear(), now.getMonth(), 1);
+  const dates = rows.map((r) => parseDay(r.label, start.getFullYear()));
+  const dated = rows.length > 0 && dates.every((d) => d && !Number.isNaN(d.getTime()));
+  return rows.map((r, i) => ({
+    date: dated ? dates[i]! : new Date(start.getFullYear(), start.getMonth(), start.getDate() + i),
+    label: r.label.trim(),
+    value: parseValue(r.values[0] ?? '', scale),
+  }));
+}
+
+/**
+ * A month (or a few) of daily numbers as calendar squares, Monday first: the bigger the
+ * day's number, the stronger its color. The best day is ringed.
+ */
+function drawCalendar(
+  ctx: CanvasRenderingContext2D,
+  data: GraphData,
+  look: GraphLook,
+  t: Theme,
+  box: Box,
+  g: number,
+) {
+  const days = calendarDays(data, look).sort((a, b) => a.date.getTime() - b.date.getTime());
+  const n = days.length;
+  const color = t.series[look.color % t.series.length]!;
+  const seq = look.growStyle === 'oneByOne';
+  const first = days[0]!.date;
+  const last = days[n - 1]!.date;
+  const weekday = (d: Date) => (d.getDay() + 6) % 7;
+  const gridStart = new Date(
+    first.getFullYear(),
+    first.getMonth(),
+    first.getDate() - weekday(first),
+  );
+  const DAY = 86_400_000;
+  const dayIndex = (d: Date) => Math.round((d.getTime() - gridStart.getTime()) / DAY);
+  const weeks = Math.floor(dayIndex(last) / 7) + 1;
+  const max = Math.max(...days.map((d) => d.value ?? 0), 0) || 1;
+  const best = days.reduce(
+    (b, d, i) => ((d.value ?? -Infinity) > (days[b]!.value ?? -Infinity) ? i : b),
+    0,
+  );
+
+  const gutter = 70;
+  const headH = 40;
+  const legendH = 56;
+  const gap = 6;
+  const cell = Math.min(
+    (box.w - gutter - gap * 6) / 7,
+    (box.h - headH - legendH - gap * (weeks - 1)) / weeks,
+    150,
+  );
+  const gridW = cell * 7 + gap * 6;
+  const left = box.x + gutter + (box.w - gutter - gridW) / 2;
+  const top = box.y + headH;
+  const xAt = (col: number) => left + col * (cell + gap);
+  const yAt = (row: number) => top + row * (cell + gap);
+
+  ctx.font = sans(600, clamp(cell * 0.22, 14, 22));
+  ctx.fillStyle = t.ink2;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach((d, i) => {
+    ctx.fillText(cell < 60 ? d[0]! : d, xAt(i) + cell / 2, top - 10);
+  });
+  // The month's name by the week it starts in.
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.font = sans(700, clamp(cell * 0.24, 14, 24));
+  days.forEach((d, i) => {
+    if (i > 0 && d.date.getDate() !== 1) return;
+    const row = Math.floor(dayIndex(d.date) / 7);
+    const name = MONTH_NAMES[d.date.getMonth()]!.slice(0, 3);
+    ctx.fillStyle = t.ink2;
+    ctx.fillText(name, left - 14, yAt(row) + cell / 2);
+  });
+
+  const valueSize = clamp(cell * 0.24, 12, 30);
+  days.forEach((d, i) => {
+    const grown = growOf(g, i, n, seq);
+    const idx = dayIndex(d.date);
+    const x = xAt(idx % 7);
+    const y = yAt(Math.floor(idx / 7));
+    const k = d.value === null ? 0 : clamp(d.value / max, 0, 1);
+    const radius = Math.min(10, cell * 0.16);
+    ctx.fillStyle = t.grid;
+    rounded(ctx, x, y, cell, cell, radius);
+    ctx.fill();
+    if (d.value !== null && grown > 0) {
+      ctx.globalAlpha = (0.12 + 0.88 * k) * grown;
+      ctx.fillStyle = color;
+      rounded(ctx, x, y, cell, cell, radius);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    const strong = k * grown > 0.55;
+    ctx.font = sans(600, clamp(cell * 0.17, 10, 20));
+    ctx.fillStyle = strong ? t.onFill(color) : t.ink2;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(String(d.date.getDate()), x + cell * 0.1, y + cell * 0.08);
+    if (look.showValues && d.value !== null && cell >= 64 && grown > 0) {
+      const text = formatNumber(
+        d.value * grown,
+        look.numberStyle === 'full' ? 'short' : look.numberStyle,
+      );
+      ctx.font = sans(700, valueSize);
+      ctx.fillStyle = strong ? t.onFill(color) : t.ink;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(fit(ctx, text, cell - 8), x + cell / 2, y + cell * 0.62);
+    }
+    if (i === best && d.value !== null && fadeIn(g) > 0) {
+      ctx.globalAlpha = fadeIn(g);
+      ctx.strokeStyle = t.ink;
+      ctx.lineWidth = 3;
+      rounded(ctx, x - 4, y - 4, cell + 8, cell + 8, radius + 3);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  });
+
+  // Less ▢▢▢▢▢ More
+  const ly = yAt(weeks - 1) + cell + 30;
+  const sw = 22;
+  ctx.font = sans(500, 20);
+  ctx.fillStyle = t.ink2;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'right';
+  const lx = left + gridW - 5 * (sw + 4) - ctx.measureText('More').width - 10;
+  ctx.fillText('Less', lx - 10, ly + sw / 2);
+  for (let s = 0; s < 5; s++) {
+    const x = lx + s * (sw + 4);
+    ctx.fillStyle = t.grid;
+    rounded(ctx, x, ly, sw, sw, 4);
+    ctx.fill();
+    ctx.globalAlpha = 0.12 + 0.88 * (s / 4);
+    ctx.fillStyle = color;
+    rounded(ctx, x, ly, sw, sw, 4);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.fillStyle = t.ink2;
+  ctx.textAlign = 'left';
+  ctx.fillText('More', lx + 5 * (sw + 4) + 6, ly + sw / 2);
+  if (look.showValues && fadeIn(g) > 0 && days[best]!.value !== null) {
+    ctx.globalAlpha = fadeIn(g);
+    ctx.textAlign = 'left';
+    ctx.font = sans(600, 20);
+    ctx.fillStyle = t.ink2;
+    const d = days[best]!;
+    ctx.fillText(
+      fit(
+        ctx,
+        `Best: ${d.date.getDate()} ${MONTH_NAMES[d.date.getMonth()]!.slice(0, 3)}, ${formatValue(d.value!, look)}`,
+        lx - 60 - left,
+      ),
+      left,
+      ly + sw / 2,
+    );
+    ctx.globalAlpha = 1;
+  }
+}
+
+/** The first day of a calendar, as the rows give it ("2026-12-01"). */
+export function calendarStartOf(data: GraphData, look: GraphLook): string {
+  const days = calendarDays(data, look);
+  return days.length ? isoDay(days[0]!.date) : '';
+}
+
 // ── The whole picture ──────────────────────────────────────────────────────
 
 // ── Videos ─────────────────────────────────────────────────────────────────
@@ -3061,6 +3532,8 @@ export function growItems(data: GraphData, look: GraphLook): number {
   if (isSingle(look.type)) return 1;
   if (look.type === 'table') return tableShown(tableItems(data, look), look).length;
   if (look.type === 'score') return scoreItems(data).length;
+  if (look.type === 'verdict') return verdictItems(data, look).length;
+  if (look.type === 'calendar') return calendarDays(data, look).length;
   const still =
     !readsAsIs(look.type) && stillAcross(data, look) === 'columns' ? turned(data) : data;
   if (look.type === 'treemap') return blocksOf(still, look, t).length;
@@ -3242,6 +3715,8 @@ function drawChart(
   const versus = look.type === 'versus';
   const score = look.type === 'score';
   const treemap = look.type === 'treemap';
+  const verdict = look.type === 'verdict';
+  const calendar = look.type === 'calendar';
   // Still charts may turn the table (a race, a counter and a table read it as it is).
   const still =
     !readsAsIs(look.type) && stillAcross(data, look) === 'columns' ? turned(data) : data;
@@ -3267,7 +3742,7 @@ function drawChart(
   }
 
   // Total: of each series (as typed, before adding up), counting up as the chart grows.
-  if (look.showTotal && !race && !counter && !table && !score) {
+  if (look.showTotal && !race && !counter && !table && !score && !verdict) {
     const totals: Array<[string, number]> =
       pie || treemap
         ? [['', slices.reduce((n, s) => n + s.value, 0)]]
@@ -3313,7 +3788,10 @@ function drawChart(
 
   // A note with nowhere better to go (pie, race, nothing highlighted): under the title.
   const note = look.note.trim();
-  if (note && (pie || race || table || versus || score || treemap || p.focus < 0)) {
+  if (
+    note &&
+    (pie || race || table || versus || score || treemap || verdict || calendar || p.focus < 0)
+  ) {
     y += 14;
     ctx.globalAlpha = at === undefined ? 1 : fadeIn(grow);
     pill(ctx, t, note, pad, y + PILL_H / 2, headRight - pad);
@@ -3351,7 +3829,9 @@ function drawChart(
   y += wide ? 20 : 32;
 
   // Legend: only with two or more series (a single one is named by the title).
-  if (!pie && !race && !counter && !table && !versus && !score && !treemap && p.series.length > 1) {
+  const legend =
+    !pie && !race && !counter && !table && !versus && !score && !treemap && !verdict && !calendar;
+  if (legend && p.series.length > 1) {
     ctx.font = sans(500, 24);
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
@@ -3393,17 +3873,23 @@ function drawChart(
       ? slices.length > 0
       : score
         ? scoreItems(data).length > 0
-        : counter
-          ? counterOf(data, look) !== null
-          : race
-            ? data.rows.some((r) => r.values.some((v) => parseValue(v) !== null))
-            : table
-              ? tableItems(data, look).length > 0
-              : p.labels.length > 0 && p.series.some((s) => s.values.some((v) => v !== null));
+        : verdict
+          ? verdictItems(data, look).length > 0
+          : calendar
+            ? calendarDays(data, look).some((d) => d.value !== null)
+            : counter
+              ? counterOf(data, look) !== null
+              : race
+                ? data.rows.some((r) => r.values.some((v) => parseValue(v) !== null))
+                : table
+                  ? tableItems(data, look).length > 0
+                  : p.labels.length > 0 && p.series.some((s) => s.values.some((v) => v !== null));
   const missing = !hasData
-    ? pie
-      ? 'Add numbers above zero in the Data tab'
-      : 'Add names and numbers in the Data tab'
+    ? verdict
+      ? 'Type each film’s budget and collection (two number columns)'
+      : pie
+        ? 'Add numbers above zero in the Data tab'
+        : 'Add names and numbers in the Data tab'
     : look.type === 'ring' && (target === null || target <= 0)
       ? 'Set a target in the Chart tab, e.g. 1000'
       : versus && p.series.length < 2
@@ -3418,6 +3904,8 @@ function drawChart(
     ctx.fillText(fit(ctx, missing, inner), W / 2, box.y + box.h / 2);
   } else if (look.type === 'linerace') drawLineRace(ctx, data, look, t, box, raceStep, pictures);
   else if (race) drawRace(ctx, data, look, t, box, raceStep, pictures);
+  else if (verdict) drawVerdict(ctx, data, look, t, box, grow, pictures);
+  else if (calendar) drawCalendar(ctx, data, look, t, box, grow);
   else if (score) drawScore(ctx, data, look, t, box, grow, pictures);
   else if (treemap) drawTreemap(ctx, slices, look, t, box, grow);
   else if (look.type === 'ring') drawRing(ctx, data, look, t, box, grow, pictures);
@@ -3431,6 +3919,185 @@ function drawChart(
   } else drawPie(ctx, slices, look, t, box, look.type === 'donut', grow);
 
   ctx.restore();
+}
+
+// ── Notes and post text from the numbers ──────────────────────────────────
+
+/** What the items are called, from their names: "day", "week", "episode" or none. */
+function unitOfItems(labels: string[]): string {
+  for (const word of ['day', 'week', 'episode', 'month', 'match']) {
+    const re = new RegExp(`^${word === 'episode' ? '(episode|ep)' : word}\\b`, 'i');
+    if (labels.length && labels.filter((l) => re.test(l)).length >= labels.length / 2) {
+      return word;
+    }
+  }
+  return '';
+}
+
+/** Round numbers worth a note: 1, 2, 5, 10, 25, 50, 100, 200, 250, 500, 1,000… */
+function milestonesUpTo(n: number): number[] {
+  const out: number[] = [];
+  for (let p = 1; p <= n * 10; p *= 10) {
+    for (const m of [1, 2, 2.5, 5]) if (m * p <= n) out.push(m * p);
+  }
+  return out;
+}
+
+/**
+ * Notes worked out from the numbers, by item name: the best one, the lowest, and the
+ * item where the running total crossed a round number ("Crossed ₹100 Cr").
+ */
+export function autoNotes(data: GraphData, look: GraphLook): Record<string, string> {
+  const t = THEMES[look.theme];
+  const still =
+    !readsAsIs(look.type) && stillAcross(data, look) === 'columns' ? turned(data) : data;
+  const p = prepare(still, look, t);
+  const s = p.series[0];
+  const notes: Record<string, string> = {};
+  if (!s) return notes;
+  const values = s.typed;
+  const known = values.map((v, i) => [v, i] as const).filter(([v]) => v !== null) as Array<
+    [number, number]
+  >;
+  if (known.length < 2) return notes;
+  const unit = unitOfItems(p.labels);
+  const name = (i: number) => p.labels[i]!;
+  const best = known.reduce((a, b) => (b[0] > a[0] ? b : a))[1];
+  notes[name(best)] = unit === 'episode' ? 'Top episode' : unit ? `Best ${unit}` : 'Highest';
+  // Running total past a round number (not for shares like %).
+  if (!look.suffix.includes('%') && known.every(([v]) => v >= 0)) {
+    let sum = 0;
+    const running = values.map((v) => (sum += v ?? 0));
+    const total = running[running.length - 1]!;
+    const marks = milestonesUpTo(total).filter((m) => m >= total * 0.3 && m > values[0]!);
+    const mark = marks[marks.length - 1];
+    if (mark !== undefined) {
+      const at = running.findIndex((r) => r >= mark);
+      if (at > 0 && !notes[name(at)]) notes[name(at)] = `Crossed ${formatValue(mark, look)}`;
+    }
+  }
+  if (known.length >= 4) {
+    const low = known.reduce((a, b) => (b[0] < a[0] ? b : a))[1];
+    if (!notes[name(low)]) notes[name(low)] = unit ? `Lowest ${unit}` : 'Lowest';
+  }
+  return notes;
+}
+
+/** "▲ 23%" from the item before, as text. */
+const changeText = (now: number, before: number | null | undefined) => {
+  if (before === null || before === undefined || before === 0) return '';
+  const pct = ((now - before) / Math.abs(before)) * 100;
+  const abs = Math.abs(pct);
+  return ` (${pct >= 0 ? '▲' : '▼'} ${abs.toFixed(abs < 10 ? 1 : 0).replace(/\.0$/, '')}%)`;
+};
+
+/**
+ * A caption for the post, from the chart's numbers: the title, then the few facts worth
+ * saying (the total, the best one, the latest change, the top three, the verdicts…).
+ */
+export function postText(data: GraphData, look: GraphLook): string {
+  const t = THEMES[look.theme];
+  const lines: string[] = [];
+  const title = look.title.trim();
+  if (title) lines.push(title);
+  const fmt = (v: number) => formatValue(v, look);
+  const still =
+    !readsAsIs(look.type) && stillAcross(data, look) === 'columns' ? turned(data) : data;
+
+  if (isTimeline(look.type)) {
+    const items = raceItems(data, look, t);
+    const lastStep = raceSteps(data) - 1;
+    const ranked = items
+      .map((it) => ({ label: it.label, value: raceValue(it, lastStep) }))
+      .sort((a, b) => b.value - a.value);
+    const moment = data.series[lastStep]?.trim();
+    ranked.slice(0, 3).forEach((it, i) => lines.push(`${i + 1}. ${it.label}: ${fmt(it.value)}`));
+    if (moment && ranked[0]) lines.push(`${ranked[0].label} leads after ${moment}.`);
+  } else if (look.type === 'counter' || look.type === 'ring') {
+    const c = counterOf(data, look);
+    const target = targetOf(look);
+    if (c) {
+      const share =
+        look.type === 'ring' && target
+          ? ` (${Math.round((c.value / target) * 100)}% of ${look.targetLabel.trim() || fmt(target)})`
+          : '';
+      lines.push(`${c.label ? `${c.label}: ` : ''}${fmt(c.value)}${share}`);
+    }
+  } else if (look.type === 'table') {
+    tableShown(tableItems(data, look), look)
+      .slice(0, 5)
+      .forEach((it, i) =>
+        lines.push(
+          `${i + 1}. ${it.label}: ${fmt(it.value)}${it.move && it.move !== '–' ? ` ${it.move}` : ''}`,
+        ),
+      );
+  } else if (look.type === 'score') {
+    const items = scoreItems(data);
+    if (items.length) {
+      const avg = items.reduce((a, it) => a + it.value, 0) / items.length;
+      lines.push(`Overall: ${scoreText(avg)}/${scoreText(look.scoreMax)}`);
+      lines.push(items.map((it) => `${it.label} ${scoreText(it.value)}`).join(' · '));
+    }
+  } else if (look.type === 'verdict') {
+    for (const it of verdictItems(data, look)) {
+      lines.push(
+        `${it.label}: ${fmt(it.gross)} on a ${fmt(it.budget)} budget, ${it.verdict} (${ratioText(it.ratio)})`,
+      );
+    }
+  } else if (isShare(look.type)) {
+    const parts = look.type === 'treemap' ? blocksOf(still, look, t) : slicesOf(still, look, t);
+    const total = parts.reduce((a, b) => a + b.value, 0) || 1;
+    parts
+      .slice(0, 3)
+      .forEach((s) =>
+        lines.push(`${s.label}: ${fmt(s.value)} (${Math.round((s.value / total) * 100)}%)`),
+      );
+    if (look.showTotal) lines.push(`Total: ${fmt(total)}`);
+  } else {
+    const p = prepare(still, look, t);
+    if (look.type === 'calendar') {
+      const days = calendarDays(data, look).filter((d) => d.value !== null);
+      const best = days.reduce<(typeof days)[number] | null>(
+        (b, d) => (!b || d.value! > b.value! ? d : b),
+        null,
+      );
+      const total = days.reduce((a, d) => a + d.value!, 0);
+      if (days.length) lines.push(`Total: ${fmt(total)} over ${days.length} days`);
+      if (best)
+        lines.push(
+          `Best day: ${best.date.getDate()} ${MONTH_NAMES[best.date.getMonth()]}, ${fmt(best.value!)}`,
+        );
+    } else if (p.series.length > 1) {
+      // Several colors: each one's total, biggest first.
+      [...p.series]
+        .sort((a, b) => b.total - a.total)
+        .forEach((s) => lines.push(`${s.name}: ${fmt(s.total)}`));
+    } else if (p.series[0]) {
+      const typed = p.series[0].typed;
+      const known = typed.map((v, i) => [v, i] as const).filter(([v]) => v !== null) as Array<
+        [number, number]
+      >;
+      const unit = unitOfItems(p.labels);
+      if (known.length > 1 && !look.suffix.includes('%')) {
+        lines.push(`Total: ${fmt(known.reduce((a, [v]) => a + v, 0))}`);
+      }
+      if (known.length > 1) {
+        const [bv, bi] = known.reduce((a, b) => (b[0] > a[0] ? b : a));
+        lines.push(
+          `${unit ? `Best ${unit}` : 'Highest'}: ${p.labels[bi]}, ${fmt(bv)}${changeText(bv, typed[bi - 1])}`,
+        );
+      }
+      if (unit && known.length > 1) {
+        const [lv, li] = known[known.length - 1]!;
+        if (li !== known.reduce((a, b) => (b[0] > a[0] ? b : a))[1]) {
+          lines.push(`Latest: ${p.labels[li]}, ${fmt(lv)}${changeText(lv, typed[li - 1])}`);
+        }
+      }
+    }
+  }
+  const source = look.source.trim();
+  if (source) lines.push(source);
+  return lines.join('\n');
 }
 
 export interface SoundCue {
