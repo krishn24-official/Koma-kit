@@ -411,6 +411,30 @@ const PAGES = [
     ],
   },
   {
+    slug: 'chart-maker',
+    /** Where the page's buttons go (the editor opens that tool). */
+    cta: '/?open=graph',
+    title: 'Free Bar Chart, Line Chart & Pie Chart Maker – No Sign-Up | Koma Kit',
+    description:
+      'Make a bar chart, line chart, pie chart or donut chart from your numbers: box office collections, YouTube views, poll results. Paste from a spreadsheet, download a sharp PNG to post. Free, no sign-up.',
+    h1: 'Free bar, line and pie chart maker',
+    lead: 'Turn numbers into a chart you can post: box office collections in crore, views per episode, poll votes or anything else. Type or paste your numbers, pick bars, columns, a line, a pie or a donut, and download a sharp picture.',
+    features: [
+      ['Five kinds of chart', 'Horizontal bars for rankings, columns, a line over time, a pie, or a donut with the total in the middle.'],
+      ['Numbers the way you write them', 'Type 1,234, 1.2M, 850K, 80 L or 1.5 Cr. Show them as 1,234,567, as 1.2M, or in lakh and crore, with ₹, $ or % added.'],
+      ['Paste from a spreadsheet', 'Copy cells from Google Sheets or Excel, or type a name and a number on each line.'],
+      ['Compare side by side', 'Up to four number columns, like two movies day by day, as grouped bars or several lines.'],
+      ['Made to post', 'Square, tall 4:5 or wide 16:9, dark or light, colors that stay apart for color-blind readers, a title, a note and a source line.'],
+      ['Download or keep editing', 'Save as PNG or JPG up to 2048 pixels wide, or add the chart to a design. It stays in your browser between visits.'],
+    ],
+    steps: ['Open the chart maker.', 'Type or paste names and numbers.', 'Pick a chart type and download.'],
+    faq: [
+      ['How do I make a box office collection chart?', 'Type each movie and its collection, tap ₹ Cr under Numbers, and choose Bars with High → low order. Numbers like 500 or 500 Cr are both read as ₹500 Cr.'],
+      ['Can I make a pie chart of poll results?', 'Yes. Choose Pie or Donut. Each slice shows its share, and the legend lists every name with its number and percentage.'],
+      ['Is my chart saved?', 'Yes. Your numbers and settings are kept in this browser on your device.'],
+    ],
+  },
+  {
     slug: 'anime-season-chart',
     /** Where the page's buttons go (the editor opens that tool). */
     cta: '/?open=chart',

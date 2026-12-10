@@ -5,6 +5,7 @@ import { useChartStore } from '@/store/useChartStore';
 import { useMangaStore } from '@/store/useMangaStore';
 import { useFlipbookStore } from '@/store/useFlipbookStore';
 import { useTierStore } from '@/store/useTierStore';
+import { useGraphStore } from '@/store/useGraphStore';
 import { useFrameGrabStore } from '@/store/useFrameGrabStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
@@ -30,6 +31,7 @@ export function useKeyboardShortcuts() {
         useGifStore.getState().active ||
         useChartStore.getState().active ||
         useTierStore.getState().active ||
+        useGraphStore.getState().active ||
         useMangaStore.getState().active ||
         useFlipbookStore.getState().active ||
         useFrameGrabStore.getState().open

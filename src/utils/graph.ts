@@ -1,0 +1,1070 @@
+/**
+ * Number charts (bar, column, line, pie, donut) drawn on a canvas: the same drawing makes
+ * the preview and the download. Sizes are in chart units (1080 wide), scaled by the caller.
+ *
+ * Colors are a fixed-order categorical palette, stepped separately for the dark and light
+ * themes and checked for color-blind separation. Text never takes a series color.
+ */
+import { getFont, toCssFont } from '@/constants/fonts';
+
+export const GRAPH_WIDTH = 1080;
+const MAX_CANVAS_SIDE = 16_000;
+
+export type GraphType = 'bar' | 'column' | 'line' | 'pie' | 'donut';
+export type GraphShape = 'square' | 'portrait' | 'wide';
+export type GraphTheme = 'dark' | 'light';
+export type GraphSort = 'none' | 'desc' | 'asc';
+/** full: 1,234,567 · short: 1.2M · indian: 12.3 L, 4.5 Cr */
+export type NumberStyle = 'full' | 'short' | 'indian';
+
+export const MAX_SERIES = 4;
+export const MAX_ROWS = 40;
+/** A pie keeps this many slices; the rest become "Other". */
+const MAX_SLICES = 8;
+
+export interface GraphRow {
+  id: string;
+  label: string;
+  /** As typed, one per series ("1.2M", "₹500", "1,234"). */
+  values: string[];
+}
+
+export interface GraphData {
+  /** Series names; one per value column. */
+  series: string[];
+  rows: GraphRow[];
+}
+
+export interface GraphLook {
+  type: GraphType;
+  shape: GraphShape;
+  theme: GraphTheme;
+  title: string;
+  subtitle: string;
+  /** Small line at the bottom, e.g. "Source: …". */
+  source: string;
+  prefix: string;
+  suffix: string;
+  numberStyle: NumberStyle;
+  sort: GraphSort;
+  showValues: boolean;
+  /** Palette slot of a single series. */
+  color: number;
+  /** Title font. */
+  fontId: string;
+}
+
+export const SHAPE_HEIGHT: Record<GraphShape, number> = {
+  square: 1080,
+  portrait: 1350,
+  wide: 608,
+};
+
+interface Theme {
+  surface: string;
+  ink: string;
+  ink2: string;
+  grid: string;
+  axis: string;
+  other: string;
+  series: string[];
+  /** Text color on top of a fill. */
+  onFill: (color: string) => string;
+}
+
+export const THEMES: Record<GraphTheme, Theme> = {
+  dark: {
+    surface: '#191919',
+    ink: '#efefef',
+    ink2: '#9c9c9c',
+    grid: '#303030',
+    axis: '#474747',
+    other: '#5c5c5c',
+    series: [
+      '#338ced',
+      '#e76624',
+      '#00a888',
+      '#d28e05',
+      '#e24d8b',
+      '#0aac23',
+      '#9887ef',
+      '#eb6263',
+    ],
+    onFill: () => '#ffffff',
+  },
+  light: {
+    surface: '#ffffff',
+    ink: '#191919',
+    ink2: '#666666',
+    grid: '#e7e7e7',
+    axis: '#c2c2c2',
+    other: '#b3b3b3',
+    series: [
+      '#257de0',
+      '#f47230',
+      '#00b894',
+      '#f2a600',
+      '#ee7fac',
+      '#008a17',
+      '#6a4ce2',
+      '#ec4647',
+    ],
+    onFill: (c) => (c === '#f2a600' || c === '#b3b3b3' ? '#0b0b0b' : '#ffffff'),
+  },
+};
+
+export const DEFAULT_LOOK: GraphLook = {
+  type: 'bar',
+  shape: 'square',
+  theme: 'dark',
+  title: 'Views per episode',
+  subtitle: 'Sample numbers: type your own in the Data tab',
+  source: '',
+  prefix: '',
+  suffix: '',
+  numberStyle: 'short',
+  sort: 'none',
+  showValues: true,
+  color: 0,
+  fontId: 'inter',
+};
+
+// ── Numbers ────────────────────────────────────────────────────────────────
+
+const MULTIPLIERS: Array<[RegExp, number]> = [
+  [/^(crores?|cr)$/, 1e7],
+  [/^(lakhs?|lacs?|l)$/, 1e5],
+  [/^(trillion|t)$/, 1e12],
+  [/^(billion|bn|b)$/, 1e9],
+  [/^(million|mn|m)$/, 1e6],
+  [/^(thousand|k)$/, 1e3],
+];
+
+/** Multiplier of a unit word ("cr" → 10,000,000), or null. */
+function unitMultiplier(unit: string): number | null {
+  return MULTIPLIERS.find(([re]) => re.test(unit))?.[1] ?? null;
+}
+
+/**
+ * When the text after numbers is a unit (" Cr", "M", " lakh"), numbers are counted in it:
+ * with " Cr", "500", "500 Cr" and "50,000 L" all mean 500.
+ */
+export function unitScale(look: Pick<GraphLook, 'suffix'>): number {
+  return unitMultiplier(look.suffix.trim().toLowerCase().replace(/\.$/, '')) ?? 1;
+}
+
+/**
+ * A typed number: "1,234", "1.2M", "₹500 Cr", "80 L", "45%", "-3.5". Null when empty or
+ * not a number. `scale` is the unit numbers are counted in (see unitScale).
+ */
+export function parseValue(text: string, scale = 1): number | null {
+  const cleaned = text
+    .toLowerCase()
+    .replace(/[₹$€£¥%]|rs\.?|inr|usd/g, '')
+    .replace(/[,\s_]/g, '')
+    .replace(/[−–]/g, '-');
+  const m = /^([-+]?\d*\.?\d+(?:e[-+]?\d+)?)([a-z]*)\.?$/.exec(cleaned);
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!Number.isFinite(n)) return null;
+  const unit = m[2]!;
+  if (!unit) return n;
+  const multiplier = unitMultiplier(unit);
+  return multiplier === null ? null : (n * multiplier) / scale;
+}
+
+const fmt = (n: number, digits: number, locale = 'en-US') =>
+  n.toLocaleString(locale, { maximumFractionDigits: digits });
+
+/** Fewer decimals for bigger numbers: 1.25, 12.5, 125. */
+const digitsFor = (n: number) => (Math.abs(n) >= 100 ? 0 : Math.abs(n) >= 10 ? 1 : 2);
+
+export function formatNumber(n: number, style: NumberStyle): string {
+  const abs = Math.abs(n);
+  if (style === 'short') {
+    for (const [size, unit] of [
+      [1e12, 'T'],
+      [1e9, 'B'],
+      [1e6, 'M'],
+      [1e3, 'K'],
+    ] as const) {
+      if (abs >= size) return fmt(n / size, digitsFor(n / size)) + unit;
+    }
+    return fmt(n, digitsFor(n));
+  }
+  if (style === 'indian') {
+    if (abs >= 1e7) return fmt(n / 1e7, digitsFor(n / 1e7), 'en-IN') + ' Cr';
+    if (abs >= 1e5) return fmt(n / 1e5, digitsFor(n / 1e5), 'en-IN') + ' L';
+    return fmt(n, digitsFor(n), 'en-IN');
+  }
+  return fmt(n, abs >= 1000 ? 0 : digitsFor(n));
+}
+
+/** A value as shown on the chart, with the prefix and suffix. */
+export function formatValue(n: number, look: GraphLook): string {
+  const sign = n < 0 ? '-' : '';
+  return sign + look.prefix + formatNumber(Math.abs(n), look.numberStyle) + look.suffix;
+}
+
+/** Axis ticks: compact from 10,000 up; a long suffix ("views") is left off. */
+function formatTick(n: number, look: GraphLook, maxAbs: number): string {
+  const style = look.numberStyle === 'full' && maxAbs >= 10_000 ? 'short' : look.numberStyle;
+  const suffix = look.suffix.trim().length <= 3 ? look.suffix : '';
+  const sign = n < 0 ? '-' : '';
+  return sign + look.prefix + formatNumber(Math.abs(n), style) + suffix;
+}
+
+/** Round tick values covering min..max. */
+function niceTicks(min: number, max: number, count = 5): number[] {
+  if (min === max) max = min + 1;
+  const raw = (max - min) / count;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const step = ([1, 2, 2.5, 5, 10].find((s) => s * power >= raw) ?? 10) * power;
+  const start = Math.floor(min / step) * step;
+  const end = Math.ceil(max / step) * step;
+  const ticks: number[] = [];
+  for (let v = start; v <= end + step / 2; v += step) ticks.push(Math.round(v / step) * step);
+  return ticks;
+}
+
+// ── Pasting ────────────────────────────────────────────────────────────────
+
+const VALUE_AT_END =
+  /^(.*?)[\s:=|]*([-+−]?\s*(?:rs\.?|₹|\$|€|£|¥)?\s*[\d][\d,]*\.?\d*\s*(?:[a-z]+|%)?)\s*$/i;
+
+/**
+ * Rows pasted from a spreadsheet (tab-separated, several columns) or typed as
+ * "Name 1.2M" / "Name: 500" lines. A first row with no numbers names the series.
+ */
+export function parsePasted(text: string): {
+  series: string[] | null;
+  rows: Array<{ label: string; values: string[] }>;
+} {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const split = (line: string): string[] => {
+    if (line.includes('\t')) return line.split('\t').map((c) => c.trim());
+    if (line.includes(';')) return line.split(';').map((c) => c.trim());
+    const numbersAfterName = (parts: string[]) =>
+      parts.length > 1 && parts.slice(1).every((p) => parseValue(p) !== null);
+    // "Week 1, 100, 200": commas with spaces split columns ("1,234" stays one number).
+    const spaced = line.split(/\s*,\s+/);
+    if (spaced.length > 2 && numbersAfterName(spaced)) return spaced;
+    const m = VALUE_AT_END.exec(line);
+    if (m && m[1]!.trim() && parseValue(m[2]!) !== null) {
+      return [m[1]!.replace(/[\s:=|,-]+$/, '').trim(), m[2]!.trim()];
+    }
+    // "Name, 123, 456" (only when every part after the name is a number)
+    const parts = line.split(',').map((c) => c.trim());
+    if (numbersAfterName(parts)) return parts;
+    return [line];
+  };
+  const cells = lines.map(split);
+  let series: string[] | null = null;
+  const first = cells[0];
+  if (first && first.length > 1 && first.slice(1).every((c) => parseValue(c) === null)) {
+    series = first.slice(1, 1 + MAX_SERIES);
+    cells.shift();
+  }
+  const width = Math.min(
+    MAX_SERIES,
+    Math.max(series?.length ?? 1, ...cells.map((c) => c.length - 1), 1),
+  );
+  const rows = cells.slice(0, MAX_ROWS).map((c) => ({
+    label: c[0] ?? '',
+    values: Array.from({ length: width }, (_, i) => c[i + 1] ?? ''),
+  }));
+  return { series, rows };
+}
+
+// ── Preparing ──────────────────────────────────────────────────────────────
+
+interface Series {
+  name: string;
+  color: string;
+  values: (number | null)[];
+}
+
+interface Prepared {
+  labels: string[];
+  series: Series[];
+}
+
+function prepare(data: GraphData, look: GraphLook, theme: Theme): Prepared {
+  const k = data.series.length;
+  const scale = unitScale(look);
+  let rows = data.rows
+    .map((r) => ({
+      label: r.label.trim(),
+      values: r.values.slice(0, k).map((v) => parseValue(v, scale)),
+    }))
+    .filter((r) => r.label || r.values.some((v) => v !== null));
+  if (look.type !== 'line' && look.sort !== 'none') {
+    const dir = look.sort === 'desc' ? -1 : 1;
+    rows = [...rows].sort(
+      (a, b) => dir * ((a.values[0] ?? -Infinity) - (b.values[0] ?? -Infinity)),
+    );
+  }
+  return {
+    labels: rows.map((r) => r.label),
+    series: data.series.map((name, i) => ({
+      name: name.trim() || `Series ${i + 1}`,
+      color:
+        k === 1
+          ? theme.series[look.color % theme.series.length]!
+          : theme.series[i % theme.series.length]!,
+      values: rows.map((r) => r.values[i] ?? null),
+    })),
+  };
+}
+
+interface Slice {
+  label: string;
+  value: number;
+  color: string;
+}
+
+/** Pie slices from the first series, largest first; past 8 the rest are "Other". */
+function slicesOf(data: GraphData, look: GraphLook, theme: Theme): Slice[] {
+  const scale = unitScale(look);
+  const items = data.rows
+    .map((r) => ({
+      label: r.label.trim() || '—',
+      value: parseValue(r.values[0] ?? '', scale) ?? 0,
+    }))
+    .filter((r) => r.value > 0)
+    .sort((a, b) => b.value - a.value);
+  const kept = items.length > MAX_SLICES ? items.slice(0, MAX_SLICES - 1) : items;
+  const slices = kept.map((it, i) => ({ ...it, color: theme.series[i]! }));
+  if (items.length > MAX_SLICES) {
+    const rest = items.slice(MAX_SLICES - 1).reduce((n, it) => n + it.value, 0);
+    slices.push({ label: 'Other', value: rest, color: theme.other });
+  }
+  return slices;
+}
+
+// ── Drawing helpers ────────────────────────────────────────────────────────
+
+const SANS = 'Inter, "Noto Sans JP", system-ui, sans-serif';
+const sans = (weight: number, size: number) => `${weight} ${size}px ${SANS}`;
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/** Shortens text with "…" to fit `maxWidth`. */
+function fit(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ctx.measureText(text.slice(0, mid) + '…').width <= maxWidth) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo > 0 ? text.slice(0, lo).trimEnd() + '…' : '';
+}
+
+/** Breaks text into at most `maxLines` lines (the last shortened with "…"). */
+function wrap(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let line = '';
+  for (let i = 0; i < words.length; i++) {
+    const next = line ? `${line} ${words[i]}` : words[i]!;
+    if (ctx.measureText(next).width <= maxWidth || !line) {
+      line = next;
+      continue;
+    }
+    if (lines.length === maxLines - 1) {
+      line = `${line} ${words.slice(i).join(' ')}`;
+      break;
+    }
+    lines.push(line);
+    line = words[i]!;
+  }
+  if (line) lines.push(line);
+  return lines.map((l, i) =>
+    i === lines.length - 1 || ctx.measureText(l).width > maxWidth ? fit(ctx, l, maxWidth) : l,
+  );
+}
+
+/**
+ * A bar: square where it starts (the baseline), rounded at the data end.
+ * `horizontal`: grows along x from x0 to x1; otherwise along y from y0 (baseline) to y1.
+ */
+function bar(
+  ctx: CanvasRenderingContext2D,
+  horizontal: boolean,
+  base: number,
+  end: number,
+  across: number,
+  thickness: number,
+) {
+  const length = Math.abs(end - base);
+  if (length < 0.5) return;
+  const r = Math.min(8, thickness / 2, length);
+  const dir = end >= base ? 1 : -1;
+  ctx.beginPath();
+  if (horizontal) {
+    const y0 = across;
+    const y1 = across + thickness;
+    ctx.moveTo(base, y0);
+    ctx.lineTo(end - dir * r, y0);
+    ctx.arcTo(end, y0, end, y0 + r, r);
+    ctx.lineTo(end, y1 - r);
+    ctx.arcTo(end, y1, end - dir * r, y1, r);
+    ctx.lineTo(base, y1);
+  } else {
+    const x0 = across;
+    const x1 = across + thickness;
+    ctx.moveTo(x0, base);
+    ctx.lineTo(x0, end - dir * r);
+    ctx.arcTo(x0, end, x0 + r, end, r);
+    ctx.lineTo(x1 - r, end);
+    ctx.arcTo(x1, end, x1, end - dir * r, r);
+    ctx.lineTo(x1, base);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** A 20 × 20 color key with rounded corners. */
+function swatch(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  const s = 20;
+  const r = 4;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + s, y, x + s, y + s, r);
+  ctx.arcTo(x + s, y + s, x, y + s, r);
+  ctx.arcTo(x, y + s, x, y, r);
+  ctx.arcTo(x, y, x + s, y, r);
+  ctx.closePath();
+  ctx.fill();
+}
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function hline(ctx: CanvasRenderingContext2D, x0: number, x1: number, y: number, width = 1) {
+  ctx.fillRect(x0, Math.round(y) - width / 2, x1 - x0, width);
+}
+function vline(ctx: CanvasRenderingContext2D, x: number, y0: number, y1: number, width = 1) {
+  ctx.fillRect(Math.round(x) - width / 2, y0, width, y1 - y0);
+}
+
+function domainOf(values: (number | null)[]): [number, number] {
+  const nums = values.filter((v): v is number => v !== null);
+  if (nums.length === 0) return [0, 1];
+  return [Math.min(0, ...nums), Math.max(0, ...nums)];
+}
+
+// ── Charts ─────────────────────────────────────────────────────────────────
+
+/** Horizontal bars: names on the left, best for rankings and long names. */
+function drawBars(ctx: CanvasRenderingContext2D, p: Prepared, look: GraphLook, t: Theme, box: Box) {
+  const n = p.labels.length;
+  const k = p.series.length;
+  const all = p.series.flatMap((s) => s.values);
+  const [min, max] = domainOf(all);
+  const band = box.h / n;
+  const labelSize = clamp(band * 0.4, 18, 30);
+  const valueSize = labelSize;
+
+  ctx.font = sans(600, labelSize);
+  const labelW = Math.min(
+    box.w * 0.38,
+    Math.max(0, ...p.labels.map((l) => ctx.measureText(l).width)),
+  );
+  const gap = labelW > 0 ? 20 : 0;
+  ctx.font = sans(600, valueSize);
+  const valueW = look.showValues
+    ? Math.max(
+        0,
+        ...all.map((v) => (v === null ? 0 : ctx.measureText(formatValue(v, look)).width)),
+      ) + 14
+    : 0;
+  const axisH = look.showValues ? 0 : 36;
+  const plot: Box = {
+    x: box.x + labelW + gap + (min < 0 ? valueW : 0),
+    y: box.y,
+    w: box.w - labelW - gap - valueW - (min < 0 ? valueW : 0),
+    h: box.h - axisH,
+  };
+  const bandH = plot.h / n;
+  const ticks = look.showValues ? [] : niceTicks(min, max);
+  const lo = ticks.length ? Math.min(min, ticks[0]!) : min;
+  const hi = ticks.length ? Math.max(max, ticks[ticks.length - 1]!) : max;
+  const xOf = (v: number) => plot.x + ((v - lo) / (hi - lo || 1)) * plot.w;
+  const maxAbs = Math.max(Math.abs(min), Math.abs(max));
+
+  if (ticks.length) {
+    ctx.font = sans(500, 20);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (const v of ticks) {
+      ctx.fillStyle = t.grid;
+      vline(ctx, xOf(v), plot.y, plot.y + plot.h);
+      ctx.fillStyle = t.ink2;
+      ctx.fillText(formatTick(v, look, maxAbs), xOf(v), plot.y + plot.h + 10);
+    }
+  }
+
+  const groupT = Math.min(bandH * 0.72, k === 1 ? 72 : 36 * k);
+  const thick = (groupT - 2 * (k - 1)) / k;
+  for (let i = 0; i < n; i++) {
+    const top = plot.y + i * bandH;
+    ctx.font = sans(600, labelSize);
+    ctx.fillStyle = t.ink;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fit(ctx, p.labels[i]!, labelW), box.x, top + bandH / 2);
+    p.series.forEach((s, j) => {
+      const v = s.values[i];
+      if (v === null || v === undefined) return;
+      const y = top + (bandH - groupT) / 2 + j * (thick + 2);
+      ctx.fillStyle = s.color;
+      bar(ctx, true, xOf(0), xOf(v), y, thick);
+      if (!look.showValues) return;
+      const size = Math.min(valueSize, thick * 0.9);
+      if (size < 11) return;
+      ctx.font = sans(600, size);
+      ctx.fillStyle = t.ink;
+      ctx.textAlign = v < 0 ? 'right' : 'left';
+      ctx.fillText(formatValue(v, look), xOf(v) + (v < 0 ? -10 : 10), y + thick / 2);
+    });
+  }
+  ctx.fillStyle = t.axis;
+  vline(ctx, xOf(0), plot.y, plot.y + plot.h, 2);
+}
+
+/** Vertical columns with names underneath. */
+function drawColumns(
+  ctx: CanvasRenderingContext2D,
+  p: Prepared,
+  look: GraphLook,
+  t: Theme,
+  box: Box,
+) {
+  const n = p.labels.length;
+  const k = p.series.length;
+  const all = p.series.flatMap((s) => s.values);
+  // Values that would be too small to read on narrow columns: show the axis instead.
+  if (look.showValues) {
+    const bandW = box.w / n;
+    const thickness = (Math.min(bandW * 0.72, k === 1 ? 140 : 56 * k) - 2 * (k - 1)) / k;
+    const room = k === 1 ? bandW - 4 : thickness + 6;
+    const size = clamp(Math.min(26, bandW * 0.24), 11, 26);
+    ctx.font = sans(600, size);
+    const readable = all.every(
+      (v) =>
+        v === null ||
+        Math.min(size, (size * room) / ctx.measureText(formatValue(v, look)).width) >= 13,
+    );
+    if (!readable) look = { ...look, showValues: false };
+  }
+  const [min, max] = domainOf(all);
+  const maxAbs = Math.max(Math.abs(min), Math.abs(max));
+  const ticks = look.showValues ? [] : niceTicks(min, max);
+
+  ctx.font = sans(500, 20);
+  const axisW = ticks.length
+    ? Math.max(...ticks.map((v) => ctx.measureText(formatTick(v, look, maxAbs)).width)) + 14
+    : 0;
+  const plotX = box.x + axisW;
+  const plotW = box.w - axisW;
+  const bandW = plotW / n;
+
+  // Names: up to two lines under each column.
+  const labelSize = clamp(bandW * 0.26, 15, 26);
+  ctx.font = sans(600, labelSize);
+  const labelLines = p.labels.map((l) => wrap(ctx, l, bandW - 8, 2));
+  const lines = Math.max(1, ...labelLines.map((l) => l.length));
+  const labelH = lines * labelSize * 1.2 + 14;
+
+  const groupW = Math.min(bandW * 0.72, k === 1 ? 140 : 56 * k);
+  const thick = (groupW - 2 * (k - 1)) / k;
+  const valueSize = clamp(Math.min(26, bandW * 0.24), 11, 26);
+  ctx.font = sans(600, valueSize);
+  const sizeFor = (text: string) => {
+    const w = ctx.measureText(text).width;
+    const room = k === 1 ? bandW - 4 : thick + 6;
+    return w <= room ? valueSize : (valueSize * room) / w;
+  };
+  const room = look.showValues ? valueSize + 12 : 0;
+  const plot: Box = {
+    x: plotX,
+    y: box.y + (max > 0 ? room : 0),
+    w: plotW,
+    h: box.h - labelH - (max > 0 ? room : 0) - (min < 0 ? room : 0),
+  };
+  const lo = ticks.length ? Math.min(min, ticks[0]!) : min;
+  const hi = ticks.length ? Math.max(max, ticks[ticks.length - 1]!) : max;
+  const yOf = (v: number) => plot.y + plot.h - ((v - lo) / (hi - lo || 1)) * plot.h;
+
+  if (ticks.length) {
+    ctx.font = sans(500, 20);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (const v of ticks) {
+      ctx.fillStyle = t.grid;
+      hline(ctx, plot.x, plot.x + plot.w, yOf(v));
+      ctx.fillStyle = t.ink2;
+      ctx.fillText(formatTick(v, look, maxAbs), plot.x - 14, yOf(v));
+    }
+  }
+
+  for (let i = 0; i < n; i++) {
+    const left = plot.x + i * bandW;
+    p.series.forEach((s, j) => {
+      const v = s.values[i];
+      if (v === null || v === undefined) return;
+      const x = left + (bandW - groupW) / 2 + j * (thick + 2);
+      ctx.fillStyle = s.color;
+      bar(ctx, false, yOf(0), yOf(v), x, thick);
+      if (!look.showValues) return;
+      const text = formatValue(v, look);
+      const size = Math.min(valueSize, sizeFor(text));
+      if (size < 11) return;
+      ctx.font = sans(600, size);
+      ctx.fillStyle = t.ink;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = v < 0 ? 'top' : 'bottom';
+      ctx.fillText(text, x + thick / 2, yOf(v) + (v < 0 ? 8 : -8));
+      ctx.font = sans(600, valueSize);
+    });
+    ctx.font = sans(600, labelSize);
+    ctx.fillStyle = t.ink;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const below = Math.max(yOf(0), yOf(lo)) + (min < 0 ? room : 0) + 12;
+    labelLines[i]!.forEach((line, li) => {
+      ctx.fillText(line, left + bandW / 2, below + li * labelSize * 1.2);
+    });
+  }
+  ctx.fillStyle = t.axis;
+  hline(ctx, plot.x, plot.x + plot.w, yOf(0), 2);
+}
+
+/** Lines over time (or any order): one line per series, values at the ends. */
+function drawLines(
+  ctx: CanvasRenderingContext2D,
+  p: Prepared,
+  look: GraphLook,
+  t: Theme,
+  box: Box,
+) {
+  const n = p.labels.length;
+  const all = p.series.flatMap((s) => s.values);
+  const nums = all.filter((v): v is number => v !== null);
+  const dataMin = Math.min(...nums);
+  const dataMax = Math.max(...nums);
+  // Lines don't need zero: start near the data unless it's close to zero anyway.
+  const min = dataMin >= 0 && dataMin < (dataMax - dataMin) * 1.5 ? 0 : dataMin;
+  const ticks = niceTicks(min, dataMax);
+  const lo = ticks[0]!;
+  const hi = ticks[ticks.length - 1]!;
+  const maxAbs = Math.max(Math.abs(lo), Math.abs(hi));
+
+  ctx.font = sans(500, 20);
+  const axisW =
+    Math.max(...ticks.map((v) => ctx.measureText(formatTick(v, look, maxAbs)).width)) + 14;
+  const valueSize = 24;
+  ctx.font = sans(700, valueSize);
+  const ends = p.series.map((s) => {
+    const last = [...s.values].reverse().find((v) => v !== null);
+    return last === undefined || last === null ? '' : formatValue(last, look);
+  });
+  const endW = look.showValues
+    ? Math.max(0, ...ends.map((e) => ctx.measureText(e).width)) + 18
+    : 12;
+  const labelSize = 20;
+  const plot: Box = {
+    x: box.x + axisW,
+    y: box.y + (look.showValues ? valueSize + 20 : 8),
+    w: box.w - axisW - endW,
+    h: box.h - 40 - (look.showValues ? valueSize + 20 : 8),
+  };
+  const xOf = (i: number) => (n === 1 ? plot.x + plot.w / 2 : plot.x + (plot.w * i) / (n - 1));
+  const yOf = (v: number) => plot.y + plot.h - ((v - lo) / (hi - lo || 1)) * plot.h;
+
+  ctx.font = sans(500, 20);
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (const v of ticks) {
+    ctx.fillStyle = v === 0 ? t.axis : t.grid;
+    hline(ctx, plot.x, plot.x + plot.w, yOf(v), v === 0 ? 2 : 1);
+    ctx.fillStyle = t.ink2;
+    ctx.fillText(formatTick(v, look, maxAbs), plot.x - 14, yOf(v));
+  }
+
+  // Names along the bottom, every few when crowded.
+  ctx.font = sans(500, labelSize);
+  const widest = Math.max(...p.labels.map((l) => ctx.measureText(l).width), 1);
+  const stepW = n > 1 ? plot.w / (n - 1) : plot.w;
+  const every = Math.max(1, Math.ceil((Math.min(widest, 220) + 18) / stepW));
+  ctx.fillStyle = t.ink2;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'center';
+  for (let i = 0; i < n; i += every) {
+    const text = fit(ctx, p.labels[i]!, Math.min(220, stepW * every - 12));
+    // Centered under its point, but kept inside the picture.
+    const half = ctx.measureText(text).width / 2;
+    const x = clamp(xOf(i), box.x + half, box.x + box.w - half);
+    ctx.fillText(text, x, plot.y + plot.h + 12);
+  }
+
+  const markers = n <= 24;
+  p.series.forEach((s) => {
+    // Runs of values without gaps.
+    const runs: Array<Array<[number, number]>> = [];
+    let run: Array<[number, number]> = [];
+    s.values.forEach((v, i) => {
+      if (v === null) {
+        if (run.length) runs.push(run);
+        run = [];
+      } else run.push([xOf(i), yOf(v)]);
+    });
+    if (run.length) runs.push(run);
+
+    if (p.series.length === 1) {
+      ctx.save();
+      ctx.globalAlpha = 0.12;
+      ctx.fillStyle = s.color;
+      for (const r of runs) {
+        if (r.length < 2) continue;
+        ctx.beginPath();
+        ctx.moveTo(r[0]![0], yOf(Math.max(lo, Math.min(0, hi))));
+        r.forEach(([x, y]) => ctx.lineTo(x, y));
+        ctx.lineTo(r[r.length - 1]![0], yOf(Math.max(lo, Math.min(0, hi))));
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 5;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (const r of runs) {
+      ctx.beginPath();
+      r.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.stroke();
+    }
+    const points = runs.flat();
+    const dots = markers ? points : points.slice(-1);
+    for (const [x, y] of dots) {
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fillStyle = s.color;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = t.surface;
+      ctx.stroke();
+    }
+  });
+
+  if (!look.showValues) return;
+  ctx.font = sans(700, valueSize);
+  ctx.fillStyle = t.ink;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  // Value at each line's end; ends too close to another one are left to the legend.
+  const placed: number[] = [];
+  p.series.forEach((s, j) => {
+    const i = s.values
+      .map((v, idx) => (v === null ? -1 : idx))
+      .filter((idx) => idx >= 0)
+      .pop();
+    if (i === undefined) return;
+    const y = yOf(s.values[i]!);
+    if (placed.some((py) => Math.abs(py - y) < valueSize * 1.1)) return;
+    placed.push(y);
+    ctx.fillText(ends[j]!, xOf(i) + 16, y);
+  });
+  // One series: also the highest point, if it isn't the last.
+  if (p.series.length === 1) {
+    const values = p.series[0]!.values;
+    let top = -1;
+    values.forEach((v, i) => {
+      if (v !== null && (top < 0 || v > values[top]!)) top = i;
+    });
+    const lastIdx = values
+      .map((v, i) => (v === null ? -1 : i))
+      .filter((i) => i >= 0)
+      .pop();
+    if (top >= 0 && top !== lastIdx) {
+      ctx.textAlign = top === 0 ? 'left' : 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(formatValue(values[top]!, look), xOf(top), yOf(values[top]!) - 14);
+    }
+  }
+}
+
+/** Pie or donut with a legend of names, amounts and shares. */
+function drawPie(
+  ctx: CanvasRenderingContext2D,
+  slices: Slice[],
+  look: GraphLook,
+  t: Theme,
+  box: Box,
+  donut: boolean,
+) {
+  const total = slices.reduce((n, s) => n + s.value, 0);
+  const pct = (v: number) => {
+    const p = (v / total) * 100;
+    return `${p < 10 && p !== 0 ? p.toFixed(1).replace(/\.0$/, '') : Math.round(p)}%`;
+  };
+  const side = look.shape === 'wide';
+  const cols = !side && slices.length > 4 ? 2 : 1;
+  const rowH = 46;
+  const legendRows = Math.ceil(slices.length / cols);
+  const legendH = legendRows * rowH;
+
+  let cx: number, cy: number, r: number;
+  let legend: Box;
+  if (side) {
+    r = Math.min(box.h / 2, box.w * 0.22);
+    cx = box.x + r;
+    cy = box.y + box.h / 2;
+    const lx = box.x + r * 2 + 56;
+    legend = { x: lx, y: cy - legendH / 2, w: box.x + box.w - lx, h: legendH };
+  } else {
+    r = Math.min(box.w / 2, (box.h - legendH - 40) / 2);
+    cx = box.x + box.w / 2;
+    cy = box.y + r;
+    legend = { x: box.x, y: box.y + r * 2 + 40, w: box.w, h: legendH };
+  }
+
+  const inner = donut ? r * 0.58 : 0;
+  let a = -Math.PI / 2;
+  for (const s of slices) {
+    const sweep = (s.value / total) * Math.PI * 2;
+    ctx.beginPath();
+    if (donut) {
+      ctx.arc(cx, cy, r, a, a + sweep);
+      ctx.arc(cx, cy, inner, a + sweep, a, true);
+    } else {
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, a, a + sweep);
+    }
+    ctx.closePath();
+    ctx.fillStyle = s.color;
+    ctx.fill();
+    a += sweep;
+  }
+  // Surface-colored gaps between slices.
+  if (slices.length > 1) {
+    ctx.strokeStyle = t.surface;
+    ctx.lineWidth = 4;
+    a = -Math.PI / 2;
+    for (const s of slices) {
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+      ctx.lineTo(cx + Math.cos(a) * (r + 1), cy + Math.sin(a) * (r + 1));
+      ctx.stroke();
+      a += (s.value / total) * Math.PI * 2;
+    }
+  }
+
+  // Shares inside slices big enough to hold them.
+  if (look.showValues) {
+    const size = clamp(r * 0.11, 16, 34);
+    ctx.font = sans(700, size);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const mid = donut ? (inner + r) / 2 : r * 0.64;
+    a = -Math.PI / 2;
+    for (const s of slices) {
+      const sweep = (s.value / total) * Math.PI * 2;
+      const text = pct(s.value);
+      const w = ctx.measureText(text).width;
+      // Room along the arc and across the ring.
+      if (sweep * mid > w + 16 && (!donut || r - inner > size + 8)) {
+        ctx.fillStyle = t.onFill(s.color);
+        ctx.fillText(text, cx + Math.cos(a + sweep / 2) * mid, cy + Math.sin(a + sweep / 2) * mid);
+      }
+      a += sweep;
+    }
+  }
+
+  if (donut) {
+    const big = clamp(r * 0.26, 24, 96);
+    ctx.font = sans(700, big);
+    const text = formatValue(total, look);
+    const scaleDown = Math.min(1, (inner * 1.6) / ctx.measureText(text).width);
+    ctx.font = sans(700, big * scaleDown);
+    ctx.fillStyle = t.ink;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(text, cx, cy + big * scaleDown * 0.3);
+    ctx.font = sans(500, clamp(r * 0.09, 16, 30));
+    ctx.fillStyle = t.ink2;
+    ctx.textBaseline = 'top';
+    ctx.fillText('Total', cx, cy + big * scaleDown * 0.3 + 12);
+  }
+
+  const colW = legend.w / cols;
+  slices.forEach((s, i) => {
+    const col = cols === 2 ? Math.floor(i / legendRows) : 0;
+    const row = cols === 2 ? i % legendRows : i;
+    const x = legend.x + col * colW;
+    const y = legend.y + row * rowH + rowH / 2;
+    const right = x + colW - (cols === 2 && col === 0 ? 32 : 0);
+    ctx.fillStyle = s.color;
+    swatch(ctx, x, y - 10);
+    const amount = `${formatValue(s.value, look)} · ${pct(s.value)}`;
+    ctx.font = sans(500, 24);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = t.ink2;
+    const amountW = ctx.measureText(amount).width;
+    ctx.fillText(amount, right, y);
+    ctx.font = sans(600, 26);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = t.ink;
+    ctx.fillText(fit(ctx, s.label, right - x - 32 - amountW - 16), x + 32, y);
+  });
+}
+
+// ── The whole picture ──────────────────────────────────────────────────────
+
+/** Draws the chart at `scale` (1 = 1080 wide). The canvas is cleared by the caller. */
+export function drawGraph(
+  ctx: CanvasRenderingContext2D,
+  data: GraphData,
+  look: GraphLook,
+  scale: number,
+): void {
+  const t = THEMES[look.theme];
+  const W = GRAPH_WIDTH;
+  const H = SHAPE_HEIGHT[look.shape];
+  const wide = look.shape === 'wide';
+  const pad = wide ? 44 : 64;
+
+  ctx.save();
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.fillStyle = t.surface;
+  ctx.fillRect(0, 0, W, H);
+
+  let y = pad;
+  const inner = W - pad * 2;
+  if (look.title.trim()) {
+    const size = wide ? 48 : 60;
+    ctx.font = toCssFont(getFont(look.fontId), size);
+    ctx.fillStyle = t.ink;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    for (const line of wrap(ctx, look.title.trim(), inner, wide ? 1 : 2)) {
+      ctx.fillText(line, pad, y);
+      y += size * 1.18;
+    }
+    y += 6;
+  }
+  if (look.subtitle.trim()) {
+    const size = wide ? 24 : 28;
+    ctx.font = sans(500, size);
+    ctx.fillStyle = t.ink2;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    for (const line of wrap(ctx, look.subtitle.trim(), inner, wide ? 1 : 2)) {
+      ctx.fillText(line, pad, y);
+      y += size * 1.3;
+    }
+  }
+  y += wide ? 20 : 32;
+
+  const pie = look.type === 'pie' || look.type === 'donut';
+  const p = prepare(data, look, t);
+
+  // Legend: only with two or more series (a single one is named by the title).
+  if (!pie && p.series.length > 1) {
+    ctx.font = sans(500, 24);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    let x = pad;
+    for (const s of p.series) {
+      const w = 20 + 10 + ctx.measureText(s.name).width;
+      if (x > pad && x + w > W - pad) {
+        x = pad;
+        y += 36;
+      }
+      ctx.fillStyle = s.color;
+      swatch(ctx, x, y + 4);
+      ctx.fillStyle = t.ink2;
+      ctx.fillText(fit(ctx, s.name, W - pad - x - 30), x + 30, y + 15);
+      x += w + 32;
+    }
+    y += 36 + (wide ? 12 : 20);
+  }
+
+  let bottom = H - pad;
+  if (look.source.trim()) {
+    ctx.font = sans(400, 22);
+    ctx.fillStyle = t.ink2;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(fit(ctx, look.source.trim(), inner), pad, bottom);
+    bottom -= 22 + (wide ? 18 : 28);
+  }
+
+  const box: Box = { x: pad, y, w: inner, h: Math.max(60, bottom - y) };
+  const slices = pie ? slicesOf(data, look, t) : [];
+  const hasData = pie
+    ? slices.length > 0
+    : p.labels.length > 0 && p.series.some((s) => s.values.some((v) => v !== null));
+
+  if (!hasData) {
+    ctx.font = sans(500, 28);
+    ctx.fillStyle = t.ink2;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      pie ? 'Add numbers above zero in the Data tab' : 'Add names and numbers in the Data tab',
+      W / 2,
+      box.y + box.h / 2,
+    );
+  } else if (look.type === 'bar') drawBars(ctx, p, look, t, box);
+  else if (look.type === 'column') drawColumns(ctx, p, look, t, box);
+  else if (look.type === 'line') drawLines(ctx, p, look, t, box);
+  else drawPie(ctx, slices, look, t, box, look.type === 'donut');
+
+  ctx.restore();
+}
+
+/** Waits for the chart's fonts so the first drawing uses them. */
+export async function loadGraphFonts(look: GraphLook): Promise<void> {
+  if (!('fonts' in document)) return;
+  await Promise.all([
+    document.fonts.load(toCssFont(getFont(look.fontId), 40), look.title || 'A'),
+    document.fonts.load(sans(400, 20), 'A'),
+    document.fonts.load(sans(500, 20), 'A'),
+    document.fonts.load(sans(600, 20), 'A'),
+    document.fonts.load(sans(700, 20), 'A'),
+  ]).catch(() => undefined);
+}
+
+/** The chart as a canvas `width` pixels wide. */
+export async function renderGraph(
+  data: GraphData,
+  look: GraphLook,
+  width: number,
+): Promise<HTMLCanvasElement> {
+  await loadGraphFonts(look);
+  const height = SHAPE_HEIGHT[look.shape];
+  let scale = width / GRAPH_WIDTH;
+  if (height * scale > MAX_CANVAS_SIDE) scale = MAX_CANVAS_SIDE / height;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(GRAPH_WIDTH * scale);
+  canvas.height = Math.round(height * scale);
+  drawGraph(canvas.getContext('2d')!, data, look, scale);
+  return canvas;
+}

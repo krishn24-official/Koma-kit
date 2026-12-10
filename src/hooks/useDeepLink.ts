@@ -5,6 +5,7 @@ import { useChartStore } from '@/store/useChartStore';
 import { useMangaStore } from '@/store/useMangaStore';
 import { useFlipbookStore } from '@/store/useFlipbookStore';
 import { useTierStore } from '@/store/useTierStore';
+import { useGraphStore } from '@/store/useGraphStore';
 import { useFrameGrabStore } from '@/store/useFrameGrabStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
@@ -76,6 +77,7 @@ export function useDeepLink(): void {
     else if (open === 'passport') useUiStore.getState().setPassportPhoto(true);
     else if (open === 'compress') useUiStore.getState().setCompressImage(true);
     else if (open === 'tier') useTierStore.getState().open();
+    else if (open === 'graph') useGraphStore.getState().open();
     else if (open === 'manga') useMangaStore.getState().open();
     else if (open === 'flipbook') useFlipbookStore.getState().open();
     else if (open === 'frames') void useFrameGrabStore.getState().show();

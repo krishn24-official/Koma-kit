@@ -9,6 +9,7 @@ import { useChartStore } from '@/store/useChartStore';
 import { useMangaStore } from '@/store/useMangaStore';
 import { useFlipbookStore } from '@/store/useFlipbookStore';
 import { useTierStore } from '@/store/useTierStore';
+import { useGraphStore } from '@/store/useGraphStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useUiStore } from '@/store/useUiStore';
 import { goHome } from '@/store/navigation';
@@ -21,11 +22,19 @@ export function Header() {
   const gifOpen = useGifStore((s) => s.active);
   const chartOpen = useChartStore((s) => s.active);
   const tierOpen = useTierStore((s) => s.active);
+  const graphOpen = useGraphStore((s) => s.active);
   const mangaOpen = useMangaStore((s) => s.active);
   const flipbookOpen = useFlipbookStore((s) => s.active);
   // The card sheet, mosaic and GIF maker have no Reset/Save (they save themselves or aren't designs).
   const otherMode =
-    sheetOpen || mosaicOpen || gifOpen || chartOpen || tierOpen || mangaOpen || flipbookOpen;
+    sheetOpen ||
+    mosaicOpen ||
+    gifOpen ||
+    chartOpen ||
+    tierOpen ||
+    graphOpen ||
+    mangaOpen ||
+    flipbookOpen;
   const atHome = useUiStore((s) => s.home) && !otherMode;
   const canUndo = useCanUndo();
   const canRedo = useCanRedo();

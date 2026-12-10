@@ -3,6 +3,7 @@ import {
   BookOpen,
   BookOpenText,
   CalendarDays,
+  ChartColumn,
   Clapperboard,
   FilePlus2,
   FileDown,
@@ -31,6 +32,7 @@ import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { useSheetStore } from '@/store/useSheetStore';
 import { useTemplatesStore } from '@/store/useTemplatesStore';
 import { useTierStore } from '@/store/useTierStore';
+import { useGraphStore } from '@/store/useGraphStore';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 
@@ -62,6 +64,12 @@ const TOOLS: Tool[] = [
     title: 'Tier list',
     text: 'Search shows or characters, drag them into S to D',
     open: () => useTierStore.getState().open(),
+  },
+  {
+    icon: ChartColumn,
+    title: 'Bar, line & pie chart',
+    text: 'Box office, views or any numbers as a chart to post',
+    open: () => useGraphStore.getState().open(),
   },
   {
     icon: CalendarDays,

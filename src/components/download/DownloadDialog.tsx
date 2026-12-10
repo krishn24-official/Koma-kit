@@ -6,12 +6,14 @@ import { ChartDownloadOptions } from '@/components/chart/ChartDownloadOptions';
 import { GifDownloadOptions } from '@/components/gif/GifDownloadOptions';
 import { MosaicDownloadOptions } from '@/components/mosaic/MosaicDownloadOptions';
 import { TierDownloadOptions } from '@/components/tier/TierDownloadOptions';
+import { GraphDownloadOptions } from '@/components/graph/GraphDownloadOptions';
 import { MangaDownloadOptions } from '@/components/manga/MangaDownloadOptions';
 import { FlipbookDownloadOptions } from '@/components/flipbook/FlipbookDownloadOptions';
 import { useFlipbookStore } from '@/store/useFlipbookStore';
 import { useChartStore } from '@/store/useChartStore';
 import { useMangaStore } from '@/store/useMangaStore';
 import { useTierStore } from '@/store/useTierStore';
+import { useGraphStore } from '@/store/useGraphStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
@@ -33,6 +35,7 @@ export function DownloadDialog() {
   const gifOpen = useGifStore((s) => s.active);
   const chartOpen = useChartStore((s) => s.active);
   const tierOpen = useTierStore((s) => s.active);
+  const graphOpen = useGraphStore((s) => s.active);
   const mangaOpen = useMangaStore((s) => s.active);
   const flipbookOpen = useFlipbookStore((s) => s.active);
 
@@ -68,17 +71,19 @@ export function DownloadDialog() {
               ? 'Download flipbook'
               : mangaOpen
                 ? 'Download video or panels'
-                : tierOpen
-                  ? 'Download tier list'
-                  : chartOpen
-                    ? 'Download chart'
-                    : gifOpen
-                      ? 'Download GIF'
-                      : mosaicOpen
-                        ? 'Download mosaic'
-                        : sheetOpen
-                          ? 'Download sheet'
-                          : 'Download'}
+                : graphOpen
+                  ? 'Download chart'
+                  : tierOpen
+                    ? 'Download tier list'
+                    : chartOpen
+                      ? 'Download chart'
+                      : gifOpen
+                        ? 'Download GIF'
+                        : mosaicOpen
+                          ? 'Download mosaic'
+                          : sheetOpen
+                            ? 'Download sheet'
+                            : 'Download'}
           </h2>
           <IconButton label="Close" icon={<X />} onClick={close} />
         </div>
@@ -87,6 +92,8 @@ export function DownloadDialog() {
             <FlipbookDownloadOptions onDone={close} />
           ) : mangaOpen ? (
             <MangaDownloadOptions onDone={close} />
+          ) : graphOpen ? (
+            <GraphDownloadOptions onDone={close} />
           ) : tierOpen ? (
             <TierDownloadOptions onDone={close} />
           ) : chartOpen ? (
