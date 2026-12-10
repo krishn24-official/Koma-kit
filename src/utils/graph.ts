@@ -307,6 +307,27 @@ interface Prepared {
   series: Series[];
 }
 
+/**
+ * One row with several number columns (one movie, day by day) is drawn with each column as
+ * its own bar, slice or point: Day 1, Day 2… A race keeps the table as it is.
+ */
+export function oneRowAcross(data: GraphData): boolean {
+  return data.rows.length === 1 && data.series.length > 1;
+}
+
+function stillData(data: GraphData): GraphData {
+  if (!oneRowAcross(data)) return data;
+  const row = data.rows[0]!;
+  return {
+    series: [row.label.trim() || 'Value'],
+    rows: data.series.slice(0, MAX_ROWS).map((name, i) => ({
+      id: `${row.id}-${i}`,
+      label: name,
+      values: [row.values[i] ?? ''],
+    })),
+  };
+}
+
 function prepare(data: GraphData, look: GraphLook, theme: Theme): Prepared {
   const k = Math.min(MAX_SERIES, data.series.length);
   const scale = unitScale(look);
@@ -1215,7 +1236,9 @@ export function drawGraph(
   y += wide ? 20 : 32;
 
   const pie = look.type === 'pie' || look.type === 'donut';
-  const p = prepare(data, look, t);
+  // Still charts: a single row's columns become the bars (a race reads the table as it is).
+  const still = look.type === 'race' ? data : stillData(data);
+  const p = prepare(still, look, t);
 
   // Legend: only with two or more series (a single one is named by the title).
   if (!pie && look.type !== 'race' && p.series.length > 1) {
@@ -1249,7 +1272,7 @@ export function drawGraph(
   }
 
   const box: Box = { x: pad, y, w: inner, h: Math.max(60, bottom - y) };
-  const slices = pie ? slicesOf(data, look, t) : [];
+  const slices = pie ? slicesOf(still, look, t) : [];
   const hasData = pie
     ? slices.length > 0
     : look.type === 'race'

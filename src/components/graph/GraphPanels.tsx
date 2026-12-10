@@ -177,11 +177,13 @@ export function GraphDataPanel() {
         <p className="mt-2 text-xs text-neutral-500">
           {race
             ? 'Each moment is a number column: the bars race from the first to the last.'
-            : k > MAX_SERIES
-              ? `This chart draws the first ${MAX_SERIES} columns; the race video uses all ${k}.`
-              : k > 1
-                ? 'Each column is a colored bar or line, e.g. two movies day by day.'
-                : null}
+            : data.rows.length === 1 && k > 1
+              ? `With one row, each column is its own bar: ${data.series[0] || 'Column 1'}, ${data.series[1] || 'Column 2'}…`
+              : k > MAX_SERIES
+                ? `This chart draws the first ${MAX_SERIES} columns; the race video uses all ${k}.`
+                : k > 1
+                  ? 'Each column is a colored bar or line, e.g. two movies day by day.'
+                  : null}
         </p>
       </PanelSection>
 
