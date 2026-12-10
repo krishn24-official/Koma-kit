@@ -398,7 +398,7 @@ export function GraphDataPanel() {
         </p>
         {pictureRow && (
           <GraphPictureDialog
-            name={pictureRow.label}
+            heading={`Picture for ${pictureRow.label.trim() || 'this row'}`}
             hasPicture={!!pictureRow.picture}
             onPick={(picture) => store.setPicture(pictureRow.id, picture)}
             onRemove={() => store.setPicture(pictureRow.id, undefined)}
@@ -946,7 +946,7 @@ function BackgroundPicker() {
       )}
       {open && (
         <GraphPictureDialog
-          name={look.title}
+          heading="Background picture"
           hasPicture={!!look.background}
           onPick={(background) => update({ background })}
           onRemove={() => update({ background: '' })}
