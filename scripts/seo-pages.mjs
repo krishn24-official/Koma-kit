@@ -754,8 +754,8 @@ const PAGES = [
         'Type 1,234, 1.2M, 850K, 80 L or 1.5 Cr. Show them as 1,234,567, as 1.2M, or in lakh and crore, with ₹, $ or % added.',
       ],
       [
-        'Paste from a spreadsheet',
-        'Copy cells from Google Sheets or Excel, or type a name and a number on each line.',
+        'Paste or import',
+        'Copy cells from a spreadsheet, open a CSV or Excel file, or paste a Google Sheets link. Or type a name and a number on each line.',
       ],
       [
         'Compare side by side',
@@ -775,7 +775,11 @@ const PAGES = [
       ],
       [
         'Ready-made starters',
-        'Start from day-wise box office, views per episode, poll results, a top ranking or a bar chart race, and keep as many charts as you like in this browser.',
+        'Start from day-wise box office, views per episode, poll results, a top ranking, a bar chart race or a milestone counter, and keep as many charts as you like in this browser.',
+      ],
+      [
+        'Target lines and counters',
+        'Draw a dashed line at a record or a club, like ₹100 Cr. Or make one big number count up to a milestone, with its poster.',
       ],
       [
         'Download or keep editing',
@@ -783,7 +787,7 @@ const PAGES = [
       ],
       [
         'Animated MP4 and GIF',
-        'Download any chart as a video of it growing in: bars rise, lines draw, pies sweep round and the numbers count up. Add your own music to the MP4, or save a GIF. Numbers over time can also become a bar chart race.',
+        'Download any chart as a video of it growing in: bars rise, lines draw, pies sweep round and the numbers count up. Grow all at once or one day after another, add an intro card and a caption for each day, and your own music, in 9:16 for Reels and Shorts. Or save a GIF. Numbers over time can also become a bar chart race.',
       ],
     ],
     steps: [
@@ -792,6 +796,10 @@ const PAGES = [
       'Pick a chart type and download.',
     ],
     faq: [
+      [
+        'Can I make a chart for Instagram Reels or YouTube Shorts?',
+        'Yes. Under Look, pick Story (9:16): the video is 1080 × 1920 with room at the top and bottom for the app’s buttons.',
+      ],
       [
         'How do I make a box office collection chart?',
         'Type each movie and its collection, tap ₹ Cr under Numbers, and choose Bars with High → low order. Numbers like 500 or 500 Cr are both read as ₹500 Cr.',

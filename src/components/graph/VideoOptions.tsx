@@ -239,7 +239,7 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
         {duration.toFixed(1)} s · {size.width}×{size.height}
         {gif ? ` · ${GIF_FPS} fps` : ''}
       </p>
-      {!race && <GrowControls />}
+      <GrowControls />
       {gif ? (
         <SegmentedControl
           ariaLabel="GIF size"

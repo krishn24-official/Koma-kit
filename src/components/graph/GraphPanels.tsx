@@ -12,6 +12,9 @@ import {
   ClipboardPaste,
   Sparkles,
   Download,
+  FileSpreadsheet,
+  Hash,
+  Link,
   ImagePlus,
   Palette,
   Plus,
@@ -20,16 +23,18 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FontPicker } from '@/components/panels/FontPicker';
 import { Button } from '@/components/ui/Button';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
+import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { PanelSection } from '@/components/ui/PanelSection';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Toggle } from '@/components/ui/Toggle';
 import { useGraphStore } from '@/store/useGraphStore';
 import { GraphChartList } from './GraphChartList';
 import { GraphPictureDialog } from './GraphPictureDialog';
+import { GraphCaptions } from './GraphCaptions';
 import { GrowControls } from './GrowControls';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
@@ -54,6 +59,7 @@ const TYPES: ReadonlyArray<{ value: GraphType; label: string; icon: LucideIcon }
   { value: 'pie', label: 'Pie', icon: ChartPie },
   { value: 'donut', label: 'Donut', icon: Circle },
   { value: 'race', label: 'Race video', icon: ChartBarDecreasing },
+  { value: 'counter', label: 'Counter', icon: Hash },
 ];
 
 const TYPE_HINT: Record<GraphType, string> = {
@@ -62,6 +68,8 @@ const TYPE_HINT: Record<GraphType, string> = {
   line: 'Shows change over time: days, weeks, episodes.',
   pie: 'Parts of a whole, from the first number column. Up to 8 slices; the rest become "Other".',
   donut: 'Parts of a whole with the total in the middle. Up to 8 slices.',
+  counter:
+    'One big number counting up, with its name and picture: a milestone like ₹1,000 Cr. Uses the first row; its numbers are added up.',
   race: 'A video of bars overtaking each other as the numbers grow. Each row is a bar; each number column is a moment (Day 1, Day 2…).',
 };
 
@@ -99,6 +107,7 @@ const SHAPES = [
   { value: 'square', label: 'Square', hint: '1:1' },
   { value: 'portrait', label: 'Tall', hint: '4:5' },
   { value: 'wide', label: 'Wide', hint: '16:9' },
+  { value: 'story', label: 'Story', hint: '9:16' },
 ] as const;
 
 const THEME_OPTIONS = [
@@ -124,19 +133,60 @@ export function GraphDataPanel() {
   const maxColumns = race ? MAX_COLUMNS : MAX_SERIES;
   const bad = (text: string) => text.trim() !== '' && parseValue(text) === null;
 
-  const applyPasted = () => {
-    const { rows, series } = parsePasted(pasted);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetLink, setSheetLink] = useState('');
+  const [importing, setImporting] = useState<'file' | 'sheet' | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  /** Uses a table (as pasting text); false when there was nothing in it. */
+  const applyTable = (text: string, from: string) => {
+    const { rows, series } = parsePasted(text);
     if (rows.length === 0) {
       useUiStore
         .getState()
-        .showToast('Nothing to use: paste one name and number per line', 'error');
-      return;
+        .showToast(`Nothing to use in ${from}: one name and number per line`, 'error');
+      return false;
     }
     store.replaceRows(rows, series);
+    useUiStore.getState().showToast(`Added ${rows.length} rows from ${from}`, 'success');
+    return true;
+  };
+
+  const applyPasted = () => {
+    if (!applyTable(pasted, 'the pasted text')) return;
     setPasted('');
     setPasteOpen(false);
-    useUiStore.getState().showToast(`Added ${rows.length} rows`, 'success');
   };
+
+  const importFrom = async (kind: 'file' | 'sheet', read: () => Promise<string>, from: string) => {
+    if (data.rows.some((r) => r.label.trim() || r.values.some((v) => v.trim()))) {
+      if (!window.confirm(`Replace your rows with ${from}?`)) return;
+    }
+    setImporting(kind);
+    try {
+      if (applyTable(await read(), from) && kind === 'sheet') setSheetOpen(false);
+    } catch (error) {
+      useUiStore
+        .getState()
+        .showToast(error instanceof Error ? error.message : "Couldn't read that table", 'error');
+    } finally {
+      setImporting(null);
+    }
+  };
+
+  const openFile = (file: File) =>
+    void importFrom(
+      'file',
+      async () => (await import('@/utils/tableImport')).readTableFile(file),
+      file.name,
+    );
+
+  const openSheet = () =>
+    void importFrom(
+      'sheet',
+      async () => (await import('@/utils/tableImport')).fetchGoogleSheet(sheetLink.trim()),
+      'the sheet',
+    );
 
   return (
     <div className="space-y-6">
@@ -321,7 +371,7 @@ export function GraphDataPanel() {
         )}
       </PanelSection>
 
-      <PanelSection title="Paste from a spreadsheet">
+      <PanelSection title="Paste or import">
         {pasteOpen ? (
           <div className="space-y-2">
             <TextArea
@@ -356,6 +406,55 @@ export function GraphDataPanel() {
             </Button>
             <Button
               size="sm"
+              icon={<FileSpreadsheet />}
+              loading={importing === 'file'}
+              disabled={importing !== null}
+              onClick={() => fileRef.current?.click()}
+            >
+              Open a file
+            </Button>
+            <Button
+              size="sm"
+              icon={<Link />}
+              variant={sheetOpen ? 'primary' : undefined}
+              onClick={() => setSheetOpen((v) => !v)}
+            >
+              Sheets link
+            </Button>
+            {sheetOpen && (
+              <div className="col-span-2 space-y-2 rounded-lg border border-neutral-800 p-2">
+                <TextInput
+                  aria-label="Google Sheets link"
+                  value={sheetLink}
+                  placeholder="https://docs.google.com/spreadsheets/d/…"
+                  onChange={(e) => setSheetLink(e.target.value)}
+                />
+                <Button
+                  size="sm"
+                  fullWidth
+                  variant="primary"
+                  loading={importing === 'sheet'}
+                  disabled={!sheetLink.trim() || importing !== null}
+                  onClick={openSheet}
+                >
+                  Use this sheet
+                </Button>
+                <p className="text-xs text-neutral-500">
+                  The sheet must be shared as &quot;Anyone with the link can view&quot;. The first
+                  tab is used, or the tab open in the link.
+                </p>
+              </div>
+            )}
+            <Button
+              size="sm"
+              icon={<ArrowLeftRight />}
+              disabled={data.rows.length === 0}
+              onClick={store.swapRowsColumns}
+            >
+              Swap rows/cols
+            </Button>
+            <Button
+              size="sm"
               variant="danger"
               onClick={() => {
                 if (window.confirm('Remove every row?')) store.clearRows();
@@ -363,15 +462,13 @@ export function GraphDataPanel() {
             >
               Clear rows
             </Button>
-            <Button
-              size="sm"
-              icon={<ArrowLeftRight />}
-              className="col-span-2"
-              disabled={data.rows.length === 0}
-              onClick={store.swapRowsColumns}
-            >
-              Swap rows and columns
-            </Button>
+            <HiddenFileInput
+              ref={fileRef}
+              accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain"
+              onFiles={([file]) => {
+                if (file) openFile(file);
+              }}
+            />
           </div>
         )}
       </PanelSection>
@@ -405,6 +502,7 @@ export function GraphChartPanel() {
     .join(', ');
   const pie = look.type === 'pie' || look.type === 'donut';
   const race = look.type === 'race';
+  const counter = look.type === 'counter';
   const categories = categoriesOf(data, look);
   // Colors a still chart shows: the number columns, or the rows when they're turned.
   const colorsShown = Math.min(
@@ -567,7 +665,7 @@ export function GraphChartPanel() {
             checked={look.showValues}
             onChange={(showValues) => update({ showValues })}
           />
-          {!pie && (
+          {!pie && !counter && (
             <Toggle
               label="Add up as it goes"
               checked={look.cumulative}
@@ -580,9 +678,9 @@ export function GraphChartPanel() {
               2…).
             </p>
           )}
-          {!race && (
+          {!counter && (
             <Toggle
-              label="Total under the title"
+              label={race ? 'Total in the corner' : 'Total under the title'}
               checked={look.showTotal}
               onChange={(showTotal) => update({ showTotal })}
             />
@@ -610,45 +708,82 @@ export function GraphChartPanel() {
         </div>
       </PanelSection>
 
-      <PanelSection title="Highlight">
-        <div className="space-y-3">
-          <select
-            aria-label="Highlight one"
-            value={categories.includes(look.highlight) ? look.highlight : ''}
-            onChange={(e) => update({ highlight: e.target.value })}
-            className="h-10 w-full rounded-lg border border-neutral-700 bg-neutral-800/60 px-2 text-sm text-neutral-100 focus:border-brand-500 focus:outline-none"
-          >
-            <option value="">Nothing highlighted</option>
-            {categories.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <Field label="Note">
-            {(id) => (
-              <TextInput
-                id={id}
-                value={look.note}
-                maxLength={60}
-                placeholder="e.g. Biggest opening day"
-                onChange={(e) => update({ note: e.target.value })}
-              />
-            )}
-          </Field>
-          <p className="text-xs text-neutral-500">
-            {look.highlight && categories.includes(look.highlight)
-              ? look.type === 'line'
-                ? 'A line marks it, with the note on top.'
-                : pie || race
-                  ? 'The rest turn gray; the note goes under the title.'
-                  : 'The rest turn gray; the note sits by it.'
-              : 'Pick one to keep in color and gray out the rest. A note without one goes under the title.'}
+      {!pie && !counter && (
+        <PanelSection title="Target line">
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="At">
+              {(id) => (
+                <TextInput
+                  id={id}
+                  value={look.target}
+                  placeholder="e.g. 100"
+                  onChange={(e) => update({ target: e.target.value })}
+                  className={cn(
+                    look.target.trim() && parseValue(look.target) === null && 'border-red-500',
+                  )}
+                />
+              )}
+            </Field>
+            <Field label="Name">
+              {(id) => (
+                <TextInput
+                  id={id}
+                  value={look.targetLabel}
+                  maxLength={40}
+                  placeholder="e.g. ₹100 Cr club"
+                  onChange={(e) => update({ targetLabel: e.target.value })}
+                />
+              )}
+            </Field>
+          </div>
+          <p className="mt-2 text-xs text-neutral-500">
+            A dashed line to compare with: a record, a club, a goal.
+            {race && ' In a race it appears once the leader reaches it.'}
           </p>
-        </div>
-      </PanelSection>
+        </PanelSection>
+      )}
 
-      {!race && data.rows.length > 1 && moments > 1 && (
+      {!counter && (
+        <PanelSection title="Highlight">
+          <div className="space-y-3">
+            <select
+              aria-label="Highlight one"
+              value={categories.includes(look.highlight) ? look.highlight : ''}
+              onChange={(e) => update({ highlight: e.target.value })}
+              className="h-10 w-full rounded-lg border border-neutral-700 bg-neutral-800/60 px-2 text-sm text-neutral-100 focus:border-brand-500 focus:outline-none"
+            >
+              <option value="">Nothing highlighted</option>
+              {categories.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <Field label="Note">
+              {(id) => (
+                <TextInput
+                  id={id}
+                  value={look.note}
+                  maxLength={60}
+                  placeholder="e.g. Biggest opening day"
+                  onChange={(e) => update({ note: e.target.value })}
+                />
+              )}
+            </Field>
+            <p className="text-xs text-neutral-500">
+              {look.highlight && categories.includes(look.highlight)
+                ? look.type === 'line'
+                  ? 'A line marks it, with the note on top.'
+                  : pie || race
+                    ? 'The rest turn gray; the note goes under the title.'
+                    : 'The rest turn gray; the note sits by it.'
+                : 'Pick one to keep in color and gray out the rest. A note without one goes under the title.'}
+            </p>
+          </div>
+        </PanelSection>
+      )}
+
+      {!race && !counter && data.rows.length > 1 && moments > 1 && (
         <PanelSection title={pie ? 'Slices' : 'Along the bottom'}>
           <SegmentedControl
             ariaLabel={pie ? 'Slices' : 'Along the bottom'}
@@ -668,13 +803,15 @@ export function GraphChartPanel() {
         </PanelSection>
       )}
 
-      {!race && (
-        <PanelSection title="Video animation">
-          <GrowControls />
-        </PanelSection>
-      )}
+      <PanelSection title="Video animation">
+        <GrowControls />
+      </PanelSection>
 
-      {look.type !== 'line' && !pie && !race && (
+      <PanelSection title="Video captions">
+        <GraphCaptions />
+      </PanelSection>
+
+      {look.type !== 'line' && !pie && !race && !counter && (
         <PanelSection title="Order">
           <SegmentedControl
             ariaLabel="Order"
@@ -696,7 +833,7 @@ export function GraphLookPanel() {
   const pie = look.type === 'pie' || look.type === 'donut';
   const race = look.type === 'race';
   const colors = THEMES[look.theme].series;
-  const oneColor = race ? !look.colorEach : k === 1 && !pie;
+  const oneColor = race ? !look.colorEach : look.type === 'counter' || (k === 1 && !pie);
   return (
     <div className="space-y-6">
       <PanelSection title="Size">

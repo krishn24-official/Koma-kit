@@ -157,6 +157,25 @@ export const GRAPH_STARTERS: GraphStarter[] = [
     }),
   },
   {
+    id: 'milestone',
+    name: 'Milestone counter',
+    description: 'One big number counting up, with a poster',
+    make: () => ({
+      data: table(['Collection'], [['Movie', [1000]]]),
+      look: {
+        ...DEFAULT_LOOK,
+        type: 'counter',
+        shape: 'story',
+        title: 'Fastest to ₹1,000 Cr',
+        subtitle: 'Made-up number: type your own in the Data tab',
+        prefix: '₹',
+        suffix: ' Cr',
+        numberStyle: 'full',
+        growSeconds: 3.5,
+      },
+    }),
+  },
+  {
     id: 'blank',
     name: 'Blank',
     description: 'An empty table to fill in',

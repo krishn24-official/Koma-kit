@@ -13,6 +13,13 @@ const GROW_TIMES = [
   { value: 3.5, label: 'Slow', hint: '3.5 s' },
 ] as const;
 
+const HOLDS = [
+  { value: 0, label: 'None' },
+  { value: 1, label: '1 s' },
+  { value: 2.5, label: '2.5 s' },
+  { value: 5, label: '5 s' },
+] as const;
+
 const ITEM_TIMES = [
   { value: 0.3, label: 'Fast', hint: '0.3 s' },
   { value: 0.6, label: 'Normal', hint: '0.6 s' },
@@ -20,24 +27,41 @@ const ITEM_TIMES = [
   { value: 1.5, label: 'Slower', hint: '1.5 s' },
 ] as const;
 
-/** How a still chart grows in its video: together or one by one, and how fast. */
+/** How the video moves: a still chart grows together or one by one, and how fast; how
+ * long the end stays (a race's speed is under Chart → Race). */
 export function GrowControls() {
   const data = useGraphStore((s) => s.data);
   const look = useGraphStore((s) => s.look);
   const update = useGraphStore((s) => s.updateLook);
-  const oneByOne = look.growStyle === 'oneByOne';
+  const race = look.type === 'race';
+  const counter = look.type === 'counter';
+  const oneByOne = look.growStyle === 'oneByOne' && !counter;
   const items = growItems(data, look);
+  const hold = (
+    <div>
+      <p className="mb-1.5 text-sm text-neutral-300">Stay at the end</p>
+      <SegmentedControl
+        ariaLabel="Stay at the end"
+        options={HOLDS}
+        value={look.holdSeconds as (typeof HOLDS)[number]['value']}
+        onChange={(holdSeconds) => update({ holdSeconds })}
+      />
+    </div>
+  );
+  if (race) return hold;
   return (
     <div className="space-y-3">
-      <div>
-        <p className="mb-1.5 text-sm text-neutral-300">How it grows</p>
-        <SegmentedControl
-          ariaLabel="How it grows"
-          options={STYLES}
-          value={look.growStyle}
-          onChange={(growStyle) => update({ growStyle })}
-        />
-      </div>
+      {!counter && (
+        <div>
+          <p className="mb-1.5 text-sm text-neutral-300">How it grows</p>
+          <SegmentedControl
+            ariaLabel="How it grows"
+            options={STYLES}
+            value={look.growStyle}
+            onChange={(growStyle) => update({ growStyle })}
+          />
+        </div>
+      )}
       <div>
         <p className="mb-1.5 text-sm text-neutral-300">
           {oneByOne ? 'Time for each one' : 'Growing time'}
@@ -58,10 +82,13 @@ export function GrowControls() {
           />
         )}
       </div>
+      {hold}
       <p className="text-xs text-neutral-500">
-        {oneByOne
-          ? `Each grows and counts up before the next starts: ${items} × ${look.itemSeconds} s = ${growTime(data, look).toFixed(1)} s, then the finished chart stays for a moment.`
-          : 'Everything grows at once, then the finished chart stays for a moment.'}{' '}
+        {counter
+          ? 'The number counts up, then stays.'
+          : oneByOne
+            ? `Each grows and counts up before the next starts: ${items} × ${look.itemSeconds} s = ${growTime(data, look).toFixed(1)} s.`
+            : 'Everything grows at once.'}{' '}
         Press play under the chart to watch.
       </p>
     </div>
