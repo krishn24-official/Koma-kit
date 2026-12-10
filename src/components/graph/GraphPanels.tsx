@@ -35,6 +35,7 @@ import {
   MAX_SERIES,
   parsePasted,
   parseValue,
+  stillAcross,
   THEMES,
   type GraphLook,
   type GraphType,
@@ -107,6 +108,7 @@ const ICON_BTN =
 export function GraphDataPanel() {
   const data = useGraphStore((s) => s.data);
   const race = useGraphStore((s) => s.look.type === 'race');
+  const across = useGraphStore((s) => stillAcross(s.data, s.look));
   const store = useGraphStore.getState();
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasted, setPasted] = useState('');
@@ -177,10 +179,12 @@ export function GraphDataPanel() {
         <p className="mt-2 text-xs text-neutral-500">
           {race
             ? 'Each moment is a number column: the bars race from the first to the last.'
-            : data.rows.length === 1 && k > 1
-              ? `With one row, each column is its own bar: ${data.series[0] || 'Column 1'}, ${data.series[1] || 'Column 2'}…`
+            : k > 1 && across === 'columns'
+              ? `${data.series[0] || 'Column 1'}, ${data.series[1] || 'Column 2'}… go along the bottom${
+                  data.rows.length > 1 ? '; each row is a color' : ''
+                }${data.rows.length > MAX_SERIES ? ` (the first ${MAX_SERIES} rows)` : ''}. Change it in the Chart tab.`
               : k > MAX_SERIES
-                ? `This chart draws the first ${MAX_SERIES} columns; the race video uses all ${k}.`
+                ? `This chart draws the first ${MAX_SERIES} columns as colors. To show them all, put the columns along the bottom in the Chart tab.`
                 : k > 1
                   ? 'Each column is a colored bar or line, e.g. two movies day by day.'
                   : null}
@@ -348,8 +352,18 @@ export function GraphDataPanel() {
 /** Chart type, titles, number format, order and value labels. */
 export function GraphChartPanel() {
   const look = useGraphStore((s) => s.look);
-  const moments = useGraphStore((s) => s.data.series.length);
+  const data = useGraphStore((s) => s.data);
+  const moments = data.series.length;
   const update = useGraphStore((s) => s.updateLook);
+  const across = stillAcross(data, look);
+  const rowNames = data.rows
+    .slice(0, 2)
+    .map((r, i) => r.label.trim() || `Row ${i + 1}`)
+    .join(', ');
+  const columnNames = data.series
+    .slice(0, 2)
+    .map((n, i) => n.trim() || `Column ${i + 1}`)
+    .join(', ');
   const pie = look.type === 'pie' || look.type === 'donut';
   const race = look.type === 'race';
   return (
@@ -517,6 +531,26 @@ export function GraphChartPanel() {
           />
         </div>
       </PanelSection>
+
+      {!race && data.rows.length > 1 && moments > 1 && (
+        <PanelSection title={pie ? 'Slices' : 'Along the bottom'}>
+          <SegmentedControl
+            ariaLabel={pie ? 'Slices' : 'Along the bottom'}
+            options={[
+              { value: 'rows', label: 'Rows', hint: rowNames },
+              { value: 'columns', label: 'Columns', hint: columnNames },
+            ]}
+            value={across}
+            onChange={(value) => update({ across: value })}
+          />
+          <p className="mt-2 text-xs text-neutral-500">
+            {across === 'columns'
+              ? `Each row is a color${data.rows.length > MAX_SERIES ? ` (the first ${MAX_SERIES})` : ''}.`
+              : `Each number column is a color${moments > MAX_SERIES ? ` (the first ${MAX_SERIES})` : ''}.`}
+            {pie && ' A pie shows the first color only.'}
+          </p>
+        </PanelSection>
+      )}
 
       {look.type !== 'line' && !pie && !race && (
         <PanelSection title="Order">

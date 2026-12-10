@@ -63,6 +63,8 @@ export interface GraphLook {
   colorEach: boolean;
   /** Grow video: seconds the chart takes to grow in. */
   growSeconds: number;
+  /** Still charts: rows or number columns along the bottom (auto picks; see stillAcross). */
+  across: 'auto' | Across;
 }
 
 export const SHAPE_HEIGHT: Record<GraphShape, number> = {
@@ -142,6 +144,7 @@ export const DEFAULT_LOOK: GraphLook = {
   stepSeconds: 1,
   colorEach: true,
   growSeconds: 2,
+  across: 'auto',
 };
 
 // ── Numbers ────────────────────────────────────────────────────────────────
@@ -308,22 +311,31 @@ interface Prepared {
 }
 
 /**
- * One row with several number columns (one movie, day by day) is drawn with each column as
- * its own bar, slice or point: Day 1, Day 2… A race keeps the table as it is.
+ * What a still chart puts along the bottom: the rows (movies), each number column a color;
+ * or the number columns (Day 1, Day 2…), each row a color.
  */
-export function oneRowAcross(data: GraphData): boolean {
-  return data.rows.length === 1 && data.series.length > 1;
+export type Across = 'rows' | 'columns';
+
+/**
+ * Auto: the number columns go along the bottom when there are more of them than rows, or
+ * more than fit as colors, as long as the rows fit as colors (two movies over six days).
+ */
+export function stillAcross(data: GraphData, look: Pick<GraphLook, 'across'>): Across {
+  if (look.across !== 'auto') return look.across;
+  const rows = data.rows.length;
+  const columns = data.series.length;
+  if (columns <= 1) return 'rows';
+  return (columns > rows || columns > MAX_SERIES) && rows <= MAX_SERIES ? 'columns' : 'rows';
 }
 
-function stillData(data: GraphData): GraphData {
-  if (!oneRowAcross(data)) return data;
-  const row = data.rows[0]!;
+/** The table turned so the number columns become the rows (and the rows the colors). */
+function turned(data: GraphData): GraphData {
   return {
-    series: [row.label.trim() || 'Value'],
-    rows: data.series.slice(0, MAX_ROWS).map((name, i) => ({
-      id: `${row.id}-${i}`,
+    series: data.rows.map((r, i) => r.label.trim() || `Row ${i + 1}`),
+    rows: data.series.slice(0, MAX_ROWS).map((name, j) => ({
+      id: `column-${j}`,
       label: name,
-      values: [row.values[i] ?? ''],
+      values: data.rows.map((r) => r.values[j] ?? ''),
     })),
   };
 }
@@ -1236,8 +1248,8 @@ export function drawGraph(
   y += wide ? 20 : 32;
 
   const pie = look.type === 'pie' || look.type === 'donut';
-  // Still charts: a single row's columns become the bars (a race reads the table as it is).
-  const still = look.type === 'race' ? data : stillData(data);
+  // Still charts may turn the table (a race reads it as it is).
+  const still = look.type !== 'race' && stillAcross(data, look) === 'columns' ? turned(data) : data;
   const p = prepare(still, look, t);
 
   // Legend: only with two or more series (a single one is named by the title).
