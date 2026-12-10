@@ -25,6 +25,24 @@ const STORAGE_KEY = 'graph-charts';
 const OLD_KEY = 'koma-graph';
 /** Charts kept at most (the oldest go first). */
 const MAX_CHARTS = 50;
+const STYLE_KEY = 'graph-style';
+
+/** What "My style" keeps: how a chart looks, not what it says. */
+const STYLE_FIELDS = [
+  'shape',
+  'theme',
+  'color',
+  'colorEach',
+  'fontId',
+  'background',
+  'backgroundStrength',
+  'sounds',
+  'source',
+] as const satisfies ReadonlyArray<keyof GraphLook>;
+export type GraphStyle = Pick<GraphLook, (typeof STYLE_FIELDS)[number]>;
+
+const styleOf = (look: GraphLook): GraphStyle =>
+  Object.fromEntries(STYLE_FIELDS.map((k) => [k, look[k]])) as GraphStyle;
 
 export interface SavedChart {
   id: string;
@@ -94,12 +112,18 @@ interface GraphStore {
   look: GraphLook;
   /** Music for the MP4 (this visit only: songs are too big to keep). */
   music: GraphMusic | null;
+  /** The look kept as "My style", to put on any chart in one tap. */
+  style: GraphStyle | null;
   /** Earlier states of the open chart, for undo (newest last), and undone ones for redo. */
   past: Snapshot[];
   future: Snapshot[];
 
   undo: () => void;
   redo: () => void;
+  /** Keeps the open chart's look as "My style". */
+  saveStyle: () => void;
+  /** Puts "My style" on the open chart. */
+  applyStyle: () => void;
   setMusic: (music: GraphMusic | null) => void;
   /** Opens the chart maker; resolves once the kept charts are read. */
   open: () => Promise<void>;
@@ -173,6 +197,13 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
 
   const load = async () => {
     try {
+      const style = (await runDb('kv', 'readonly', (store) => store.get(STYLE_KEY))) as
+        Partial<GraphStyle> | undefined;
+      if (style) set({ style: { ...styleOf(DEFAULT_LOOK), ...style } });
+    } catch {
+      // No style kept.
+    }
+    try {
       const saved = (await runDb('kv', 'readonly', (store) => store.get(STORAGE_KEY))) as
         Saved | undefined;
       const charts = (saved?.charts ?? [])
@@ -220,6 +251,7 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
     data: first.data,
     look: first.look,
     music: null,
+    style: null,
     past: [],
     future: [],
 
@@ -242,6 +274,19 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
     },
 
     setMusic: (music) => set({ music }),
+
+    saveStyle: () => {
+      const style = styleOf(get().look);
+      set({ style });
+      runDb('kv', 'readwrite', (store) => store.put(style, STYLE_KEY)).catch(() => {
+        useUiStore.getState().showToast("Couldn't keep the style in this browser", 'error');
+      });
+    },
+
+    applyStyle: () => {
+      const { style } = get();
+      if (style) get().updateLook(style);
+    },
 
     open: () => {
       useEditorStore.getState().clearSelection();

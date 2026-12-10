@@ -1,6 +1,6 @@
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useGraphStore } from '@/store/useGraphStore';
-import { growItems, growTime, type GrowStyle, isTimeline } from '@/utils/graph';
+import { growItems, growTime, type GrowStyle, isSingle, isTimeline } from '@/utils/graph';
 
 const STYLES = [
   { value: 'together', label: 'Together', hint: 'All at once' },
@@ -34,7 +34,7 @@ export function GrowControls() {
   const look = useGraphStore((s) => s.look);
   const update = useGraphStore((s) => s.updateLook);
   const race = isTimeline(look.type);
-  const counter = look.type === 'counter';
+  const counter = isSingle(look.type);
   const oneByOne = look.growStyle === 'oneByOne' && !counter;
   const items = growItems(data, look);
   const hold = (
@@ -85,10 +85,14 @@ export function GrowControls() {
       {hold}
       <p className="text-xs text-neutral-500">
         {counter
-          ? 'The number counts up, then stays.'
-          : oneByOne
-            ? `Each grows and counts up before the next starts: ${items} × ${look.itemSeconds} s = ${growTime(data, look).toFixed(1)} s.`
-            : 'Everything grows at once.'}{' '}
+          ? look.type === 'ring'
+            ? 'The ring fills up and the number counts up, then stays.'
+            : 'The number counts up, then stays.'
+          : look.type === 'table' && oneByOne
+            ? `The rows come in from the bottom, the first place last: ${items} × ${look.itemSeconds} s = ${growTime(data, look).toFixed(1)} s.`
+            : oneByOne
+              ? `Each grows and counts up before the next starts: ${items} × ${look.itemSeconds} s = ${growTime(data, look).toFixed(1)} s.`
+              : 'Everything grows at once.'}{' '}
         Press play under the chart to watch.
       </p>
     </div>

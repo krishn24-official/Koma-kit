@@ -775,7 +775,7 @@ const PAGES = [
       ],
       [
         'Ready-made starters',
-        'Start from day-wise box office, views per episode, poll results, a top ranking, a bar chart race or a milestone counter, and keep as many charts as you like in this browser.',
+        'Start from day-wise box office, views per episode, poll results, a top ranking, a top 10 table, a head-to-head, a bar chart race, a progress ring or a milestone counter, and keep as many charts as you like in this browser. Save your colors, font and background as your style and put them on any chart in one tap.',
       ],
       [
         'Stacked and compared',
@@ -783,11 +783,15 @@ const PAGES = [
       ],
       [
         'Target lines and counters',
-        'Draw a dashed line at a record or a club, like ₹100 Cr. Or make one big number count up to a milestone, with its poster.',
+        'Draw a dashed line at a record or a club, like ₹100 Cr. Or make one big number count up to a milestone, with its poster, or a ring that fills up toward it.',
+      ],
+      [
+        'Top 10 tables and head to head',
+        'A ranked list with posters and ▲2 or NEW place changes from last week, or two films facing each other day by day. Pin short notes like "Holiday" above any day.',
       ],
       [
         'Download or keep editing',
-        'Save as PNG or JPG up to 2048 pixels wide, or add the chart to a design.',
+        'Save as PNG or JPG up to 2048 pixels wide, as a transparent PNG to put over a video, or add the chart to a design.',
       ],
       [
         'Animated MP4 and GIF',

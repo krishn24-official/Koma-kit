@@ -17,7 +17,12 @@ import {
   TrendingUp,
   Hash,
   Link,
+  ListOrdered,
   ImagePlus,
+  Save,
+  Swords,
+  Target,
+  Wand2,
   Palette,
   Plus,
   Table2,
@@ -38,6 +43,7 @@ import { useGraphStore } from '@/store/useGraphStore';
 import { GraphChartList } from './GraphChartList';
 import { GraphPictureDialog } from './GraphPictureDialog';
 import { GraphCaptions } from './GraphCaptions';
+import { GraphPins } from './GraphPins';
 import { GrowControls } from './GrowControls';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
@@ -49,7 +55,9 @@ import {
   parsePasted,
   parseValue,
   stillAcross,
+  isSingle,
   isTimeline,
+  readsAsIs,
   THEMES,
   type GraphLook,
   type GraphType,
@@ -65,6 +73,9 @@ const TYPES: ReadonlyArray<{ value: GraphType; label: string; icon: LucideIcon }
   { value: 'race', label: 'Race video', icon: ChartBarDecreasing },
   { value: 'linerace', label: 'Line race', icon: TrendingUp },
   { value: 'counter', label: 'Counter', icon: Hash },
+  { value: 'table', label: 'Top table', icon: ListOrdered },
+  { value: 'versus', label: 'Head to head', icon: Swords },
+  { value: 'ring', label: 'Progress ring', icon: Target },
 ];
 
 const TYPE_HINT: Record<GraphType, string> = {
@@ -78,6 +89,11 @@ const TYPE_HINT: Record<GraphType, string> = {
   counter:
     'One big number counting up, with its name and picture: a milestone like ₹1,000 Cr. Uses the first row; its numbers are added up.',
   race: 'A video of bars overtaking each other as the numbers grow. Each row is a bar; each number column is a moment (Day 1, Day 2…).',
+  table:
+    'A ranked list with pictures, like a weekly top 10. Ranked by the first number column; a second one (last week) gives the place changes.',
+  versus:
+    'Two sides face each other, bars growing out from the middle: Film A vs Film B, day by day. Uses the first two rows (or number columns).',
+  ring: 'A ring filling up toward a target, like ₹780 Cr of the ₹1,000 Cr club. Uses the first row (its numbers added up) and the target below.',
 };
 
 const BARS_SHOWN = [5, 8, 10, 12, 15].map((n) => ({ value: n, label: String(n) }));
@@ -136,7 +152,10 @@ export function GraphDataPanel() {
   const data = useGraphStore((s) => s.data);
   const race = useGraphStore((s) => isTimeline(s.look.type));
   const sheetLink = useGraphStore((s) => s.look.sheetLink);
-  const across = useGraphStore((s) => stillAcross(s.data, s.look));
+  const across = useGraphStore((s) =>
+    readsAsIs(s.look.type) ? 'rows' : stillAcross(s.data, s.look),
+  );
+  const type = useGraphStore((s) => s.look.type);
   const store = useGraphStore.getState();
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasted, setPasted] = useState('');
@@ -272,15 +291,17 @@ export function GraphDataPanel() {
         <p className="mt-2 text-xs text-neutral-500">
           {race
             ? 'Each moment is a number column: the bars race from the first to the last.'
-            : k > 1 && across === 'columns'
-              ? `${data.series[0] || 'Column 1'}, ${data.series[1] || 'Column 2'}… go along the bottom${
-                  data.rows.length > 1 ? '; each row is a color' : ''
-                }${data.rows.length > MAX_SERIES ? ` (the first ${MAX_SERIES} rows)` : ''}. Change it in the Chart tab.`
-              : k > MAX_SERIES
-                ? `This chart draws the first ${MAX_SERIES} columns as colors. To show them all, put the columns along the bottom in the Chart tab.`
-                : k > 1
-                  ? 'Each column is a colored bar or line, e.g. two movies day by day.'
-                  : null}
+            : type === 'table'
+              ? 'Ranked by the first number column. A second one (e.g. Last week) gives the place changes.'
+              : k > 1 && across === 'columns'
+                ? `${data.series[0] || 'Column 1'}, ${data.series[1] || 'Column 2'}… go along the bottom${
+                    data.rows.length > 1 ? '; each row is a color' : ''
+                  }${data.rows.length > MAX_SERIES ? ` (the first ${MAX_SERIES} rows)` : ''}. Change it in the Chart tab.`
+                : k > MAX_SERIES
+                  ? `This chart draws the first ${MAX_SERIES} columns as colors. To show them all, put the columns along the bottom in the Chart tab.`
+                  : k > 1
+                    ? 'Each column is a colored bar or line, e.g. two movies day by day.'
+                    : null}
         </p>
       </PanelSection>
 
@@ -394,7 +415,9 @@ export function GraphDataPanel() {
             across === 'columns' &&
             (data.rows.length === 1
               ? ' The picture shows beside the title.'
-              : ' Pictures show in the color key.')}
+              : type === 'versus'
+                ? ' Pictures show on top, by the names.'
+                : ' Pictures show in the color key.')}
         </p>
         {pictureRow && (
           <GraphPictureDialog
@@ -562,7 +585,10 @@ export function GraphChartPanel() {
     .join(', ');
   const pie = look.type === 'pie' || look.type === 'donut';
   const race = isTimeline(look.type);
-  const counter = look.type === 'counter';
+  const counter = isSingle(look.type);
+  const ring = look.type === 'ring';
+  const table = look.type === 'table';
+  const versus = look.type === 'versus';
   const categories = categoriesOf(data, look);
   // Colors a still chart shows: the number columns, or the rows when they're turned.
   const colorsShown = Math.min(
@@ -727,7 +753,7 @@ export function GraphChartPanel() {
             checked={look.showValues}
             onChange={(showValues) => update({ showValues })}
           />
-          {!pie && !counter && (
+          {!pie && !counter && !table && (
             <Toggle
               label="Add up as it goes"
               checked={look.cumulative}
@@ -740,12 +766,34 @@ export function GraphChartPanel() {
               2…).
             </p>
           )}
-          {!counter && (
+          {!counter && !table && (
             <Toggle
               label={race ? 'Total in the corner' : 'Total under the title'}
               checked={look.showTotal}
               onChange={(showTotal) => update({ showTotal })}
             />
+          )}
+          {look.type === 'race' && (
+            <Toggle
+              label="Place changes after each bar (▲2)"
+              checked={look.showChange}
+              onChange={(showChange) => update({ showChange })}
+            />
+          )}
+          {table && (
+            <>
+              <Toggle
+                label="Place changes (▲2, NEW)"
+                checked={look.showChange}
+                onChange={(showChange) => update({ showChange })}
+              />
+              {look.showChange && moments < 2 && (
+                <p className="text-xs text-amber-400">
+                  Add a second number column with last time&apos;s numbers (e.g. Last week) to
+                  compare places.
+                </p>
+              )}
+            </>
           )}
           {(look.type === 'bar' || look.type === 'column') && (
             <>
@@ -770,8 +818,8 @@ export function GraphChartPanel() {
         </div>
       </PanelSection>
 
-      {!pie && !counter && (
-        <PanelSection title="Target line">
+      {!pie && (!counter || ring) && !table && !versus && (
+        <PanelSection title={ring ? 'Target' : 'Target line'}>
           <div className="grid grid-cols-2 gap-2">
             <Field label="At">
               {(id) => (
@@ -799,13 +847,15 @@ export function GraphChartPanel() {
             </Field>
           </div>
           <p className="mt-2 text-xs text-neutral-500">
-            A dashed line to compare with: a record, a club, a goal.
+            {ring
+              ? 'The ring is full at this number. The name shows in the middle ("of ₹1,000 Cr club").'
+              : 'A dashed line to compare with: a record, a club, a goal.'}
             {race && ' In a race it appears once the leader reaches it.'}
           </p>
         </PanelSection>
       )}
 
-      {!counter && (
+      {!counter && !versus && (
         <PanelSection title="Highlight">
           <div className="space-y-3">
             <select
@@ -836,7 +886,7 @@ export function GraphChartPanel() {
               {look.highlight && categories.includes(look.highlight)
                 ? look.type === 'line'
                   ? 'A line marks it, with the note on top.'
-                  : pie || race
+                  : pie || race || table
                     ? 'The rest turn gray; the note goes under the title.'
                     : 'The rest turn gray; the note sits by it.'
                 : 'Pick one to keep in color and gray out the rest. A note without one goes under the title.'}
@@ -845,7 +895,7 @@ export function GraphChartPanel() {
         </PanelSection>
       )}
 
-      {!race && !counter && data.rows.length > 1 && moments > 1 && (
+      {!readsAsIs(look.type) && data.rows.length > 1 && moments > 1 && (
         <PanelSection title={pie ? 'Slices' : 'Along the bottom'}>
           <SegmentedControl
             ariaLabel={pie ? 'Slices' : 'Along the bottom'}
@@ -862,6 +912,24 @@ export function GraphChartPanel() {
               : `Each number column is a color${moments > MAX_SERIES ? ` (the first ${MAX_SERIES})` : ''}.`}
             {pie && ' A pie shows the first color only.'}
           </p>
+        </PanelSection>
+      )}
+
+      {table && (
+        <PanelSection title="Table">
+          <p className="mb-1.5 text-sm text-neutral-300">Rows shown</p>
+          <SegmentedControl
+            ariaLabel="Rows shown"
+            options={BARS_SHOWN}
+            value={look.barsShown}
+            onChange={(barsShown) => update({ barsShown })}
+          />
+        </PanelSection>
+      )}
+
+      {(look.type === 'column' || look.type === 'line') && (
+        <PanelSection title="Notes on the chart">
+          <GraphPins />
         </PanelSection>
       )}
 
@@ -892,7 +960,7 @@ export function GraphChartPanel() {
       )}
 
       {look.type !== 'line' && !pie && !race && !counter && (
-        <PanelSection title="Order">
+        <PanelSection title={table ? 'Ranking' : 'Order'}>
           <SegmentedControl
             ariaLabel="Order"
             options={SORTS}
@@ -957,6 +1025,44 @@ function BackgroundPicker() {
   );
 }
 
+/** "My style": keep this chart's look, or put the kept one on this chart. */
+function MyStyle() {
+  const look = useGraphStore((s) => s.look);
+  const style = useGraphStore((s) => s.style);
+  const same =
+    !!style && (Object.keys(style) as Array<keyof typeof style>).every((k) => style[k] === look[k]);
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2">
+        <Button
+          size="sm"
+          icon={<Save />}
+          onClick={() => {
+            useGraphStore.getState().saveStyle();
+            useUiStore.getState().showToast('Kept as your style', 'success');
+          }}
+        >
+          {style ? 'Keep this instead' : 'Keep this style'}
+        </Button>
+        <Button
+          size="sm"
+          variant="primary"
+          icon={<Wand2 />}
+          disabled={!style || same}
+          onClick={() => useGraphStore.getState().applyStyle()}
+        >
+          Use my style
+        </Button>
+      </div>
+      <p className="text-xs text-neutral-500">
+        {same
+          ? 'This chart already has your style.'
+          : 'Keeps the size, dark or light, color, title font, background picture, sounds and source line, to put on any chart in one tap.'}
+      </p>
+    </div>
+  );
+}
+
 /** Size, theme, color and title font. */
 export function GraphLookPanel() {
   const look = useGraphStore((s) => s.look);
@@ -965,9 +1071,14 @@ export function GraphLookPanel() {
   const pie = look.type === 'pie' || look.type === 'donut';
   const race = isTimeline(look.type);
   const colors = THEMES[look.theme].series;
-  const oneColor = race ? !look.colorEach : look.type === 'counter' || (k === 1 && !pie);
+  const oneColor = race
+    ? !look.colorEach
+    : isSingle(look.type) || look.type === 'table' || (k === 1 && !pie && look.type !== 'versus');
   return (
     <div className="space-y-6">
+      <PanelSection title="My style">
+        <MyStyle />
+      </PanelSection>
       <PanelSection title="Size">
         <SegmentedControl
           ariaLabel="Size"

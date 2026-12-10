@@ -16,6 +16,9 @@ const TYPE_NAME: Record<GraphType, string> = {
   race: 'Race',
   linerace: 'Line race',
   counter: 'Counter',
+  table: 'Top table',
+  versus: 'Head to head',
+  ring: 'Progress ring',
 };
 
 const nameOf = (c: Pick<SavedChart, 'look'>) =>
