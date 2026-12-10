@@ -69,7 +69,18 @@ function readOld(): SavedChart | null {
   return null;
 }
 
+/** Steps undo goes back, at most. */
+const MAX_UNDO = 50;
+/** Changes closer together than this are one step (typing a word). */
+const UNDO_MERGE_MS = 800;
+
+interface Snapshot {
+  data: GraphData;
+  look: GraphLook;
+}
+
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let lastRecorded = 0;
 let loading: Promise<void> | null = null;
 
 interface GraphStore {
@@ -83,7 +94,12 @@ interface GraphStore {
   look: GraphLook;
   /** Music for the MP4 (this visit only: songs are too big to keep). */
   music: GraphMusic | null;
+  /** Earlier states of the open chart, for undo (newest last), and undone ones for redo. */
+  past: Snapshot[];
+  future: Snapshot[];
 
+  undo: () => void;
+  redo: () => void;
   setMusic: (music: GraphMusic | null) => void;
   /** Opens the chart maker; resolves once the kept charts are read. */
   open: () => Promise<void>;
@@ -135,13 +151,23 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(writeNow, 400);
   };
+  /** Keeps the state before a change, for undo (quick changes in a row make one step). */
+  const record = () => {
+    const now = Date.now();
+    const { data, look, past } = get();
+    if (now - lastRecorded > UNDO_MERGE_MS) {
+      set({ past: [...past.slice(-(MAX_UNDO - 1)), { data, look }], future: [] });
+    } else set({ future: [] });
+    lastRecorded = now;
+  };
   const changeData = (fn: (d: GraphData) => GraphData) => {
+    record();
     set((s) => ({ data: fn(s.data) }));
     save();
   };
   /** Opens `chart` (already in `charts`) and keeps the list. */
   const show = (charts: SavedChart[], chart: SavedChart) => {
-    set({ charts, currentId: chart.id, data: chart.data, look: chart.look });
+    set({ charts, currentId: chart.id, data: chart.data, look: chart.look, past: [], future: [] });
     writeNow();
   };
 
@@ -154,11 +180,26 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
         .map((c) => ({ ...c, look: { ...DEFAULT_LOOK, ...c.look } }));
       if (charts.length) {
         const current = charts.find((c) => c.id === saved!.currentId) ?? charts[0]!;
-        set({ charts, currentId: current.id, data: current.data, look: current.look });
+        set({
+          charts,
+          currentId: current.id,
+          data: current.data,
+          look: current.look,
+          past: [],
+          future: [],
+        });
       } else {
         // First visit since several charts: the one kept before (or the open sample) is first.
         const old = readOld();
-        if (old) set({ charts: [old], currentId: old.id, data: old.data, look: old.look });
+        if (old)
+          set({
+            charts: [old],
+            currentId: old.id,
+            data: old.data,
+            look: old.look,
+            past: [],
+            future: [],
+          });
       }
     } catch {
       // Storage unavailable: start with the sample.
@@ -179,6 +220,26 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
     data: first.data,
     look: first.look,
     music: null,
+    past: [],
+    future: [],
+
+    undo: () => {
+      const { past, future, data, look } = get();
+      const prev = past[past.length - 1];
+      if (!prev) return;
+      set({ past: past.slice(0, -1), future: [...future, { data, look }], ...prev });
+      lastRecorded = 0;
+      save();
+    },
+
+    redo: () => {
+      const { past, future, data, look } = get();
+      const next = future[future.length - 1];
+      if (!next) return;
+      set({ future: future.slice(0, -1), past: [...past, { data, look }], ...next });
+      lastRecorded = 0;
+      save();
+    },
 
     setMusic: (music) => set({ music }),
 
@@ -232,6 +293,7 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
     },
 
     updateLook: (patch) => {
+      record();
       set((s) => ({ look: { ...s.look, ...patch } }));
       save();
     },

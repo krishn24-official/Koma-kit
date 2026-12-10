@@ -1,4 +1,4 @@
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { Pause, Play, Redo2, RotateCcw, Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { IconButton } from '@/components/ui/IconButton';
 import { useContainerSize } from '@/hooks/useContainerSize';
@@ -28,7 +28,7 @@ export function GraphWorkspace() {
   const [fontsReady, setFontsReady] = useState(0);
   const [pictures, setPictures] = useState<GraphPictures>(() => new Map());
   // Only a change of the pictures themselves loads them again.
-  const pictureKey = graphPictureUrls(data).join('\n');
+  const pictureKey = graphPictureUrls(data, look).join('\n');
 
   const duration = videoDuration(data, look);
   // Seconds into the video (null: the finished chart, as the picture shows).
@@ -58,7 +58,9 @@ export function GraphWorkspace() {
 
   useEffect(() => {
     let alive = true;
-    void loadGraphPictures(useGraphStore.getState().data).then((p) => alive && setPictures(p));
+    void loadGraphPictures(useGraphStore.getState().data, useGraphStore.getState().look).then(
+      (p) => alive && setPictures(p),
+    );
     return () => {
       alive = false;
     };
@@ -106,6 +108,24 @@ export function GraphWorkspace() {
     drawGraph(ctx, data, look, scale, seconds === null ? undefined : at, pictures);
   }, [data, look, width, height, fontsReady, seconds, at, pictures]);
 
+  const canUndo = useGraphStore((s) => s.past.length > 0);
+  const canRedo = useGraphStore((s) => s.future.length > 0);
+  // Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y), except while typing, where the box's own undo works.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) useGraphStore.getState().undo();
+      else if ((key === 'z' && e.shiftKey) || key === 'y') useGraphStore.getState().redo();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   // Played to the end (the finished chart before any playing offers Play, not Replay).
   const ended = seconds !== null && at >= duration;
 
@@ -135,6 +155,21 @@ export function GraphWorkspace() {
         </div>
       </div>
       <div className="mx-auto mt-3 flex w-full max-w-xl shrink-0 items-center gap-2">
+        <IconButton
+          label="Undo"
+          icon={<Undo2 />}
+          disabled={!canUndo}
+          onClick={() => useGraphStore.getState().undo()}
+          className="disabled:opacity-30"
+        />
+        <IconButton
+          label="Redo"
+          icon={<Redo2 />}
+          disabled={!canRedo}
+          onClick={() => useGraphStore.getState().redo()}
+          className="disabled:opacity-30"
+        />
+        <span className="h-5 w-px shrink-0 bg-neutral-800" aria-hidden />
         <IconButton
           label={playing ? 'Pause' : ended ? 'Play the video again' : 'Play the video'}
           icon={playing ? <Pause /> : ended ? <RotateCcw /> : <Play />}

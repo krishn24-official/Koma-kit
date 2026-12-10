@@ -755,7 +755,7 @@ const PAGES = [
       ],
       [
         'Paste or import',
-        'Copy cells from a spreadsheet, open a CSV or Excel file, or paste a Google Sheets link. Or type a name and a number on each line.',
+        'Copy cells from a spreadsheet, open a CSV or Excel file, or paste a Google Sheets link and refresh it whenever the sheet changes. Or type a name and a number on each line.',
       ],
       [
         'Compare side by side',
@@ -778,6 +778,10 @@ const PAGES = [
         'Start from day-wise box office, views per episode, poll results, a top ranking, a bar chart race or a milestone counter, and keep as many charts as you like in this browser.',
       ],
       [
+        'Stacked and compared',
+        'Stack India and Overseas into one worldwide bar, or put last week behind this week to compare. Undo any change.',
+      ],
+      [
         'Target lines and counters',
         'Draw a dashed line at a record or a club, like ₹100 Cr. Or make one big number count up to a milestone, with its poster.',
       ],
@@ -787,7 +791,7 @@ const PAGES = [
       ],
       [
         'Animated MP4 and GIF',
-        'Download any chart as a video of it growing in: bars rise, lines draw, pies sweep round and the numbers count up. Grow all at once or one day after another, add an intro card and a caption for each day, and your own music, in 9:16 for Reels and Shorts. Or save a GIF. Numbers over time can also become a bar chart race.',
+        'Download any chart as a video of it growing in: bars rise, lines draw, pies sweep round and the numbers count up. Grow all at once or one day after another, add an intro card and a caption for each day, tick and ding sound effects and your own music, with a blurred poster behind the chart, in 9:16 for Reels and Shorts. Or save a GIF. Numbers over time can also become a bar chart race or a line race.',
       ],
     ],
     steps: [

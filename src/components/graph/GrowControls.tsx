@@ -1,6 +1,6 @@
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useGraphStore } from '@/store/useGraphStore';
-import { growItems, growTime, type GrowStyle } from '@/utils/graph';
+import { growItems, growTime, type GrowStyle, isTimeline } from '@/utils/graph';
 
 const STYLES = [
   { value: 'together', label: 'Together', hint: 'All at once' },
@@ -33,7 +33,7 @@ export function GrowControls() {
   const data = useGraphStore((s) => s.data);
   const look = useGraphStore((s) => s.look);
   const update = useGraphStore((s) => s.updateLook);
-  const race = look.type === 'race';
+  const race = isTimeline(look.type);
   const counter = look.type === 'counter';
   const oneByOne = look.growStyle === 'oneByOne' && !counter;
   const items = growItems(data, look);

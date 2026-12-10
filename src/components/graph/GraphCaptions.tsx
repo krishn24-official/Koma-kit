@@ -1,6 +1,6 @@
 import { Field, TextInput } from '@/components/ui/Field';
 import { useGraphStore } from '@/store/useGraphStore';
-import { categoriesOf } from '@/utils/graph';
+import { categoriesOf, isTimeline } from '@/utils/graph';
 
 /** Shown at most: past this, the rest keep no caption (a race can have 60 moments). */
 const MAX_CAPTIONS = 30;
@@ -10,7 +10,7 @@ export function GraphCaptions() {
   const data = useGraphStore((s) => s.data);
   const look = useGraphStore((s) => s.look);
   const update = useGraphStore((s) => s.updateLook);
-  const race = look.type === 'race';
+  const race = isTimeline(look.type);
   const counter = look.type === 'counter';
   const names = race
     ? [...new Set(data.series.map((n) => n.trim()).filter(Boolean))]

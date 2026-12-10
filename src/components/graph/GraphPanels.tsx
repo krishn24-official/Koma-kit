@@ -13,6 +13,8 @@ import {
   Sparkles,
   Download,
   FileSpreadsheet,
+  RefreshCw,
+  TrendingUp,
   Hash,
   Link,
   ImagePlus,
@@ -30,6 +32,7 @@ import { Field, TextArea, TextInput } from '@/components/ui/Field';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { PanelSection } from '@/components/ui/PanelSection';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Slider } from '@/components/ui/Slider';
 import { Toggle } from '@/components/ui/Toggle';
 import { useGraphStore } from '@/store/useGraphStore';
 import { GraphChartList } from './GraphChartList';
@@ -46,6 +49,7 @@ import {
   parsePasted,
   parseValue,
   stillAcross,
+  isTimeline,
   THEMES,
   type GraphLook,
   type GraphType,
@@ -59,6 +63,7 @@ const TYPES: ReadonlyArray<{ value: GraphType; label: string; icon: LucideIcon }
   { value: 'pie', label: 'Pie', icon: ChartPie },
   { value: 'donut', label: 'Donut', icon: Circle },
   { value: 'race', label: 'Race video', icon: ChartBarDecreasing },
+  { value: 'linerace', label: 'Line race', icon: TrendingUp },
   { value: 'counter', label: 'Counter', icon: Hash },
 ];
 
@@ -68,6 +73,8 @@ const TYPE_HINT: Record<GraphType, string> = {
   line: 'Shows change over time: days, weeks, episodes.',
   pie: 'Parts of a whole, from the first number column. Up to 8 slices; the rest become "Other".',
   donut: 'Parts of a whole with the total in the middle. Up to 8 slices.',
+  linerace:
+    'A video of lines growing moment by moment, each with its name and number at its head. Same table as the bar race: rows are lines, number columns are moments.',
   counter:
     'One big number counting up, with its name and picture: a milestone like ₹1,000 Cr. Uses the first row; its numbers are added up.',
   race: 'A video of bars overtaking each other as the numbers grow. Each row is a bar; each number column is a moment (Day 1, Day 2…).',
@@ -97,6 +104,12 @@ const UNITS: ReadonlyArray<{ label: string; patch: Partial<GraphLook> }> = [
   { label: '%', patch: { prefix: '', suffix: '%', numberStyle: 'full' } },
 ];
 
+const MULTI = [
+  { value: 'grouped', label: 'Side by side' },
+  { value: 'stacked', label: 'Stacked' },
+  { value: 'behind', label: 'Behind', hint: 'Compare' },
+] as const;
+
 const SORTS = [
   { value: 'none', label: 'As typed' },
   { value: 'desc', label: 'High → low' },
@@ -121,7 +134,8 @@ const ICON_BTN =
 /** Names and numbers: typed row by row, or pasted from a spreadsheet. */
 export function GraphDataPanel() {
   const data = useGraphStore((s) => s.data);
-  const race = useGraphStore((s) => s.look.type === 'race');
+  const race = useGraphStore((s) => isTimeline(s.look.type));
+  const sheetLink = useGraphStore((s) => s.look.sheetLink);
   const across = useGraphStore((s) => stillAcross(s.data, s.look));
   const store = useGraphStore.getState();
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -134,7 +148,7 @@ export function GraphDataPanel() {
   const bad = (text: string) => text.trim() !== '' && parseValue(text) === null;
 
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [sheetLink, setSheetLink] = useState('');
+  const [sheetInput, setSheetInput] = useState('');
   const [importing, setImporting] = useState<'file' | 'sheet' | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -158,13 +172,22 @@ export function GraphDataPanel() {
     setPasteOpen(false);
   };
 
-  const importFrom = async (kind: 'file' | 'sheet', read: () => Promise<string>, from: string) => {
-    if (data.rows.some((r) => r.label.trim() || r.values.some((v) => v.trim()))) {
+  const importFrom = async (
+    kind: 'file' | 'sheet',
+    read: () => Promise<string>,
+    from: string,
+    link = '',
+    ask = true,
+  ) => {
+    if (ask && data.rows.some((r) => r.label.trim() || r.values.some((v) => v.trim()))) {
       if (!window.confirm(`Replace your rows with ${from}?`)) return;
     }
     setImporting(kind);
     try {
-      if (applyTable(await read(), from) && kind === 'sheet') setSheetOpen(false);
+      if (applyTable(await read(), from) && kind === 'sheet') {
+        setSheetOpen(false);
+        store.updateLook({ sheetLink: link });
+      }
     } catch (error) {
       useUiStore
         .getState()
@@ -184,8 +207,19 @@ export function GraphDataPanel() {
   const openSheet = () =>
     void importFrom(
       'sheet',
-      async () => (await import('@/utils/tableImport')).fetchGoogleSheet(sheetLink.trim()),
+      async () => (await import('@/utils/tableImport')).fetchGoogleSheet(sheetInput.trim()),
       'the sheet',
+      sheetInput.trim(),
+    );
+
+  /** The same sheet again, after it changed (no question: it's where the rows came from). */
+  const refreshSheet = () =>
+    void importFrom(
+      'sheet',
+      async () => (await import('@/utils/tableImport')).fetchGoogleSheet(sheetLink),
+      'the sheet',
+      sheetLink,
+      false,
     );
 
   return (
@@ -401,6 +435,30 @@ export function GraphDataPanel() {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2">
+            {sheetLink && (
+              <div className="col-span-2 flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<RefreshCw />}
+                  className="min-w-0 flex-1"
+                  loading={importing === 'sheet'}
+                  disabled={importing !== null}
+                  onClick={refreshSheet}
+                >
+                  Refresh from the sheet
+                </Button>
+                <button
+                  type="button"
+                  aria-label="Forget the sheet link"
+                  title="Forget the sheet link"
+                  onClick={() => store.updateLook({ sheetLink: '' })}
+                  className={ICON_BTN}
+                >
+                  <X />
+                </button>
+              </div>
+            )}
             <Button size="sm" icon={<ClipboardPaste />} onClick={() => setPasteOpen(true)}>
               Paste rows
             </Button>
@@ -425,16 +483,16 @@ export function GraphDataPanel() {
               <div className="col-span-2 space-y-2 rounded-lg border border-neutral-800 p-2">
                 <TextInput
                   aria-label="Google Sheets link"
-                  value={sheetLink}
+                  value={sheetInput}
                   placeholder="https://docs.google.com/spreadsheets/d/…"
-                  onChange={(e) => setSheetLink(e.target.value)}
+                  onChange={(e) => setSheetInput(e.target.value)}
                 />
                 <Button
                   size="sm"
                   fullWidth
                   variant="primary"
                   loading={importing === 'sheet'}
-                  disabled={!sheetLink.trim() || importing !== null}
+                  disabled={!sheetInput.trim() || importing !== null}
                   onClick={openSheet}
                 >
                   Use this sheet
@@ -501,7 +559,7 @@ export function GraphChartPanel() {
     .map((n, i) => n.trim() || `Column ${i + 1}`)
     .join(', ');
   const pie = look.type === 'pie' || look.type === 'donut';
-  const race = look.type === 'race';
+  const race = isTimeline(look.type);
   const counter = look.type === 'counter';
   const categories = categoriesOf(data, look);
   // Colors a still chart shows: the number columns, or the rows when they're turned.
@@ -550,7 +608,9 @@ export function GraphChartPanel() {
         <PanelSection title="Race">
           <div className="space-y-3">
             <div>
-              <p className="mb-1.5 text-sm text-neutral-300">Bars on screen</p>
+              <p className="mb-1.5 text-sm text-neutral-300">
+                {look.type === 'linerace' ? 'Names shown' : 'Bars on screen'}
+              </p>
               <SegmentedControl
                 ariaLabel="Bars on screen"
                 options={BARS_SHOWN}
@@ -811,6 +871,24 @@ export function GraphChartPanel() {
         <GraphCaptions />
       </PanelSection>
 
+      {(look.type === 'bar' || look.type === 'column') && colorsShown > 1 && (
+        <PanelSection title="Several colors">
+          <SegmentedControl
+            ariaLabel="Several colors"
+            options={MULTI}
+            value={look.multi}
+            onChange={(multi) => update({ multi })}
+          />
+          <p className="mt-2 text-xs text-neutral-500">
+            {look.multi === 'stacked'
+              ? 'Each color is a piece of one bar, e.g. India + Overseas = Worldwide. The number is the total.'
+              : look.multi === 'behind'
+                ? 'The first color in front, the second as a faint bar behind it to compare, e.g. this week vs last week.'
+                : 'Each color is its own bar, next to the others.'}
+          </p>
+        </PanelSection>
+      )}
+
       {look.type !== 'line' && !pie && !race && !counter && (
         <PanelSection title="Order">
           <SegmentedControl
@@ -825,13 +903,65 @@ export function GraphChartPanel() {
   );
 }
 
+/** A blurred, dimmed picture behind the chart (a poster), and how much of it shows. */
+function BackgroundPicker() {
+  const look = useGraphStore((s) => s.look);
+  const update = useGraphStore((s) => s.updateLook);
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label={
+            look.background ? 'Change the background picture' : 'Add a background picture'
+          }
+          className="flex h-16 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-dashed border-neutral-700 text-neutral-500 hover:border-brand-500 hover:text-white [&_svg]:size-5"
+        >
+          {look.background ? (
+            <img src={look.background} alt="" className="size-full object-cover" />
+          ) : (
+            <ImagePlus />
+          )}
+        </button>
+        <p className="text-xs text-neutral-500">
+          {look.background
+            ? 'Blurred and dimmed behind the chart, so the numbers stay easy to read.'
+            : 'A poster behind the whole chart, blurred and dimmed. Search AniList or upload one.'}
+        </p>
+      </div>
+      {look.background && (
+        <Slider
+          label="Picture shows through"
+          value={Math.round(look.backgroundStrength * 100)}
+          min={10}
+          max={60}
+          step={5}
+          formatValue={(v) => `${v}%`}
+          onChange={(v) => update({ backgroundStrength: v / 100 })}
+        />
+      )}
+      {open && (
+        <GraphPictureDialog
+          name={look.title}
+          hasPicture={!!look.background}
+          onPick={(background) => update({ background })}
+          onRemove={() => update({ background: '' })}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
 /** Size, theme, color and title font. */
 export function GraphLookPanel() {
   const look = useGraphStore((s) => s.look);
   const k = useGraphStore((s) => s.data.series.length);
   const update = useGraphStore((s) => s.updateLook);
   const pie = look.type === 'pie' || look.type === 'donut';
-  const race = look.type === 'race';
+  const race = isTimeline(look.type);
   const colors = THEMES[look.theme].series;
   const oneColor = race ? !look.colorEach : look.type === 'counter' || (k === 1 && !pie);
   return (
@@ -892,6 +1022,9 @@ export function GraphLookPanel() {
             also for color-blind readers.
           </p>
         )}
+      </PanelSection>
+      <PanelSection title="Background picture">
+        <BackgroundPicker />
       </PanelSection>
       <PanelSection title="Title font">
         <FontPicker value={look.fontId} onChange={(fontId) => update({ fontId })} />

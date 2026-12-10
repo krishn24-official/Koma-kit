@@ -10,7 +10,8 @@ import { getFont, toCssFont } from '@/constants/fonts';
 export const GRAPH_WIDTH = 1080;
 const MAX_CANVAS_SIDE = 16_000;
 
-export type GraphType = 'bar' | 'column' | 'line' | 'pie' | 'donut' | 'race' | 'counter';
+export type GraphType =
+  'bar' | 'column' | 'line' | 'pie' | 'donut' | 'race' | 'linerace' | 'counter';
 export type GraphShape = 'square' | 'portrait' | 'wide' | 'story';
 export type GraphTheme = 'dark' | 'light';
 export type GraphSort = 'none' | 'desc' | 'asc';
@@ -80,6 +81,16 @@ export interface GraphLook {
   intro: string;
   /** Video: a caption while an item grows (or a race's moment shows), by its name. */
   captions: Record<string, string>;
+  /** Bars and columns with several number columns: side by side, stacked, or behind. */
+  multi: MultiLayout;
+  /** Picture behind the whole chart (a data URL, blurred and dimmed); '' for none. */
+  background: string;
+  /** How much the background picture shows through (0–1). */
+  backgroundStrength: number;
+  /** Video: a tick as each item lands, a ding at the end. */
+  sounds: boolean;
+  /** The Google Sheets link the rows came from, to refresh them; '' for none. */
+  sheetLink: string;
   /** Still charts: rows or number columns along the bottom (auto picks; see stillAcross). */
   across: 'auto' | Across;
   /** One series: ▲/▼ change from the item before, next to each value (bars, columns). */
@@ -93,6 +104,9 @@ export interface GraphLook {
   /** Short note by the highlighted item (or under the title). */
   note: string;
 }
+
+/** A race of bars or of lines: rows are items, number columns are moments in time. */
+export const isTimeline = (type: GraphType) => type === 'race' || type === 'linerace';
 
 export const SHAPE_HEIGHT: Record<GraphShape, number> = {
   square: 1080,
@@ -190,6 +204,11 @@ export const DEFAULT_LOOK: GraphLook = {
   targetLabel: '',
   intro: '',
   captions: {},
+  multi: 'grouped',
+  background: '',
+  backgroundStrength: 0.3,
+  sounds: false,
+  sheetLink: '',
   across: 'auto',
   showChange: false,
   showTotal: false,
@@ -458,20 +477,26 @@ function prepare(
  * slices), or a race's bars.
  */
 export function categoriesOf(data: GraphData, look: GraphLook): string[] {
-  const shown = look.type !== 'race' && stillAcross(data, look) === 'columns' ? turned(data) : data;
+  const shown =
+    !isTimeline(look.type) && stillAcross(data, look) === 'columns' ? turned(data) : data;
   return [...new Set(shown.rows.map((r) => r.label.trim()).filter(Boolean))];
 }
 
-/** The pictures a chart draws (only rows along the bottom show theirs). */
-export function graphPictureUrls(data: GraphData): string[] {
-  return [...new Set(data.rows.map((r) => r.picture).filter((p): p is string => !!p))];
+/** The pictures a chart draws (only rows along the bottom show theirs), and its background. */
+export function graphPictureUrls(data: GraphData, look?: Pick<GraphLook, 'background'>): string[] {
+  const urls = data.rows.map((r) => r.picture);
+  if (look?.background) urls.push(look.background);
+  return [...new Set(urls.filter((p): p is string => !!p))];
 }
 
 const pictureCache = new Map<string, Promise<HTMLImageElement | null>>();
 
 /** Loads a chart's pictures (kept loaded for the next drawing). */
-export async function loadGraphPictures(data: GraphData): Promise<GraphPictures> {
-  const urls = graphPictureUrls(data);
+export async function loadGraphPictures(
+  data: GraphData,
+  look?: Pick<GraphLook, 'background'>,
+): Promise<GraphPictures> {
+  const urls = graphPictureUrls(data, look);
   const loaded = await Promise.all(
     urls.map((url) => {
       let p = pictureCache.get(url);
@@ -608,10 +633,11 @@ function bar(
   end: number,
   across: number,
   thickness: number,
+  round = true,
 ) {
   const length = Math.abs(end - base);
   if (length < 0.5) return;
-  const r = Math.min(8, thickness / 2, length);
+  const r = round ? Math.min(8, thickness / 2, length) : 0;
   const dir = end >= base ? 1 : -1;
   ctx.beginPath();
   if (horizontal) {
@@ -811,6 +837,141 @@ function domainOf(values: (number | null)[]): [number, number] {
 
 // ── Charts ─────────────────────────────────────────────────────────────────
 
+/** How an item's number columns share its space: side by side, stacked, or the second behind. */
+export type MultiLayout = 'grouped' | 'stacked' | 'behind';
+
+/** Opacity of the "behind" bar (the one compared with). */
+const BEHIND_ALPHA = 0.35;
+
+interface Mark {
+  /** Value span (from the baseline, or from the segment below when stacked). */
+  from: number;
+  to: number;
+  color: string;
+  alpha: number;
+  /** Place across the band (side by side), from 0. */
+  slot: number;
+  /** Half as thick, centered: the front bar when another is behind it. */
+  narrow: boolean;
+  /** Rounded at its data end (stacked: only the outermost). */
+  round: boolean;
+}
+
+/** The layout a chart with these series uses (one series: side by side, trivially). */
+const layoutOf = (p: Prepared, look: GraphLook): MultiLayout =>
+  p.series.length > 1 ? look.multi : 'grouped';
+
+/** The marks of item `i`. */
+function marksOf(p: Prepared, i: number, layout: MultiLayout, t: Theme): Mark[] {
+  const color = (j: number) => markColor(p, i, p.series[j]!.color, t);
+  const at = (j: number) => p.series[j]?.values[i] ?? null;
+  if (layout === 'behind') {
+    const out: Mark[] = [];
+    const back = at(1);
+    const front = at(0);
+    const base = { from: 0, slot: 0, round: true };
+    if (back !== null)
+      out.push({ ...base, to: back, color: color(1), alpha: BEHIND_ALPHA, narrow: false });
+    if (front !== null) out.push({ ...base, to: front, color: color(0), alpha: 1, narrow: true });
+    return out;
+  }
+  if (layout === 'stacked') {
+    let pos = 0;
+    let neg = 0;
+    const out: Mark[] = [];
+    p.series.forEach((_, j) => {
+      const v = at(j);
+      if (v === null || v === 0) return;
+      const from = v > 0 ? pos : neg;
+      if (v > 0) pos += v;
+      else neg += v;
+      out.push({
+        from,
+        to: from + v,
+        color: color(j),
+        alpha: 1,
+        slot: 0,
+        narrow: false,
+        round: false,
+      });
+    });
+    // Only the ends of the stack are rounded.
+    const lastPos = out.filter((m) => m.to > m.from).pop();
+    const lastNeg = out.filter((m) => m.to < m.from).pop();
+    if (lastPos) lastPos.round = true;
+    if (lastNeg) lastNeg.round = true;
+    return out;
+  }
+  return p.series.flatMap((_, j) => {
+    const v = at(j);
+    return v === null
+      ? []
+      : [{ from: 0, to: v, color: color(j), alpha: 1, slot: j, narrow: false, round: true }];
+  });
+}
+
+/** An item's number as shown: its stack's total, the front one, or (side by side) each. */
+interface Shown {
+  value: number;
+  /** Where the number goes (the far end of what it labels). */
+  end: number;
+  slot: number;
+  /** "vs 40" after it, when one is behind. */
+  versus: number | null;
+}
+
+function shownOf(p: Prepared, i: number, layout: MultiLayout): Shown[] {
+  const at = (j: number) => p.series[j]?.values[i] ?? null;
+  if (layout === 'stacked') {
+    const vals = p.series.map((_, j) => at(j)).filter((v): v is number => v !== null);
+    if (vals.length === 0) return [];
+    const pos = vals.filter((v) => v > 0).reduce((a, b) => a + b, 0);
+    const neg = vals.filter((v) => v < 0).reduce((a, b) => a + b, 0);
+    const total = pos + neg;
+    return [{ value: total, end: pos > 0 ? pos : neg, slot: 0, versus: null }];
+  }
+  if (layout === 'behind') {
+    const front = at(0);
+    if (front === null) return [];
+    const back = at(1);
+    const end =
+      back !== null && Math.abs(back) > Math.abs(front) && Math.sign(back) === Math.sign(front)
+        ? back
+        : front;
+    return [{ value: front, end, slot: 0, versus: back }];
+  }
+  return p.series.flatMap((_, j) => {
+    const v = at(j);
+    return v === null ? [] : [{ value: v, end: v, slot: j, versus: null }];
+  });
+}
+
+/** Values that set the scale: stacks' ends, or every value. */
+function scaleValues(p: Prepared, layout: MultiLayout): (number | null)[] {
+  if (layout === 'stacked') {
+    return p.labels.flatMap((_, i) => {
+      const vals = p.series.map((s) => s.values[i] ?? 0);
+      return [
+        vals.filter((v) => v > 0).reduce((a, b) => a + b, 0),
+        vals.filter((v) => v < 0).reduce((a, b) => a + b, 0),
+      ];
+    });
+  }
+  return p.series.flatMap((s) => s.values);
+}
+
+/** Change labels: from one item to the next, of a single series or of the stacks' totals. */
+function changesOf(p: Prepared, look: GraphLook, layout: MultiLayout) {
+  if (!look.showChange) return [];
+  const values =
+    p.series.length === 1
+      ? p.series[0]!.values
+      : layout === 'stacked'
+        ? p.labels.map((_, i) => shownOf(p, i, layout)[0]?.value ?? null)
+        : null;
+  return values ? values.map((_, i) => changeOf(values, i)) : [];
+}
+
 /** Horizontal bars: names on the left, best for rankings and long names. */
 function drawBars(
   ctx: CanvasRenderingContext2D,
@@ -822,20 +983,18 @@ function drawBars(
 ) {
   const n = p.labels.length;
   const k = p.series.length;
+  const layout = layoutOf(p, look);
   const seq = look.growStyle === 'oneByOne';
-  const all = p.series.flatMap((s) => s.values);
   const target = targetOf(look);
-  const [min, max] = domainOf([...all, target]);
+  const [min, max] = domainOf([...scaleValues(p, layout), target]);
   // Room above the bars for the target line's name.
   if (target !== null) box = { ...box, y: box.y + TARGET_ROOM, h: box.h - TARGET_ROOM };
   const band = box.h / n;
   const labelSize = clamp(band * 0.4, 18, 30);
   const valueSize = labelSize;
-  const changes =
-    look.showChange && k === 1
-      ? p.series[0]!.values.map((_, i) => changeOf(p.series[0]!.values, i))
-      : [];
+  const changes = changesOf(p, look, layout);
   const changeSize = Math.round(valueSize * 0.8);
+  const shown = p.labels.map((_, i) => shownOf(p, i, layout));
 
   // Pictures (3:4) left of the names.
   const axisH = look.showValues ? 0 : 36;
@@ -851,14 +1010,20 @@ function drawBars(
   const gap = labelW > 0 ? 20 : 0;
   ctx.font = sans(600, changeSize);
   const changeW = Math.max(0, ...changes.map((c) => (c ? ctx.measureText(c.text).width + 12 : 0)));
+  const versusW = Math.max(
+    0,
+    ...shown
+      .flat()
+      .map((s) =>
+        s.versus === null ? 0 : ctx.measureText(`vs ${formatValue(s.versus, look)}`).width + 10,
+      ),
+  );
   ctx.font = sans(600, valueSize);
   const valueW = look.showValues
-    ? Math.max(
-        0,
-        ...all.map((v) => (v === null ? 0 : ctx.measureText(formatValue(v, look)).width)),
-      ) +
+    ? Math.max(0, ...shown.flat().map((s) => ctx.measureText(formatValue(s.value, look)).width)) +
       14 +
-      changeW
+      changeW +
+      versusW
     : 0;
   const left = box.x + picW + picGap;
   const plot: Box = {
@@ -886,10 +1051,12 @@ function drawBars(
     }
   }
 
-  const groupT = Math.min(bandH * 0.72, k === 1 ? 72 : 36 * k);
-  const thick = (groupT - 2 * (k - 1)) / k;
+  const slots = layout === 'grouped' ? k : 1;
+  const groupT = Math.min(bandH * 0.72, slots === 1 ? 72 : 36 * slots);
+  const thick = (groupT - 2 * (slots - 1)) / slots;
   for (let i = 0; i < n; i++) {
     const top = plot.y + i * bandH;
+    const slotY = (slot: number) => top + (bandH - groupT) / 2 + slot * (thick + 2);
     const img = p.images[i];
     if (img) picture(ctx, img, box.x, top + (bandH - picH) / 2, picW, picH);
     ctx.font = sans(600, labelSize);
@@ -897,41 +1064,61 @@ function drawBars(
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(fit(ctx, p.labels[i]!, labelW), left, top + bandH / 2);
-    p.series.forEach((s, j) => {
-      const full = s.values[i];
-      if (full === null || full === undefined) return;
-      const grown = growOf(g, i, n, seq);
-      const v = full * grown;
-      const y = top + (bandH - groupT) / 2 + j * (thick + 2);
-      ctx.fillStyle = markColor(p, i, s.color, t);
-      bar(ctx, true, xOf(0), xOf(v), y, thick);
-      let end = xOf(v) + (v < 0 ? -10 : 10);
+
+    const grown = growOf(g, i, n, seq);
+    for (const m of marksOf(p, i, layout, t)) {
+      const th = m.narrow ? thick * 0.5 : thick;
+      const y = slotY(m.slot) + (thick - th) / 2;
+      ctx.globalAlpha = m.alpha;
+      ctx.fillStyle = m.color;
+      bar(ctx, true, xOf(m.from * grown), xOf(m.to * grown), y, th, m.round);
+      ctx.globalAlpha = 1;
+      // A gap of background between stacked pieces.
+      if (m.from !== 0 && grown > 0) {
+        ctx.fillStyle = t.surface;
+        vline(ctx, xOf(m.from * grown), y, y + th, 2);
+      }
+    }
+
+    shown[i]!.forEach((s, idx) => {
+      const y = slotY(s.slot);
+      const v = s.value * grown;
+      const tip = s.end * grown;
+      let end = xOf(tip) + (tip < 0 ? -10 : 10);
       const size = Math.min(valueSize, thick * 0.9);
       if (look.showValues && grown > 0 && size >= 11) {
         ctx.font = sans(600, size);
         ctx.fillStyle = t.ink;
-        ctx.textAlign = v < 0 ? 'right' : 'left';
+        ctx.textAlign = tip < 0 ? 'right' : 'left';
         const text = formatValue(v, look);
         ctx.fillText(text, end, y + thick / 2);
-        end += (v < 0 ? -1 : 1) * ctx.measureText(text).width;
-        const change = changes[i];
-        const shown = seq ? clamp((grown - 0.85) / 0.15, 0, 1) : fadeIn(g);
-        if (change && v >= 0 && shown > 0) {
-          ctx.globalAlpha = shown;
+        end += (tip < 0 ? -1 : 1) * ctx.measureText(text).width;
+        const fade = seq ? clamp((grown - 0.85) / 0.15, 0, 1) : fadeIn(g);
+        const change = idx === 0 ? changes[i] : null;
+        if (tip >= 0 && fade > 0 && (change || s.versus !== null)) {
+          ctx.globalAlpha = fade;
           ctx.font = sans(600, Math.min(changeSize, size));
-          ctx.fillStyle = changeColor(t, change.dir);
           ctx.textAlign = 'left';
-          ctx.fillText(change.text, end + 12, y + thick / 2);
-          end += 12 + ctx.measureText(change.text).width;
+          if (s.versus !== null) {
+            ctx.fillStyle = t.ink2;
+            const vs = `vs ${formatValue(s.versus, look)}`;
+            ctx.fillText(vs, end + 10, y + thick / 2);
+            end += 10 + ctx.measureText(vs).width;
+          }
+          if (change) {
+            ctx.fillStyle = changeColor(t, change.dir);
+            ctx.fillText(change.text, end + 12, y + thick / 2);
+            end += 12 + ctx.measureText(change.text).width;
+          }
           ctx.globalAlpha = 1;
         }
       }
       // The note by the highlighted bar: after its number, or inside the bar's end.
-      if (i === p.focus && j === 0 && look.note.trim() && fadeIn(g) > 0 && v >= 0) {
+      if (i === p.focus && idx === 0 && look.note.trim() && fadeIn(g) > 0 && tip >= 0) {
         ctx.globalAlpha = fadeIn(g);
         const w = Math.min(pillWidth(ctx, look.note.trim()), box.w * 0.6);
         const right = box.x + box.w;
-        const x = end + 14 + w <= right ? end + 14 : Math.max(xOf(0) + 8, xOf(v) - 10 - w);
+        const x = end + 14 + w <= right ? end + 14 : Math.max(xOf(0) + 8, xOf(tip) - 10 - w);
         pill(ctx, t, look.note.trim(), x, y + thick / 2, Math.min(w, right - x));
         ctx.globalAlpha = 1;
       }
@@ -966,24 +1153,28 @@ function drawColumns(
 ) {
   const n = p.labels.length;
   const k = p.series.length;
+  const layout = layoutOf(p, look);
+  const slots = layout === 'grouped' ? k : 1;
   const seq = look.growStyle === 'oneByOne';
-  const all = p.series.flatMap((s) => s.values);
   const target = targetOf(look);
+  const shown = p.labels.map((_, i) => shownOf(p, i, layout));
   // Values that would be too small to read on narrow columns: show the axis instead.
   if (look.showValues) {
     const bandW = box.w / n;
-    const thickness = (Math.min(bandW * 0.72, k === 1 ? 140 : 56 * k) - 2 * (k - 1)) / k;
-    const room = k === 1 ? bandW - 4 : thickness + 6;
+    const thickness =
+      (Math.min(bandW * 0.72, slots === 1 ? 140 : 56 * slots) - 2 * (slots - 1)) / slots;
+    const room = slots === 1 ? bandW - 4 : thickness + 6;
     const size = clamp(Math.min(26, bandW * 0.24), 11, 26);
     ctx.font = sans(600, size);
-    const readable = all.every(
-      (v) =>
-        v === null ||
-        Math.min(size, (size * room) / ctx.measureText(formatValue(v, look)).width) >= 13,
-    );
+    const readable = shown
+      .flat()
+      .every(
+        (s) =>
+          Math.min(size, (size * room) / ctx.measureText(formatValue(s.value, look)).width) >= 13,
+      );
     if (!readable) look = { ...look, showValues: false };
   }
-  const [min, max] = domainOf([...all, target]);
+  const [min, max] = domainOf([...scaleValues(p, layout), target]);
   const maxAbs = Math.max(Math.abs(min), Math.abs(max));
   const ticks = look.showValues ? [] : niceTicks(min, max);
 
@@ -996,29 +1187,29 @@ function drawColumns(
   const bandW = plotW / n;
 
   // Names: up to two lines under each column, with a picture (3:4) above and the change
-  // from the column before below.
+  // from the column before (or "vs" the one behind) below.
   const labelSize = clamp(bandW * 0.26, 15, 26);
   ctx.font = sans(600, labelSize);
   const labelLines = p.labels.map((l) => wrap(ctx, l, bandW - 8, 2));
   const lines = Math.max(1, ...labelLines.map((l) => l.length));
   const picW = p.images.some(Boolean) ? Math.min(bandW * 0.7, 96, box.h * 0.16) : 0;
   const picH = picW * (4 / 3);
-  const changes =
-    look.showChange && k === 1
-      ? p.series[0]!.values.map((_, i) => changeOf(p.series[0]!.values, i))
-      : [];
+  const changes = changesOf(p, look, layout);
+  const versus = shown.map((s) => s[0]?.versus ?? null);
   const changeSize = Math.round(clamp(bandW * 0.22, 13, 22));
-  const changeH = changes.some(Boolean) ? changeSize * 1.3 + 4 : 0;
+  const underCount =
+    (changes.some(Boolean) ? 1 : 0) + (versus.some((v) => v !== null) && look.showValues ? 1 : 0);
+  const changeH = underCount * (changeSize * 1.3 + 4);
   const labelH = lines * labelSize * 1.2 + 14 + (picH ? picH + 12 : 0) + changeH;
   const noteH = p.focus >= 0 && look.note.trim() ? PILL_H + 14 : 0;
 
-  const groupW = Math.min(bandW * 0.72, k === 1 ? 140 : 56 * k);
-  const thick = (groupW - 2 * (k - 1)) / k;
+  const groupW = Math.min(bandW * 0.72, slots === 1 ? 140 : 56 * slots);
+  const thick = (groupW - 2 * (slots - 1)) / slots;
   const valueSize = clamp(Math.min(26, bandW * 0.24), 11, 26);
   ctx.font = sans(600, valueSize);
   const sizeFor = (text: string) => {
     const w = ctx.measureText(text).width;
-    const room = k === 1 ? bandW - 4 : thick + 6;
+    const room = slots === 1 ? bandW - 4 : thick + 6;
     return w <= room ? valueSize : (valueSize * room) / w;
   };
   const room = look.showValues ? valueSize + 12 : 0;
@@ -1046,18 +1237,28 @@ function drawColumns(
 
   for (let i = 0; i < n; i++) {
     const left = plot.x + i * bandW;
-    p.series.forEach((s, j) => {
-      const full = s.values[i];
-      if (full === null || full === undefined) return;
-      const grown = growOf(g, i, n, seq);
-      const v = full * grown;
-      const x = left + (bandW - groupW) / 2 + j * (thick + 2);
-      ctx.fillStyle = markColor(p, i, s.color, t);
-      bar(ctx, false, yOf(0), yOf(v), x, thick);
-      if (i === p.focus && j === 0 && look.note.trim() && fadeIn(g) > 0) {
+    const slotX = (slot: number) => left + (bandW - groupW) / 2 + slot * (thick + 2);
+    const grown = growOf(g, i, n, seq);
+    for (const m of marksOf(p, i, layout, t)) {
+      const th = m.narrow ? thick * 0.5 : thick;
+      const x = slotX(m.slot) + (thick - th) / 2;
+      ctx.globalAlpha = m.alpha;
+      ctx.fillStyle = m.color;
+      bar(ctx, false, yOf(m.from * grown), yOf(m.to * grown), x, th, m.round);
+      ctx.globalAlpha = 1;
+      if (m.from !== 0 && grown > 0) {
+        ctx.fillStyle = t.surface;
+        hline(ctx, x, x + th, yOf(m.from * grown), 2);
+      }
+    }
+    shown[i]!.forEach((s, idx) => {
+      const x = slotX(s.slot);
+      const v = s.value * grown;
+      const tip = s.end * grown;
+      if (i === p.focus && idx === 0 && look.note.trim() && fadeIn(g) > 0) {
         // The note above the highlighted column (and its number), kept inside the picture.
         ctx.globalAlpha = fadeIn(g);
-        const top = Math.min(yOf(v), yOf(0)) - (look.showValues && v >= 0 ? room : 0);
+        const top = Math.min(yOf(tip), yOf(0)) - (look.showValues && tip >= 0 ? room : 0);
         const w = Math.min(pillWidth(ctx, look.note.trim()), box.w);
         const cx = left + bandW / 2;
         const px = clamp(cx - w / 2, box.x, box.x + box.w - w);
@@ -1071,8 +1272,8 @@ function drawColumns(
       ctx.font = sans(600, size);
       ctx.fillStyle = t.ink;
       ctx.textAlign = 'center';
-      ctx.textBaseline = v < 0 ? 'top' : 'bottom';
-      ctx.fillText(text, x + thick / 2, yOf(v) + (v < 0 ? 8 : -8));
+      ctx.textBaseline = tip < 0 ? 'top' : 'bottom';
+      ctx.fillText(text, x + thick / 2, yOf(tip) + (tip < 0 ? 8 : -8));
       ctx.font = sans(600, valueSize);
     });
     ctx.font = sans(600, labelSize);
@@ -1086,17 +1287,22 @@ function drawColumns(
     labelLines[i]!.forEach((line, li) => {
       ctx.fillText(line, left + bandW / 2, below + li * labelSize * 1.2);
     });
-    const change = changes[i];
-    const shown = seq ? clamp((growOf(g, i, n, true) - 0.85) / 0.15, 0, 1) : fadeIn(g);
-    if (change && shown > 0) {
-      ctx.globalAlpha = shown;
+    below += lines * labelSize * 1.2 + 4;
+    const fade = seq ? clamp((grown - 0.85) / 0.15, 0, 1) : fadeIn(g);
+    if (fade > 0) {
+      ctx.globalAlpha = fade;
       ctx.font = sans(600, changeSize);
-      ctx.fillStyle = changeColor(t, change.dir);
-      ctx.fillText(
-        fit(ctx, change.text, bandW - 4),
-        left + bandW / 2,
-        below + lines * labelSize * 1.2 + 4,
-      );
+      const vs = versus[i];
+      if (vs !== null && vs !== undefined && look.showValues) {
+        ctx.fillStyle = t.ink2;
+        ctx.fillText(fit(ctx, `vs ${formatValue(vs, look)}`, bandW - 4), left + bandW / 2, below);
+        below += changeSize * 1.3 + 4;
+      }
+      const change = changes[i];
+      if (change) {
+        ctx.fillStyle = changeColor(t, change.dir);
+        ctx.fillText(fit(ctx, change.text, bandW - 4), left + bandW / 2, below);
+      }
       ctx.globalAlpha = 1;
     }
   }
@@ -1665,6 +1871,169 @@ function drawRace(
   }
 }
 
+// ── Line race ─────────────────────────────────────────────────────────────
+
+/**
+ * Lines that grow moment by moment, each with its name and number riding at its head. The
+ * scale grows with the highest line so far; names that would overlap are moved apart.
+ */
+function drawLineRace(
+  ctx: CanvasRenderingContext2D,
+  data: GraphData,
+  look: GraphLook,
+  t: Theme,
+  box: Box,
+  step: number,
+  pictures?: GraphPictures,
+) {
+  const items = raceItems(data, look, t, pictures);
+  const steps = raceSteps(data);
+  const now = items.map((it) => raceValue(it, step));
+  const highest = Math.max(
+    ...items.map((it, i) => Math.max(now[i]!, ...it.values.slice(0, Math.floor(step) + 1))),
+    0,
+  );
+  // A little above the highest line, growing smoothly with it.
+  const hi = (highest || 1) * 1.08;
+  const target = targetOf(look);
+
+  const labelSize = clamp(box.h * 0.028, 18, 26);
+  ctx.font = sans(500, 20);
+  const tickValues = niceTicks(0, hi, 4).filter((v) => v <= hi);
+  const axisW =
+    Math.max(...tickValues.map((v) => ctx.measureText(formatTick(v, look, hi)).width)) + 14;
+  const picW = items.some((it) => it.image) ? 30 : 0;
+  ctx.font = sans(600, labelSize);
+  const headText = (i: number) =>
+    look.showValues ? `${items[i]!.label}  ${formatValue(now[i]!, look)}` : items[i]!.label;
+  const widest = Math.max(
+    ...items.map(
+      (it) =>
+        ctx.measureText(
+          look.showValues ? `${it.label}  ${formatValue(Math.max(...it.values), look)}` : it.label,
+        ).width,
+    ),
+  );
+  const endW = Math.min(box.w * 0.42, widest + 24 + (picW ? picW + 8 : 0));
+  const plot: Box = { x: box.x + axisW, y: box.y + 10, w: box.w - axisW - endW, h: box.h - 50 };
+  const xOf = (s: number) => plot.x + (steps > 1 ? s / (steps - 1) : 0.5) * plot.w;
+  const yOf = (v: number) => plot.y + plot.h - (Math.max(0, v) / hi) * plot.h;
+
+  // Grid and scale.
+  ctx.font = sans(500, 20);
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (const v of tickValues) {
+    ctx.fillStyle = v === 0 ? t.axis : t.grid;
+    hline(ctx, plot.x, plot.x + plot.w, yOf(v), v === 0 ? 2 : 1);
+    ctx.fillStyle = t.ink2;
+    ctx.fillText(formatTick(v, look, hi), plot.x - 14, yOf(v));
+  }
+  // Moments along the bottom, every few when crowded.
+  ctx.font = sans(500, 20);
+  const names = data.series.map((s, i) => s.trim() || `${i + 1}`);
+  const stepW = steps > 1 ? plot.w / (steps - 1) : plot.w;
+  const every = Math.max(
+    1,
+    Math.ceil((Math.max(...names.map((s) => ctx.measureText(s).width)) + 18) / stepW),
+  );
+  ctx.fillStyle = t.ink2;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  for (let i = 0; i < steps; i += every) {
+    const half = ctx.measureText(names[i]!).width / 2;
+    ctx.fillText(
+      names[i]!,
+      clamp(xOf(i), box.x + half, box.x + box.w - half),
+      plot.y + plot.h + 12,
+    );
+  }
+
+  // The moment, large, at the top left (behind the lines).
+  const big = clamp(plot.h * 0.1, 36, 96);
+  ctx.font = sans(800, big);
+  ctx.fillStyle = t.grid;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(fit(ctx, names[Math.round(step)] ?? '', plot.w * 0.6), plot.x + 16, plot.y + 4);
+  if (look.showTotal) {
+    ctx.font = sans(600, clamp(big * 0.32, 18, 30));
+    ctx.fillStyle = t.ink2;
+    ctx.fillText(
+      `Total ${formatValue(
+        now.reduce((a, b) => a + b, 0),
+        look,
+      )}`,
+      plot.x + 18,
+      plot.y + 8 + big * 1.05,
+    );
+  }
+
+  if (target !== null && target > 0 && target <= hi) {
+    const y = yOf(target);
+    dashed(ctx, t, plot.x, y, plot.x + plot.w, y);
+    targetName(ctx, t, look, target, plot.x + plot.w, y - 18, 'right');
+  }
+
+  // Lines, lower ones first.
+  const order = items.map((_, i) => i).sort((a, b) => now[a]! - now[b]!);
+  const heads: Array<{ i: number; x: number; y: number }> = [];
+  for (const i of order) {
+    const it = items[i]!;
+    ctx.strokeStyle = it.color;
+    ctx.lineWidth = 5;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(xOf(0), yOf(it.values[0] ?? 0));
+    for (let s = 1; s <= Math.floor(step); s++) ctx.lineTo(xOf(s), yOf(it.values[s] ?? 0));
+    const x = xOf(step);
+    const y = yOf(now[i]!);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    heads.push({ i, x, y });
+  }
+  for (const h of heads) {
+    const it = items[h.i]!;
+    if (it.image) {
+      picture(ctx, it.image, h.x - 15, h.y - 20, 30, 40);
+      continue;
+    }
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, 8, 0, Math.PI * 2);
+    ctx.fillStyle = it.color;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = t.surface;
+    ctx.stroke();
+  }
+
+  // Names at the heads (the top ones, up to the bars-shown count), pushed apart.
+  const gap = labelSize * 1.2;
+  const labelled = [...heads]
+    .sort((a, b) => now[b.i]! - now[a.i]!)
+    .slice(0, look.barsShown)
+    .sort((a, b) => a.y - b.y);
+  const ys = labelled.map((h) => h.y);
+  for (let j = 1; j < ys.length; j++) ys[j] = Math.max(ys[j]!, ys[j - 1]! + gap);
+  const bottom = plot.y + plot.h;
+  if (ys.length && ys[ys.length - 1]! > bottom) {
+    ys[ys.length - 1] = bottom;
+    for (let j = ys.length - 2; j >= 0; j--) ys[j] = Math.min(ys[j]!, ys[j + 1]! - gap);
+  }
+  ctx.font = sans(600, labelSize);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  labelled.forEach((h, j) => {
+    ctx.fillStyle = t.ink;
+    ctx.fillText(
+      fit(ctx, headText(h.i), box.x + box.w - h.x - 16 - (picW ? 8 : 0)),
+      h.x + 16 + (items[h.i]!.image ? 8 : 0),
+      ys[j]!,
+    );
+  });
+}
+
 // ── Counter ────────────────────────────────────────────────────────────────
 
 /** The counter's number: the first row's numbers added up (a movie's days: its total). */
@@ -1758,7 +2127,7 @@ const introTime = (look: GraphLook) => (look.intro.trim() ? INTRO_SECONDS : 0);
 /** Length in seconds of the chart's video: a race, or the chart growing in. */
 export const videoDuration = (data: GraphData, look: GraphLook) =>
   introTime(look) +
-  (look.type === 'race'
+  (isTimeline(look.type)
     ? raceDuration(data, look)
     : GROW_LEAD + growTime(data, look) + holdOf(look));
 
@@ -1809,6 +2178,36 @@ export function drawGraph(
   ctx.restore();
 }
 
+/**
+ * The background picture: covering the chart, blurred, under the background color so the
+ * chart stays readable (only `backgroundStrength` of the picture shows through).
+ */
+function drawBackground(
+  ctx: CanvasRenderingContext2D,
+  look: GraphLook,
+  t: Theme,
+  W: number,
+  H: number,
+  scale: number,
+  pictures?: GraphPictures,
+) {
+  const img = look.background ? pictures?.get(look.background) : undefined;
+  if (!img) return;
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  if (!iw || !ih) return;
+  // A little larger than the chart, so the blur doesn't fade at the edges.
+  const s = Math.max(W / iw, H / ih) * 1.12;
+  ctx.save();
+  ctx.filter = `blur(${Math.round(18 * scale)}px)`;
+  ctx.drawImage(img, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
+  ctx.filter = 'none';
+  ctx.globalAlpha = 1 - clamp(look.backgroundStrength, 0, 0.6);
+  ctx.fillStyle = t.surface;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
 /** The chart itself (see drawGraph), `at` seconds into its own part of the video. */
 function drawChart(
   ctx: CanvasRenderingContext2D,
@@ -1819,7 +2218,7 @@ function drawChart(
   pictures?: GraphPictures,
 ): void {
   const grow =
-    at === undefined || look.type === 'race'
+    at === undefined || isTimeline(look.type)
       ? 1
       : clamp((at - GROW_LEAD) / growTime(data, look), 0, 1);
   const t = THEMES[look.theme];
@@ -1833,6 +2232,7 @@ function drawChart(
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.fillStyle = t.surface;
   ctx.fillRect(0, 0, W, H);
+  drawBackground(ctx, look, t, W, H, scale, pictures);
 
   // 9:16: clear of the app's buttons and captions over the top and bottom of a Reel.
   let y = story ? 200 : pad;
@@ -1862,11 +2262,17 @@ function drawChart(
   }
 
   const pie = look.type === 'pie' || look.type === 'donut';
-  const race = look.type === 'race';
+  const race = isTimeline(look.type);
   const counter = look.type === 'counter';
   // Still charts may turn the table (a race and a counter read it as it is).
   const still = !race && !counter && stillAcross(data, look) === 'columns' ? turned(data) : data;
   const p = prepare(still, look, t, pictures);
+  const bars = look.type === 'bar' || look.type === 'column';
+  const behind = bars && layoutOf(p, look) === 'behind';
+  // Behind: the first number column in front of the second (the rest aren't drawn).
+  if (behind) p.series = p.series.slice(0, 2);
+  // Side by side or stacked only make sense for bars and columns.
+  if (!bars && look.multi !== 'grouped') look = { ...look, multi: 'grouped' };
   const slices = pie ? slicesOf(still, look, t, pictures) : [];
 
   // Total: of each series (as typed, before adding up), counting up as the chart grows.
@@ -1948,14 +2354,16 @@ function drawChart(
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     let x = pad;
-    for (const s of p.series) {
+    for (const [j, s] of p.series.entries()) {
       const w = 20 + 10 + ctx.measureText(s.name).width;
       if (x > pad && x + w > W - pad) {
         x = pad;
         y += 36;
       }
       ctx.fillStyle = s.color;
+      ctx.globalAlpha = behind && j === 1 ? BEHIND_ALPHA : 1;
       swatch(ctx, x, y + 4);
+      ctx.globalAlpha = 1;
       ctx.fillStyle = t.ink2;
       ctx.fillText(fit(ctx, s.name, W - pad - x - 30), x + 30, y + 15);
       x += w + 32;
@@ -1992,7 +2400,8 @@ function drawChart(
       W / 2,
       box.y + box.h / 2,
     );
-  } else if (race) drawRace(ctx, data, look, t, box, raceStep, pictures);
+  } else if (look.type === 'linerace') drawLineRace(ctx, data, look, t, box, raceStep, pictures);
+  else if (race) drawRace(ctx, data, look, t, box, raceStep, pictures);
   else if (counter) drawCounter(ctx, data, look, t, box, grow, pictures);
   else if (look.type === 'bar') drawBars(ctx, p, look, t, box, grow);
   else if (look.type === 'column') drawColumns(ctx, p, look, t, box, grow);
@@ -2000,6 +2409,40 @@ function drawChart(
   else drawPie(ctx, slices, look, t, box, look.type === 'donut', grow);
 
   ctx.restore();
+}
+
+export interface SoundCue {
+  /** Seconds into the video. */
+  at: number;
+  kind: 'tick' | 'ding';
+}
+
+/** Sound effects: a tick as each item lands (or a race reaches each moment), a ding at the end. */
+export function soundCues(data: GraphData, look: GraphLook): SoundCue[] {
+  const start = introTime(look);
+  const cues: SoundCue[] = [];
+  if (isTimeline(look.type)) {
+    const steps = raceSteps(data);
+    for (let i = 1; i < steps; i++) {
+      cues.push({
+        at: start + RACE_LEAD + i * look.stepSeconds,
+        kind: i === steps - 1 ? 'ding' : 'tick',
+      });
+    }
+    return cues;
+  }
+  const grow = growTime(data, look);
+  if (look.growStyle === 'oneByOne' && look.type !== 'counter') {
+    const n = growItems(data, look);
+    for (let i = 0; i < n; i++) {
+      cues.push({
+        at: start + GROW_LEAD + (i + 1) * look.itemSeconds,
+        kind: i === n - 1 ? 'ding' : 'tick',
+      });
+    }
+    return cues;
+  }
+  return [{ at: start + GROW_LEAD + grow, kind: 'ding' }];
 }
 
 /** Waits for the chart's fonts so the first drawing uses them. */
@@ -2021,7 +2464,7 @@ export async function renderGraph(
   look: GraphLook,
   width: number,
 ): Promise<HTMLCanvasElement> {
-  const [, pictures] = await Promise.all([loadGraphFonts(look), loadGraphPictures(data)]);
+  const [, pictures] = await Promise.all([loadGraphFonts(look), loadGraphPictures(data, look)]);
   const height = SHAPE_HEIGHT[look.shape];
   let scale = width / GRAPH_WIDTH;
   if (height * scale > MAX_CANVAS_SIDE) scale = MAX_CANVAS_SIDE / height;

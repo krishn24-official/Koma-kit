@@ -157,6 +157,27 @@ export const GRAPH_STARTERS: GraphStarter[] = [
     }),
   },
   {
+    id: 'line-race',
+    name: 'Line race',
+    description: 'Lines growing day by day, names at their heads',
+    make: () => ({
+      data: table(
+        days(RACE[0]![1].length),
+        RACE.slice(0, 4).map(([label, daily]) => [label, daily]),
+      ),
+      look: {
+        ...DEFAULT_LOOK,
+        type: 'linerace',
+        title: 'Box office, day by day',
+        subtitle: MADE_UP,
+        prefix: '₹',
+        suffix: ' Cr',
+        numberStyle: 'full',
+        cumulative: true,
+      },
+    }),
+  },
+  {
     id: 'milestone',
     name: 'Milestone counter',
     description: 'One big number counting up, with a poster',

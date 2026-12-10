@@ -12,7 +12,9 @@ import {
   loadGraphFonts,
   loadGraphPictures,
   SHAPE_HEIGHT,
+  soundCues,
   videoDuration,
+  type SoundCue,
   type GraphData,
   type GraphLook,
 } from './graph';
@@ -50,29 +52,68 @@ export interface GraphMusic {
 /** Fade-out at the end of the video, so the music doesn't stop mid-note. */
 const FADE_OUT = 1.5;
 
+/** Adds a sound effect at `at` samples: a short soft tick, or a bell-like ding. */
+function addCue(channels: Float32Array[], rate: number, at: number, kind: SoundCue['kind']) {
+  const partials =
+    kind === 'tick'
+      ? [
+          { freq: 1500, gain: 0.22, decay: 0.035 },
+          { freq: 3000, gain: 0.06, decay: 0.02 },
+        ]
+      : [
+          { freq: 1046.5, gain: 0.22, decay: 0.6 },
+          { freq: 1568, gain: 0.12, decay: 0.45 },
+          { freq: 2093, gain: 0.06, decay: 0.3 },
+        ];
+  const length = Math.round((kind === 'tick' ? 0.12 : 1.6) * rate);
+  for (let i = 0; i < length; i++) {
+    const tSec = i / rate;
+    const attack = Math.min(1, i / (0.002 * rate));
+    let v = 0;
+    for (const p of partials)
+      v += p.gain * Math.exp(-tSec / p.decay) * Math.sin(2 * Math.PI * p.freq * tSec);
+    const j = at + i;
+    for (const ch of channels) if (j < ch.length) ch[j]! += v * attack;
+  }
+}
+
 /**
- * The video's soundtrack: `seconds` of the song from its start point, in stereo, fading
- * in quickly and out at the end. A song shorter than the video goes quiet after it ends.
+ * The video's soundtrack, `seconds` long in stereo: the song from its start point (fading
+ * in quickly and out at the end; a song shorter than the video goes quiet after it ends),
+ * with the sound effects on top.
  */
-export function soundtrackFor(music: GraphMusic, seconds: number): AudioBuffer {
-  const { buffer } = music;
-  const rate = buffer.sampleRate;
+export function soundtrackFor(
+  music: GraphMusic | null,
+  seconds: number,
+  cues: SoundCue[] = [],
+): AudioBuffer {
+  const rate = music?.buffer.sampleRate ?? AUDIO_SAMPLE_RATE;
   const length = Math.max(1, Math.ceil(seconds * rate));
   const out = new AudioBuffer({ length, numberOfChannels: 2, sampleRate: rate });
-  const from = Math.max(0, Math.round(music.start * rate));
-  const fadeIn = Math.round(0.03 * rate);
-  const fadeOut = Math.min(Math.round(FADE_OUT * rate), Math.floor(length / 3));
-  for (let ch = 0; ch < 2; ch++) {
-    const src = buffer.getChannelData(Math.min(ch, buffer.numberOfChannels - 1));
-    const dst = out.getChannelData(ch);
-    const end = Math.min(length, src.length - from);
-    for (let i = 0; i < end; i++) {
-      let gain = 1;
-      if (i < fadeIn) gain = i / fadeIn;
-      if (i > length - fadeOut) gain *= (length - i) / fadeOut;
-      dst[i] = src[from + i]! * gain;
+  if (music) {
+    const { buffer } = music;
+    const from = Math.max(0, Math.round(music.start * rate));
+    const fadeIn = Math.round(0.03 * rate);
+    const fadeOut = Math.min(Math.round(FADE_OUT * rate), Math.floor(length / 3));
+    // Under sound effects the music is a little quieter.
+    const level = cues.length ? 0.8 : 1;
+    for (let ch = 0; ch < 2; ch++) {
+      const src = buffer.getChannelData(Math.min(ch, buffer.numberOfChannels - 1));
+      const dst = out.getChannelData(ch);
+      const end = Math.min(length, src.length - from);
+      for (let i = 0; i < end; i++) {
+        let gain = level;
+        if (i < fadeIn) gain *= i / fadeIn;
+        if (i > length - fadeOut) gain *= (length - i) / fadeOut;
+        dst[i] = src[from + i]! * gain;
+      }
     }
   }
+  const channels = [out.getChannelData(0), out.getChannelData(1)];
+  for (const cue of cues) addCue(channels, rate, Math.round(cue.at * rate), cue.kind);
+  // Keeps peaks from clipping where effects land on loud music.
+  for (const ch of channels)
+    for (let i = 0; i < ch.length; i++) ch[i] = Math.max(-1, Math.min(1, ch[i]!));
   return out;
 }
 
@@ -102,7 +143,7 @@ export async function exportVideo(
     QUALITY_HIGH,
     QUALITY_MEDIUM,
   } = await import('mediabunny');
-  const [, pictures] = await Promise.all([loadGraphFonts(look), loadGraphPictures(data)]);
+  const [, pictures] = await Promise.all([loadGraphFonts(look), loadGraphPictures(data, look)]);
 
   // The largest size up to `resolution` this browser can encode.
   let size = videoSize(look, resolution);
@@ -127,7 +168,8 @@ export async function exportVideo(
   const duration = videoDuration(data, look);
   let audio: InstanceType<typeof AudioBufferSource> | null = null;
   let warning: string | null = null;
-  if (music) {
+  const cues = look.sounds ? soundCues(data, look) : [];
+  if (music || cues.length) {
     const codec = await getFirstEncodableAudioCodec(['aac', 'opus'], {
       numberOfChannels: 2,
       sampleRate: AUDIO_SAMPLE_RATE,
@@ -135,15 +177,15 @@ export async function exportVideo(
     });
     if (!codec) warning = "This browser can't save sound, so the MP4 is silent";
     else {
-      if (codec !== 'aac') warning = 'Music was saved as Opus; some apps may not play it';
+      if (codec !== 'aac') warning = 'Sound was saved as Opus; some apps may not play it';
       audio = new AudioBufferSource({ codec, bitrate: QUALITY_MEDIUM });
       output.addAudioTrack(audio);
     }
   }
 
   const writeAudio = async () => {
-    if (!audio || !music) return;
-    const soundtrack = soundtrackFor(music, duration);
+    if (!audio) return;
+    const soundtrack = soundtrackFor(music, duration, cues);
     const rate = soundtrack.sampleRate;
     for (let at = 0; at < soundtrack.length; at += rate) {
       throwIfAborted(signal);
@@ -187,7 +229,7 @@ export async function exportGif(
   onProgress: (p: number) => void,
   signal: AbortSignal,
 ): Promise<Blob> {
-  const [, pictures] = await Promise.all([loadGraphFonts(look), loadGraphPictures(data)]);
+  const [, pictures] = await Promise.all([loadGraphFonts(look), loadGraphPictures(data, look)]);
   const size = videoSize(look, resolution);
   const canvas = document.createElement('canvas');
   canvas.width = size.width;

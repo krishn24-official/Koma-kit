@@ -8,7 +8,7 @@ import { usePaste } from '@/hooks/usePaste';
 import { useGraphStore } from '@/store/useGraphStore';
 import { useUiStore } from '@/store/useUiStore';
 import { canvasToBlob, downloadBlob, sanitizeFileName } from '@/utils/download';
-import { GRAPH_WIDTH, renderGraph, SHAPE_HEIGHT } from '@/utils/graph';
+import { GRAPH_WIDTH, isTimeline, renderGraph, SHAPE_HEIGHT } from '@/utils/graph';
 import { VideoOptions } from './VideoOptions';
 
 type Format = 'png' | 'jpeg';
@@ -26,7 +26,7 @@ const KINDS = [
 
 /** The chart maker's Download: a picture or a video of it growing in; a race is a video. */
 export function GraphDownloadOptions({ onDone }: { onDone: () => void }) {
-  const race = useGraphStore((s) => s.look.type === 'race');
+  const race = useGraphStore((s) => isTimeline(s.look.type));
   const [kind, setKind] = useState<(typeof KINDS)[number]['value']>('picture');
   if (race) return <VideoOptions onDone={onDone} />;
   return (

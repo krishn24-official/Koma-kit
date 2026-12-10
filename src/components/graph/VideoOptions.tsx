@@ -6,13 +6,14 @@ import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
+import { Toggle } from '@/components/ui/Toggle';
 import { canShareFiles } from '@/hooks/useExport';
 import { useGraphStore } from '@/store/useGraphStore';
 import { GrowControls } from './GrowControls';
 import { useUiStore } from '@/store/useUiStore';
 import { ACCEPTED_AUDIO, decodeAudioFile } from '@/utils/audio';
 import { downloadBlob, sanitizeFileName } from '@/utils/download';
-import { raceSteps, videoDuration } from '@/utils/graph';
+import { isTimeline, raceSteps, soundCues, videoDuration } from '@/utils/graph';
 import { GIF_FPS, soundtrackFor, videoSize } from '@/utils/graphVideo';
 import { formatBytes, X_GIF_LIMIT_BYTES } from '@/utils/gifSize';
 
@@ -35,9 +36,12 @@ const GIF_SIZES = [
 
 const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-/** Music under the MP4: pick a song, where it starts, and hear it. */
+/** Sound under the MP4: effects (tick, ding), a song and where it starts, and hearing it. */
 function MusicPicker({ duration }: { duration: number }) {
   const music = useGraphStore((s) => s.music);
+  const data = useGraphStore((s) => s.data);
+  const look = useGraphStore((s) => s.look);
+  const cues = look.sounds ? soundCues(data, look) : [];
   const inputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
@@ -72,10 +76,10 @@ function MusicPicker({ duration }: { duration: number }) {
   };
 
   const listen = () => {
-    if (listening || !music) return stop();
+    if (listening || (!music && cues.length === 0)) return stop();
     const context = new AudioContext();
     const node = context.createBufferSource();
-    node.buffer = soundtrackFor(music, duration);
+    node.buffer = soundtrackFor(music, duration, cues);
     node.connect(context.destination);
     node.onended = stop;
     node.start();
@@ -86,6 +90,25 @@ function MusicPicker({ duration }: { duration: number }) {
   const latest = music ? Math.max(0, Math.floor(music.buffer.duration - duration)) : 0;
   return (
     <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <Toggle
+            label="Sound effects (tick, ding)"
+            checked={look.sounds}
+            onChange={(sounds) => {
+              stop();
+              useGraphStore.getState().updateLook({ sounds });
+            }}
+          />
+        </div>
+        {look.sounds && !music && (
+          <IconButton
+            label={listening ? 'Stop' : 'Listen'}
+            icon={listening ? <Pause /> : <Play />}
+            onClick={listen}
+          />
+        )}
+      </div>
       <HiddenFileInput
         ref={inputRef}
         accept={ACCEPTED_AUDIO}
@@ -149,7 +172,7 @@ function MusicPicker({ duration }: { duration: number }) {
 export function VideoOptions({ onDone }: { onDone: () => void }) {
   const data = useGraphStore((s) => s.data);
   const look = useGraphStore((s) => s.look);
-  const race = look.type === 'race';
+  const race = isTimeline(look.type);
   const [format, setFormat] = useState<Format>('mp4');
   const [resolution, setResolution] = useState<(typeof RESOLUTIONS)[number]['value']>(1080);
   const [gifSize, setGifSize] = useState<(typeof GIF_SIZES)[number]['value']>(480);

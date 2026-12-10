@@ -14,6 +14,7 @@ const TYPE_NAME: Record<GraphType, string> = {
   pie: 'Pie',
   donut: 'Donut',
   race: 'Race',
+  linerace: 'Line race',
   counter: 'Counter',
 };
 
