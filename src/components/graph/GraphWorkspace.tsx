@@ -3,7 +3,16 @@ import { useEffect, useRef, useState } from 'react';
 import { IconButton } from '@/components/ui/IconButton';
 import { useContainerSize } from '@/hooks/useContainerSize';
 import { useGraphStore } from '@/store/useGraphStore';
-import { drawGraph, GRAPH_WIDTH, loadGraphFonts, SHAPE_HEIGHT, videoDuration } from '@/utils/graph';
+import {
+  drawGraph,
+  GRAPH_WIDTH,
+  graphPictureUrls,
+  loadGraphFonts,
+  loadGraphPictures,
+  SHAPE_HEIGHT,
+  videoDuration,
+  type GraphPictures,
+} from '@/utils/graph';
 
 /** Widest the preview gets. */
 const MAX_PREVIEW_WIDTH = 760;
@@ -17,6 +26,9 @@ export function GraphWorkspace() {
   const box = useContainerSize(boxRef);
   // Bumped when fonts arrive, to draw again with them.
   const [fontsReady, setFontsReady] = useState(0);
+  const [pictures, setPictures] = useState<GraphPictures>(() => new Map());
+  // Only a change of the pictures themselves loads them again.
+  const pictureKey = graphPictureUrls(data).join('\n');
 
   const duration = videoDuration(data, look);
   // Seconds into the video (null: the finished chart, as the picture shows).
@@ -43,6 +55,14 @@ export function GraphWorkspace() {
       alive = false;
     };
   }, [look]);
+
+  useEffect(() => {
+    let alive = true;
+    void loadGraphPictures(useGraphStore.getState().data).then((p) => alive && setPictures(p));
+    return () => {
+      alive = false;
+    };
+  }, [pictureKey]);
 
   // Any change shows the finished chart again (a half-grown one would be confusing to edit).
   const playingRef = useRef(playing);
@@ -83,8 +103,8 @@ export function GraphWorkspace() {
     }
     canvas.style.width = `${width}px`;
     canvas.style.height = `${(height * width) / GRAPH_WIDTH}px`;
-    drawGraph(ctx, data, look, scale, seconds === null ? undefined : at);
-  }, [data, look, width, height, fontsReady, seconds, at]);
+    drawGraph(ctx, data, look, scale, seconds === null ? undefined : at, pictures);
+  }, [data, look, width, height, fontsReady, seconds, at, pictures]);
 
   // Played to the end (the finished chart before any playing offers Play, not Replay).
   const ended = seconds !== null && at >= duration;

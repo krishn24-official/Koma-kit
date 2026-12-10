@@ -21,7 +21,7 @@ const WIDTHS = [1080, 1600, 2048] as const;
 
 const KINDS = [
   { value: 'picture', label: 'Picture', hint: 'PNG or JPG' },
-  { value: 'video', label: 'Video', hint: 'MP4, grows in' },
+  { value: 'video', label: 'Video', hint: 'MP4 or GIF, grows in' },
 ] as const;
 
 /** The chart maker's Download: a picture or a video of it growing in; a race is a video. */

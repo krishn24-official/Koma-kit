@@ -1,0 +1,177 @@
+/**
+ * Ready-made charts to start from: the right chart type, number style and options already
+ * set, with made-up numbers (said so under the title) to type over.
+ */
+import { createId } from '@/utils/id';
+import { DEFAULT_LOOK, type GraphData, type GraphLook } from '@/utils/graph';
+
+export interface GraphStarter {
+  id: string;
+  name: string;
+  description: string;
+  make: () => { data: GraphData; look: GraphLook };
+}
+
+const MADE_UP = 'Made-up numbers: type your own in the Data tab';
+
+const table = (series: string[], rows: Array<[string, Array<string | number>]>): GraphData => ({
+  series,
+  rows: rows.map(([label, values]) => ({
+    id: createId(),
+    label,
+    values: series.map((_, i) => (values[i] === undefined ? '' : String(values[i]))),
+  })),
+});
+
+const days = (n: number) => Array.from({ length: n }, (_, i) => `Day ${i + 1}`);
+
+/** Daily takings of made-up films: added up, they overtake each other along the way. */
+const RACE: Array<[string, number[]]> = [
+  ['Film A', [50, 40, 30, 22, 16, 12, 9, 7, 5, 4]],
+  ['Film B', [20, 28, 35, 38, 36, 32, 28, 24, 20, 16]],
+  ['Film C', [35, 30, 26, 24, 22, 21, 20, 19, 18, 17]],
+  ['Film D', [10, 15, 22, 30, 40, 45, 42, 38, 30, 25]],
+  ['Film E', [28, 20, 15, 12, 10, 8, 6, 5, 4, 3]],
+  ['Film F', [15, 18, 20, 21, 22, 23, 24, 25, 26, 27]],
+  ['Film G', [8, 10, 12, 14, 16, 18, 20, 22, 24, 26]],
+];
+
+export const GRAPH_STARTERS: GraphStarter[] = [
+  {
+    id: 'box-office',
+    name: 'Day-wise box office',
+    description: 'One movie, day by day, with the change and total',
+    make: () => ({
+      data: table(days(7), [['Movie', [52, 47, 58, 31, 24, 21, 19]]]),
+      look: {
+        ...DEFAULT_LOOK,
+        type: 'column',
+        title: 'Day-wise box office',
+        subtitle: MADE_UP,
+        prefix: '₹',
+        suffix: ' Cr',
+        numberStyle: 'full',
+        showChange: true,
+        showTotal: true,
+      },
+    }),
+  },
+  {
+    id: 'views',
+    name: 'Views per episode',
+    description: 'Episodes along the bottom, up or down from the one before',
+    make: () => ({
+      data: table(
+        ['Views'],
+        [
+          ['Episode 1', ['1.2M']],
+          ['Episode 2', ['980K']],
+          ['Episode 3', ['1.05M']],
+          ['Episode 4', ['1.4M']],
+          ['Episode 5', ['1.65M']],
+          ['Episode 6', ['2.1M']],
+        ],
+      ),
+      look: {
+        ...DEFAULT_LOOK,
+        type: 'column',
+        title: 'Views per episode',
+        subtitle: MADE_UP,
+        showChange: true,
+      },
+    }),
+  },
+  {
+    id: 'poll',
+    name: 'Poll results',
+    description: 'Votes as a donut with each share',
+    make: () => ({
+      data: table(
+        ['Votes'],
+        [
+          ['Option A', [482]],
+          ['Option B', [268]],
+          ['Option C', [150]],
+          ['Option D', [64]],
+        ],
+      ),
+      look: {
+        ...DEFAULT_LOOK,
+        type: 'donut',
+        title: 'Poll results',
+        subtitle: 'Made-up votes: type your own in the Data tab',
+        numberStyle: 'full',
+      },
+    }),
+  },
+  {
+    id: 'ranking',
+    name: 'Top ranking',
+    description: 'Biggest first, as bars with room for long names',
+    make: () => ({
+      data: table(
+        ['Collection'],
+        [
+          ['Film A', [1250]],
+          ['Film B', [985]],
+          ['Film C', [870]],
+          ['Film D', [742]],
+          ['Film E', [610]],
+          ['Film F', [524]],
+          ['Film G', [418]],
+          ['Film H', [377]],
+        ],
+      ),
+      look: {
+        ...DEFAULT_LOOK,
+        type: 'bar',
+        title: 'Top grossing films',
+        subtitle: MADE_UP,
+        prefix: '₹',
+        suffix: ' Cr',
+        numberStyle: 'full',
+        sort: 'desc',
+      },
+    }),
+  },
+  {
+    id: 'race',
+    name: 'Bar chart race',
+    description: 'Daily numbers added up, bars overtaking each other',
+    make: () => ({
+      data: table(
+        days(RACE[0]![1].length),
+        RACE.map(([label, daily]) => [label, daily]),
+      ),
+      look: {
+        ...DEFAULT_LOOK,
+        type: 'race',
+        title: 'Box office race',
+        subtitle: MADE_UP,
+        prefix: '₹',
+        suffix: ' Cr',
+        numberStyle: 'full',
+        cumulative: true,
+      },
+    }),
+  },
+  {
+    id: 'blank',
+    name: 'Blank',
+    description: 'An empty table to fill in',
+    make: () => ({
+      data: table(
+        ['Value'],
+        [
+          ['', []],
+          ['', []],
+          ['', []],
+        ],
+      ),
+      look: { ...DEFAULT_LOOK, title: '', subtitle: '' },
+    }),
+  },
+];
+
+export const starterById = (id: string): GraphStarter =>
+  GRAPH_STARTERS.find((s) => s.id === id) ?? GRAPH_STARTERS[GRAPH_STARTERS.length - 1]!;

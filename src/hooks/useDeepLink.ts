@@ -77,12 +77,19 @@ export function useDeepLink(): void {
     else if (open === 'passport') useUiStore.getState().setPassportPhoto(true);
     else if (open === 'compress') useUiStore.getState().setCompressImage(true);
     else if (open === 'tier') useTierStore.getState().open();
-    else if (open === 'graph') useGraphStore.getState().open();
+    else if (open === 'graph') void useGraphStore.getState().open();
     else if (open === 'race') {
-      const graph = useGraphStore.getState();
-      graph.open();
-      if (graph.data.series.length < 2) graph.fillRaceExample();
-      else graph.updateLook({ type: 'race' });
+      // A race kept from before, or a new one to try.
+      void useGraphStore
+        .getState()
+        .open()
+        .then(() => {
+          const graph = useGraphStore.getState();
+          if (graph.look.type === 'race') return;
+          const kept = graph.charts.find((c) => c.look.type === 'race');
+          if (kept) graph.switchChart(kept.id);
+          else graph.newChart('race');
+        });
     } else if (open === 'manga') useMangaStore.getState().open();
     else if (open === 'flipbook') useFlipbookStore.getState().open();
     else if (open === 'frames') void useFrameGrabStore.getState().show();

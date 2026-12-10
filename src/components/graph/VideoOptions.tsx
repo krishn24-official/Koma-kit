@@ -1,14 +1,19 @@
-import { Download, Share2 } from 'lucide-react';
-import { useState } from 'react';
+import { Download, Music, Pause, Play, Share2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
+import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
+import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Slider } from '@/components/ui/Slider';
 import { canShareFiles } from '@/hooks/useExport';
 import { useGraphStore } from '@/store/useGraphStore';
 import { useUiStore } from '@/store/useUiStore';
+import { ACCEPTED_AUDIO, decodeAudioFile } from '@/utils/audio';
 import { downloadBlob, sanitizeFileName } from '@/utils/download';
 import { raceSteps, videoDuration } from '@/utils/graph';
-import { videoSize } from '@/utils/graphVideo';
+import { GIF_FPS, soundtrackFor, videoSize } from '@/utils/graphVideo';
+import { formatBytes, X_GIF_LIMIT_BYTES } from '@/utils/gifSize';
 
 const GROW_TIMES = [
   { value: 1, label: 'Quick', hint: '1 s' },
@@ -21,18 +26,146 @@ const RESOLUTIONS = [
   { value: 720, label: '720p', hint: 'Smaller, faster' },
 ] as const;
 
+const FORMATS = [
+  { value: 'mp4', label: 'MP4', hint: 'Music, small file' },
+  { value: 'gif', label: 'GIF', hint: 'Plays anywhere' },
+] as const;
+type Format = (typeof FORMATS)[number]['value'];
+
+const GIF_SIZES = [
+  { value: 360, label: '360p' },
+  { value: 480, label: '480p' },
+  { value: 600, label: '600p', hint: 'Bigger file' },
+] as const;
+
+const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/** Music under the MP4: pick a song, where it starts, and hear it. */
+function MusicPicker({ duration }: { duration: number }) {
+  const music = useGraphStore((s) => s.music);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [loading, setLoading] = useState(false);
+  const [listening, setListening] = useState(false);
+  const playerRef = useRef<{ context: AudioContext; node: AudioBufferSourceNode } | null>(null);
+
+  const stop = () => {
+    const player = playerRef.current;
+    playerRef.current = null;
+    if (player) {
+      player.node.onended = null;
+      player.node.stop();
+      void player.context.close();
+    }
+    setListening(false);
+  };
+  // Stops when the box closes.
+  useEffect(() => stop, []);
+
+  const pick = async (file: File) => {
+    stop();
+    setLoading(true);
+    try {
+      const buffer = await decodeAudioFile(file);
+      useGraphStore
+        .getState()
+        .setMusic({ name: file.name.replace(/\.[^.]+$/, ''), buffer, start: 0 });
+    } catch {
+      useUiStore.getState().showToast("Couldn't read that sound file. Try an MP3 or M4A", 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const listen = () => {
+    if (listening || !music) return stop();
+    const context = new AudioContext();
+    const node = context.createBufferSource();
+    node.buffer = soundtrackFor(music, duration);
+    node.connect(context.destination);
+    node.onended = stop;
+    node.start();
+    playerRef.current = { context, node };
+    setListening(true);
+  };
+
+  const latest = music ? Math.max(0, Math.floor(music.buffer.duration - duration)) : 0;
+  return (
+    <div className="space-y-2">
+      <HiddenFileInput
+        ref={inputRef}
+        accept={ACCEPTED_AUDIO}
+        onFiles={([file]) => {
+          if (file) void pick(file);
+        }}
+      />
+      {music ? (
+        <>
+          <div className="flex items-center gap-2 rounded-lg border border-neutral-800 px-3 py-2">
+            <Music className="size-4 shrink-0 text-neutral-400" aria-hidden />
+            <span className="min-w-0 flex-1 truncate text-sm">{music.name}</span>
+            <IconButton
+              label={listening ? 'Stop' : 'Listen'}
+              icon={listening ? <Pause /> : <Play />}
+              onClick={listen}
+            />
+            <IconButton
+              label="No music"
+              icon={<X />}
+              onClick={() => {
+                stop();
+                useGraphStore.getState().setMusic(null);
+              }}
+            />
+          </div>
+          {latest > 0 && (
+            <Slider
+              label="Start the song at"
+              value={Math.min(music.start, latest)}
+              min={0}
+              max={latest}
+              step={1}
+              formatValue={time}
+              onChange={(start) => {
+                stop();
+                useGraphStore.getState().setMusic({ ...music, start });
+              }}
+            />
+          )}
+          <p className="text-xs text-neutral-500">
+            Fades out at the end. Use music you&apos;re allowed to post.
+          </p>
+        </>
+      ) : (
+        <Button
+          fullWidth
+          size="sm"
+          icon={<Music />}
+          loading={loading}
+          onClick={() => inputRef.current?.click()}
+        >
+          Add music (MP3, M4A…)
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /** The chart's video as an MP4 (a race, or the chart growing in), downloaded or shared. */
 export function VideoOptions({ onDone }: { onDone: () => void }) {
   const data = useGraphStore((s) => s.data);
   const look = useGraphStore((s) => s.look);
   const race = look.type === 'race';
+  const [format, setFormat] = useState<Format>('mp4');
   const [resolution, setResolution] = useState<(typeof RESOLUTIONS)[number]['value']>(1080);
+  const [gifSize, setGifSize] = useState<(typeof GIF_SIZES)[number]['value']>(480);
+  const gif = format === 'gif';
   const [fileName, setFileName] = useState(() =>
     look.title.trim() ? sanitizeFileName(look.title) : race ? 'bar-chart-race' : 'chart',
   );
   const [busy, setBusy] = useState<'download' | 'share' | null>(null);
   const [canShare] = useState(canShareFiles);
-  const size = videoSize(look, resolution);
+  const size = videoSize(look, gif ? gifSize : resolution);
+  const duration = videoDuration(data, look);
   const steps = raceSteps(data);
 
   if (race && steps < 2) {
@@ -51,21 +184,35 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
     setBusy(action);
     setVideoExport({ progress: 0, cancel });
     try {
-      const { exportVideo } = await import('@/utils/graphVideo');
+      const { exportGif, exportVideo } = await import('@/utils/graphVideo');
       const state = useGraphStore.getState();
-      const blob = await exportVideo(
-        state.data,
-        state.look,
-        resolution,
-        (progress) => setVideoExport({ progress, cancel }),
-        controller.signal,
-      );
+      const onProgress = (progress: number) => setVideoExport({ progress, cancel });
+      let blob: Blob;
+      let warning: string | null = null;
+      if (gif) {
+        blob = await exportGif(state.data, state.look, gifSize, onProgress, controller.signal);
+        if (blob.size > X_GIF_LIMIT_BYTES) {
+          warning = `The GIF is ${formatBytes(blob.size)}: X takes up to 15 MB. Try a smaller size, or MP4.`;
+        }
+      } else {
+        ({ blob, warning } = await exportVideo(
+          state.data,
+          state.look,
+          resolution,
+          onProgress,
+          controller.signal,
+          state.music,
+        ));
+      }
       setVideoExport(null);
       const name = fileName.trim() ? sanitizeFileName(fileName) : 'chart';
-      const file = new File([blob], `${name}.mp4`, { type: 'video/mp4' });
+      const file = gif
+        ? new File([blob], `${name}.gif`, { type: 'image/gif' })
+        : new File([blob], `${name}.mp4`, { type: 'video/mp4' });
+      if (warning) showToast(warning, 'info');
       if (action === 'download') {
         downloadBlob(file, file.name);
-        showToast('Video downloaded', 'success');
+        if (!warning) showToast(gif ? 'GIF downloaded' : 'Video downloaded', 'success');
       } else {
         try {
           await navigator.share({ files: [file] });
@@ -91,9 +238,11 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="space-y-5">
+      <SegmentedControl ariaLabel="Format" options={FORMATS} value={format} onChange={setFormat} />
       <p className="text-sm text-neutral-300">
         {race ? `${steps} moments · ` : ''}
-        {videoDuration(data, look).toFixed(1)} s · {size.width}×{size.height}
+        {duration.toFixed(1)} s · {size.width}×{size.height}
+        {gif ? ` · ${GIF_FPS} fps` : ''}
       </p>
       {!race && (
         <div>
@@ -106,12 +255,24 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
           />
         </div>
       )}
-      <SegmentedControl
-        ariaLabel="Quality"
-        options={RESOLUTIONS}
-        value={resolution}
-        onChange={setResolution}
-      />
+      {gif ? (
+        <SegmentedControl
+          ariaLabel="GIF size"
+          options={GIF_SIZES}
+          value={gifSize}
+          onChange={setGifSize}
+        />
+      ) : (
+        <>
+          <SegmentedControl
+            ariaLabel="Quality"
+            options={RESOLUTIONS}
+            value={resolution}
+            onChange={setResolution}
+          />
+          <MusicPicker duration={duration} />
+        </>
+      )}
       <Field label="File name">
         {(id) => (
           <TextInput id={id} value={fileName} onChange={(e) => setFileName(e.target.value)} />
@@ -127,7 +288,7 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
           disabled={busy !== null}
           onClick={() => void run('download')}
         >
-          Create & download MP4
+          Create & download {gif ? 'GIF' : 'MP4'}
         </Button>
         {canShare && (
           <Button
@@ -141,9 +302,11 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
           </Button>
         )}
         <p className="text-xs text-neutral-500">
-          {race
-            ? 'No sound. Change the speed under Chart → Race. For a still picture, pick Bars.'
-            : `No sound. The chart grows in, then the finished chart stays for a moment. Press play under the chart to watch it first.`}
+          {gif
+            ? `GIFs have no sound and are bigger than MP4s${race && steps > 15 ? ': a long race makes a big GIF' : ''}.`
+            : race
+              ? 'Change the speed under Chart → Race. For a still picture, pick Bars.'
+              : 'The chart grows in, then the finished chart stays for a moment. Press play under the chart to watch it first.'}
         </p>
       </div>
     </div>

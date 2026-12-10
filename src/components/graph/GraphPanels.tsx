@@ -12,6 +12,7 @@ import {
   ClipboardPaste,
   Sparkles,
   Download,
+  ImagePlus,
   Palette,
   Plus,
   Table2,
@@ -27,9 +28,12 @@ import { PanelSection } from '@/components/ui/PanelSection';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Toggle } from '@/components/ui/Toggle';
 import { useGraphStore } from '@/store/useGraphStore';
+import { GraphChartList } from './GraphChartList';
+import { GraphPictureDialog } from './GraphPictureDialog';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import {
+  categoriesOf,
   MAX_COLUMNS,
   MAX_ROWS,
   MAX_SERIES,
@@ -112,6 +116,8 @@ export function GraphDataPanel() {
   const store = useGraphStore.getState();
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasted, setPasted] = useState('');
+  const [pictureFor, setPictureFor] = useState<string | null>(null);
+  const pictureRow = data.rows.find((r) => r.id === pictureFor);
   const k = data.series.length;
   // A race's number columns are its moments; other charts compare up to 4.
   const maxColumns = race ? MAX_COLUMNS : MAX_SERIES;
@@ -136,6 +142,8 @@ export function GraphDataPanel() {
       <Button fullWidth icon={<ArrowLeft />} onClick={() => store.close()}>
         Back to single design
       </Button>
+
+      <GraphChartList />
 
       <PanelSection
         title={race ? `Moments (${k})` : k > 1 ? 'Number columns' : 'What the numbers are'}
@@ -196,6 +204,23 @@ export function GraphDataPanel() {
           {data.rows.map((row, i) => (
             <li key={row.id} className={cn(k > 1 && 'rounded-lg border border-neutral-800 p-2')}>
               <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label={
+                    row.picture
+                      ? `Change the picture of row ${i + 1}`
+                      : `Add a picture to row ${i + 1}`
+                  }
+                  title={row.picture ? 'Change picture' : 'Add a picture (poster, face)'}
+                  onClick={() => setPictureFor(row.id)}
+                  className="flex h-10 w-8 shrink-0 items-center justify-center overflow-hidden rounded border border-dashed border-neutral-700 text-neutral-500 hover:border-brand-500 hover:text-white [&_svg]:size-4"
+                >
+                  {row.picture ? (
+                    <img src={row.picture} alt="" className="size-full object-cover" />
+                  ) : (
+                    <ImagePlus />
+                  )}
+                </button>
                 <div className="min-w-0 flex-1">
                   <TextInput
                     aria-label={`Name of row ${i + 1}`}
@@ -279,7 +304,20 @@ export function GraphDataPanel() {
         <p className="mt-2 text-xs text-neutral-500">
           Numbers can be written like 1,234 · 1.2M · 850K · 80 L · 1.5 Cr. A red box isn&apos;t read
           as a number.
+          {data.rows.some((r) => r.picture) &&
+            !race &&
+            across === 'columns' &&
+            ' Pictures show when the rows go along the bottom (Chart tab).'}
         </p>
+        {pictureRow && (
+          <GraphPictureDialog
+            name={pictureRow.label}
+            hasPicture={!!pictureRow.picture}
+            onPick={(picture) => store.setPicture(pictureRow.id, picture)}
+            onRemove={() => store.setPicture(pictureRow.id, undefined)}
+            onClose={() => setPictureFor(null)}
+          />
+        )}
       </PanelSection>
 
       <PanelSection title="Paste from a spreadsheet">
@@ -366,6 +404,12 @@ export function GraphChartPanel() {
     .join(', ');
   const pie = look.type === 'pie' || look.type === 'donut';
   const race = look.type === 'race';
+  const categories = categoriesOf(data, look);
+  // Colors a still chart shows: the number columns, or the rows when they're turned.
+  const colorsShown = Math.min(
+    MAX_SERIES,
+    across === 'columns' ? data.rows.length : data.series.length,
+  );
   return (
     <div className="space-y-6">
       <PanelSection title="Chart type">
@@ -396,16 +440,9 @@ export function GraphChartPanel() {
             size="sm"
             icon={<Sparkles />}
             className="mt-2"
-            onClick={() => {
-              if (
-                moments < 2 ||
-                window.confirm('Fill in a made-up race to try? It replaces your rows.')
-              ) {
-                useGraphStore.getState().fillRaceExample();
-              }
-            }}
+            onClick={() => useGraphStore.getState().fillRaceExample()}
           >
-            Try an example race
+            Try an example race (as a new chart)
           </Button>
         )}
       </PanelSection>
@@ -529,6 +566,84 @@ export function GraphChartPanel() {
             checked={look.showValues}
             onChange={(showValues) => update({ showValues })}
           />
+          {!pie && (
+            <Toggle
+              label="Add up as it goes"
+              checked={look.cumulative}
+              onChange={(cumulative) => update({ cumulative })}
+            />
+          )}
+          {!pie && look.cumulative && (
+            <p className="text-xs text-neutral-500">
+              Type each day&apos;s number: the chart shows the running total (Day 2 = Day 1 + Day
+              2…).
+            </p>
+          )}
+          {!race && (
+            <Toggle
+              label="Total under the title"
+              checked={look.showTotal}
+              onChange={(showTotal) => update({ showTotal })}
+            />
+          )}
+          {(look.type === 'bar' || look.type === 'column') && (
+            <>
+              <Toggle
+                label="Change from the one before (▲ 12%)"
+                checked={look.showChange}
+                onChange={(showChange) => update({ showChange })}
+              />
+              {look.showChange && colorsShown > 1 && (
+                <p className="text-xs text-amber-400">
+                  Change shows when the chart has one color. Put the columns along the bottom, or
+                  keep one number column.
+                </p>
+              )}
+              {look.showChange && colorsShown === 1 && look.sort !== 'none' && (
+                <p className="text-xs text-neutral-500">
+                  Each is compared with the one before it in the order shown.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </PanelSection>
+
+      <PanelSection title="Highlight">
+        <div className="space-y-3">
+          <select
+            aria-label="Highlight one"
+            value={categories.includes(look.highlight) ? look.highlight : ''}
+            onChange={(e) => update({ highlight: e.target.value })}
+            className="h-10 w-full rounded-lg border border-neutral-700 bg-neutral-800/60 px-2 text-sm text-neutral-100 focus:border-brand-500 focus:outline-none"
+          >
+            <option value="">Nothing highlighted</option>
+            {categories.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <Field label="Note">
+            {(id) => (
+              <TextInput
+                id={id}
+                value={look.note}
+                maxLength={60}
+                placeholder="e.g. Biggest opening day"
+                onChange={(e) => update({ note: e.target.value })}
+              />
+            )}
+          </Field>
+          <p className="text-xs text-neutral-500">
+            {look.highlight && categories.includes(look.highlight)
+              ? look.type === 'line'
+                ? 'A line marks it, with the note on top.'
+                : pie || race
+                  ? 'The rest turn gray; the note goes under the title.'
+                  : 'The rest turn gray; the note sits by it.'
+              : 'Pick one to keep in color and gray out the rest. A note without one goes under the title.'}
+          </p>
         </div>
       </PanelSection>
 

@@ -1,9 +1,11 @@
 /**
  * Chart maker: bar, column, line, pie and donut charts of numbers (box office, views…).
- * A tool of its own (like the tier list), kept in this browser between visits.
+ * A tool of its own (like the tier list). Several charts are kept in this browser
+ * (IndexedDB), one of them open.
  */
 import { create } from 'zustand';
 import { createId } from '@/utils/id';
+import { runDb } from '@/utils/db';
 import {
   DEFAULT_LOOK,
   MAX_COLUMNS,
@@ -12,61 +14,85 @@ import {
   type GraphLook,
   type GraphRow,
 } from '@/utils/graph';
+import { starterById } from '@/utils/graphStarters';
+import type { GraphMusic } from '@/utils/graphVideo';
 import { useEditorStore } from './useEditorStore';
 import { usePlaybackStore } from './usePlaybackStore';
 import { useUiStore } from './useUiStore';
 
-const STORAGE_KEY = 'koma-graph';
+const STORAGE_KEY = 'graph-charts';
+/** Where the one chart was kept before there could be several. */
+const OLD_KEY = 'koma-graph';
+/** Charts kept at most (the oldest go first). */
+const MAX_CHARTS = 50;
 
-const SAMPLE: Array<[string, string]> = [
-  ['Episode 1', '1.2M'],
-  ['Episode 2', '980K'],
-  ['Episode 3', '1.05M'],
-  ['Episode 4', '1.4M'],
-  ['Episode 5', '1.65M'],
-  ['Episode 6', '2.1M'],
-];
+export interface SavedChart {
+  id: string;
+  data: GraphData;
+  look: GraphLook;
+  /** Last changed (ms). */
+  updated: number;
+}
 
-const sampleData = (): GraphData => ({
-  series: ['Views'],
-  rows: SAMPLE.map(([label, value]) => ({ id: createId(), label, values: [value] })),
+interface Saved {
+  currentId: string;
+  charts: SavedChart[];
+}
+
+const chartFrom = (starterId: string): SavedChart => ({
+  id: createId(),
+  ...starterById(starterId).make(),
+  updated: Date.now(),
 });
 
-function read(): { data: GraphData; look: GraphLook } {
+const valid = (c: Partial<SavedChart> | undefined): c is SavedChart =>
+  !!c?.id && !!c.data?.series?.length && Array.isArray(c.data.rows);
+
+/** The chart kept before several could be: becomes the first of the list. */
+function readOld(): SavedChart | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as {
+    const old = JSON.parse(localStorage.getItem(OLD_KEY) ?? 'null') as {
       data?: GraphData;
       look?: Partial<GraphLook>;
     } | null;
-    if (saved?.data?.series?.length && Array.isArray(saved.data.rows)) {
-      return { data: saved.data, look: { ...DEFAULT_LOOK, ...saved.look } };
+    if (old?.data?.series?.length && Array.isArray(old.data.rows)) {
+      return {
+        id: createId(),
+        data: old.data,
+        look: { ...DEFAULT_LOOK, ...old.look },
+        updated: Date.now(),
+      };
     }
   } catch {
     // Nothing kept, or storage unavailable.
   }
-  return { data: sampleData(), look: { ...DEFAULT_LOOK } };
+  return null;
 }
 
-/** Daily takings of made-up films, added up: they overtake each other along the way. */
-const RACE_EXAMPLE: Array<[string, number[]]> = [
-  ['Film A', [50, 40, 30, 22, 16, 12, 9, 7, 5, 4]],
-  ['Film B', [20, 28, 35, 38, 36, 32, 28, 24, 20, 16]],
-  ['Film C', [35, 30, 26, 24, 22, 21, 20, 19, 18, 17]],
-  ['Film D', [10, 15, 22, 30, 40, 45, 42, 38, 30, 25]],
-  ['Film E', [28, 20, 15, 12, 10, 8, 6, 5, 4, 3]],
-  ['Film F', [15, 18, 20, 21, 22, 23, 24, 25, 26, 27]],
-  ['Film G', [8, 10, 12, 14, 16, 18, 20, 22, 24, 26]],
-];
-
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let loading: Promise<void> | null = null;
 
 interface GraphStore {
   active: boolean;
+  /** The kept charts are read (until then the list is just the open one). */
+  loaded: boolean;
+  /** Every kept chart; the open one's data and look are `data` and `look`. */
+  charts: SavedChart[];
+  currentId: string;
   data: GraphData;
   look: GraphLook;
+  /** Music for the MP4 (this visit only: songs are too big to keep). */
+  music: GraphMusic | null;
 
-  open: () => void;
+  setMusic: (music: GraphMusic | null) => void;
+  /** Opens the chart maker; resolves once the kept charts are read. */
+  open: () => Promise<void>;
   close: () => void;
+  /** Starts a new chart from a starter (see graphStarters) and opens it. */
+  newChart: (starterId: string) => void;
+  switchChart: (id: string) => void;
+  duplicateChart: () => void;
+  deleteChart: (id: string) => void;
   updateLook: (patch: Partial<GraphLook>) => void;
   setSeriesName: (index: number, name: string) => void;
   addSeries: () => void;
@@ -74,48 +100,136 @@ interface GraphStore {
   addRow: () => void;
   setLabel: (rowId: string, label: string) => void;
   setValue: (rowId: string, index: number, value: string) => void;
+  /** A picture (data URL) by the row's name; undefined takes it away. */
+  setPicture: (rowId: string, picture: string | undefined) => void;
   moveRow: (rowId: string, by: -1 | 1) => void;
   removeRow: (rowId: string) => void;
-  /** Replaces the rows (and the series names, when given). */
+  /** Replaces the rows (and the series names, when given). Pictures stay by name. */
   replaceRows: (rows: Array<{ label: string; values: string[] }>, series: string[] | null) => void;
   clearRows: () => void;
   /** Rows become number columns and number columns rows. */
   swapRowsColumns: () => void;
-  /** Fills in a made-up race to try (replaces the rows). */
+  /** Starts a new chart with a made-up race to try. */
   fillRaceExample: () => void;
 }
 
 export const useGraphStore = create<GraphStore>()((set, get) => {
-  const save = () => {
+  /** The list with the open chart's latest data and look in it. */
+  const synced = (): SavedChart[] => {
+    const { charts, currentId, data, look } = get();
+    return charts.map((c) => (c.id === currentId ? { ...c, data, look } : c));
+  };
+  const writeNow = () => {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      const { data, look } = get();
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ data, look }));
-      } catch {
-        // Private mode: not kept.
-      }
-    }, 400);
+    if (!get().loaded) return;
+    const saved: Saved = { currentId: get().currentId, charts: synced() };
+    runDb('kv', 'readwrite', (store) => store.put(saved, STORAGE_KEY)).catch(() => {
+      useUiStore.getState().showToast("Couldn't keep the chart in this browser", 'error');
+    });
+  };
+  const save = () => {
+    // The open chart moves to the top of the list as it changes.
+    set((s) => ({
+      charts: s.charts.map((c) => (c.id === s.currentId ? { ...c, updated: Date.now() } : c)),
+    }));
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(writeNow, 400);
   };
   const changeData = (fn: (d: GraphData) => GraphData) => {
     set((s) => ({ data: fn(s.data) }));
     save();
   };
+  /** Opens `chart` (already in `charts`) and keeps the list. */
+  const show = (charts: SavedChart[], chart: SavedChart) => {
+    set({ charts, currentId: chart.id, data: chart.data, look: chart.look });
+    writeNow();
+  };
+
+  const load = async () => {
+    try {
+      const saved = (await runDb('kv', 'readonly', (store) => store.get(STORAGE_KEY))) as
+        Saved | undefined;
+      const charts = (saved?.charts ?? [])
+        .filter(valid)
+        .map((c) => ({ ...c, look: { ...DEFAULT_LOOK, ...c.look } }));
+      if (charts.length) {
+        const current = charts.find((c) => c.id === saved!.currentId) ?? charts[0]!;
+        set({ charts, currentId: current.id, data: current.data, look: current.look });
+      } else {
+        // First visit since several charts: the one kept before (or the open sample) is first.
+        const old = readOld();
+        if (old) set({ charts: [old], currentId: old.id, data: old.data, look: old.look });
+      }
+    } catch {
+      // Storage unavailable: start with the sample.
+    }
+    set({ loaded: true });
+    writeNow();
+  };
+
+  const first = chartFrom('views');
   const mapRows = (fn: (r: GraphRow) => GraphRow) =>
     changeData((d) => ({ ...d, rows: d.rows.map(fn) }));
 
   return {
     active: false,
-    ...read(),
+    loaded: false,
+    charts: [first],
+    currentId: first.id,
+    data: first.data,
+    look: first.look,
+    music: null,
+
+    setMusic: (music) => set({ music }),
 
     open: () => {
       useEditorStore.getState().clearSelection();
       usePlaybackStore.getState().pause();
       useUiStore.getState().closeMobilePanel();
       set({ active: true });
+      loading ??= load();
+      return loading;
     },
 
-    close: () => set({ active: false }),
+    close: () => {
+      writeNow();
+      set({ active: false });
+    },
+
+    newChart: (starterId) => {
+      const chart = chartFrom(starterId);
+      const charts = [chart, ...synced()]
+        .sort((a, b) => b.updated - a.updated)
+        .slice(0, MAX_CHARTS);
+      show(charts, chart);
+    },
+
+    switchChart: (id) => {
+      const chart = synced().find((c) => c.id === id);
+      if (chart) show(synced(), chart);
+    },
+
+    duplicateChart: () => {
+      const { data, look } = get();
+      const copy: SavedChart = {
+        id: createId(),
+        data: { ...data, rows: data.rows.map((r) => ({ ...r, id: createId() })) },
+        look: { ...look, title: look.title.trim() ? `${look.title.trim()} (copy)` : '' },
+        updated: Date.now(),
+      };
+      show([copy, ...synced()].slice(0, MAX_CHARTS), copy);
+    },
+
+    deleteChart: (id) => {
+      const rest = synced().filter((c) => c.id !== id);
+      if (rest.length === 0) {
+        const fresh = chartFrom('blank');
+        show([fresh], fresh);
+        return;
+      }
+      const next = id === get().currentId ? rest[0]! : rest.find((c) => c.id === get().currentId)!;
+      show(rest, next);
+    },
 
     updateLook: (patch) => {
       set((s) => ({ look: { ...s.look, ...patch } }));
@@ -157,6 +271,14 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
 
     setLabel: (rowId, label) => mapRows((r) => (r.id === rowId ? { ...r, label } : r)),
 
+    setPicture: (rowId, picture) =>
+      mapRows((r) => {
+        if (r.id !== rowId) return r;
+        const next = { ...r, picture };
+        if (!picture) delete next.picture;
+        return next;
+      }),
+
     setValue: (rowId, index, value) =>
       mapRows((r) =>
         r.id === rowId ? { ...r, values: r.values.map((v, i) => (i === index ? value : v)) } : r,
@@ -181,13 +303,20 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
           { length: Math.min(MAX_COLUMNS, width) },
           (_, i) => series?.[i] || d.series[i] || `Series ${i + 1}`,
         );
+        const pictures = new Map(
+          d.rows.flatMap((r) => (r.picture ? [[r.label.trim(), r.picture] as const] : [])),
+        );
         return {
           series: names,
-          rows: rows.slice(0, MAX_ROWS).map((r) => ({
-            id: createId(),
-            label: r.label,
-            values: names.map((_, i) => r.values[i] ?? ''),
-          })),
+          rows: rows.slice(0, MAX_ROWS).map((r) => {
+            const picture = pictures.get(r.label.trim());
+            return {
+              id: createId(),
+              label: r.label,
+              values: names.map((_, i) => r.values[i] ?? ''),
+              ...(picture ? { picture } : {}),
+            };
+          }),
         };
       }),
 
@@ -205,27 +334,7 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
         };
       }),
 
-    fillRaceExample: () => {
-      const days = RACE_EXAMPLE[0]![1].map((_, i) => `Day ${i + 1}`);
-      get().replaceRows(
-        RACE_EXAMPLE.map(([label, daily]) => {
-          let total = 0;
-          return {
-            label,
-            values: daily.map((n) => String((total += n))),
-          };
-        }),
-        days,
-      );
-      get().updateLook({
-        type: 'race',
-        title: 'Box office race',
-        subtitle: 'Made-up numbers: paste your own in the Data tab',
-        prefix: '₹',
-        suffix: ' Cr',
-        numberStyle: 'full',
-      });
-    },
+    fillRaceExample: () => get().newChart('race'),
 
     clearRows: () =>
       changeData((d) => ({
