@@ -53,6 +53,7 @@ export const GRAPH_STARTERS: GraphStarter[] = [
         numberStyle: 'full',
         showChange: true,
         showTotal: true,
+        growStyle: 'oneByOne',
       },
     }),
   },

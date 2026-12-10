@@ -30,6 +30,7 @@ import { Toggle } from '@/components/ui/Toggle';
 import { useGraphStore } from '@/store/useGraphStore';
 import { GraphChartList } from './GraphChartList';
 import { GraphPictureDialog } from './GraphPictureDialog';
+import { GrowControls } from './GrowControls';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import {
@@ -664,6 +665,12 @@ export function GraphChartPanel() {
               : `Each number column is a color${moments > MAX_SERIES ? ` (the first ${MAX_SERIES})` : ''}.`}
             {pie && ' A pie shows the first color only.'}
           </p>
+        </PanelSection>
+      )}
+
+      {!race && (
+        <PanelSection title="Video animation">
+          <GrowControls />
         </PanelSection>
       )}
 

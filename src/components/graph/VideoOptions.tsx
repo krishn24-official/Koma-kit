@@ -8,18 +8,13 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
 import { canShareFiles } from '@/hooks/useExport';
 import { useGraphStore } from '@/store/useGraphStore';
+import { GrowControls } from './GrowControls';
 import { useUiStore } from '@/store/useUiStore';
 import { ACCEPTED_AUDIO, decodeAudioFile } from '@/utils/audio';
 import { downloadBlob, sanitizeFileName } from '@/utils/download';
 import { raceSteps, videoDuration } from '@/utils/graph';
 import { GIF_FPS, soundtrackFor, videoSize } from '@/utils/graphVideo';
 import { formatBytes, X_GIF_LIMIT_BYTES } from '@/utils/gifSize';
-
-const GROW_TIMES = [
-  { value: 1, label: 'Quick', hint: '1 s' },
-  { value: 2, label: 'Normal', hint: '2 s' },
-  { value: 3.5, label: 'Slow', hint: '3.5 s' },
-] as const;
 
 const RESOLUTIONS = [
   { value: 1080, label: '1080p' },
@@ -244,17 +239,7 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
         {duration.toFixed(1)} s · {size.width}×{size.height}
         {gif ? ` · ${GIF_FPS} fps` : ''}
       </p>
-      {!race && (
-        <div>
-          <p className="mb-1.5 text-sm text-neutral-300">Growing time</p>
-          <SegmentedControl
-            ariaLabel="Growing time"
-            options={GROW_TIMES}
-            value={look.growSeconds as (typeof GROW_TIMES)[number]['value']}
-            onChange={(growSeconds) => useGraphStore.getState().updateLook({ growSeconds })}
-          />
-        </div>
-      )}
+      {!race && <GrowControls />}
       {gif ? (
         <SegmentedControl
           ariaLabel="GIF size"
@@ -306,7 +291,7 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
             ? `GIFs have no sound and are bigger than MP4s${race && steps > 15 ? ': a long race makes a big GIF' : ''}.`
             : race
               ? 'Change the speed under Chart → Race. For a still picture, pick Bars.'
-              : 'The chart grows in, then the finished chart stays for a moment. Press play under the chart to watch it first.'}
+              : 'Press play under the chart to watch it first.'}
         </p>
       </div>
     </div>

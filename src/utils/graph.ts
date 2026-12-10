@@ -16,6 +16,7 @@ export type GraphTheme = 'dark' | 'light';
 export type GraphSort = 'none' | 'desc' | 'asc';
 /** full: 1,234,567 · short: 1.2M · indian: 12.3 L, 4.5 Cr */
 export type NumberStyle = 'full' | 'short' | 'indian';
+export type GrowStyle = 'together' | 'oneByOne';
 
 /** Number columns a still chart draws (a race uses them all, as its moments). */
 export const MAX_SERIES = 4;
@@ -65,6 +66,10 @@ export interface GraphLook {
   colorEach: boolean;
   /** Grow video: seconds the chart takes to grow in. */
   growSeconds: number;
+  /** Grow video: all items at once (slightly staggered), or one after another. */
+  growStyle: GrowStyle;
+  /** Grow video, one by one: seconds each item takes. */
+  itemSeconds: number;
   /** Still charts: rows or number columns along the bottom (auto picks; see stillAcross). */
   across: 'auto' | Across;
   /** One series: ▲/▼ change from the item before, next to each value (bars, columns). */
@@ -167,6 +172,8 @@ export const DEFAULT_LOOK: GraphLook = {
   stepSeconds: 1,
   colorEach: true,
   growSeconds: 2,
+  growStyle: 'together',
+  itemSeconds: 0.6,
   across: 'auto',
   showChange: false,
   showTotal: false,
@@ -333,6 +340,8 @@ interface Series {
   values: (number | null)[];
   /** Sum of the numbers as typed (before adding up). */
   total: number;
+  /** The numbers as typed, in the order shown (before adding up). */
+  typed: (number | null)[];
 }
 
 /** Loaded pictures, by their data URL. */
@@ -390,7 +399,8 @@ function prepare(
       image: r.picture ? pictures?.get(r.picture) : undefined,
       values: r.values.slice(0, k).map((v) => parseValue(v, scale)),
     }))
-    .filter((r) => r.label || r.values.some((v) => v !== null));
+    .filter((r) => r.label || r.values.some((v) => v !== null))
+    .map((r) => ({ ...r, typed: r.values }));
   const totals = Array.from({ length: k }, (_, i) =>
     rows.reduce((n, r) => n + (r.values[i] ?? 0), 0),
   );
@@ -422,6 +432,7 @@ function prepare(
           : theme.series[i % theme.series.length]!,
       values: rows.map((r) => r.values[i] ?? null),
       total: totals[i]!,
+      typed: rows.map((r) => r.typed[i] ?? null),
     })),
   };
 }
@@ -517,8 +528,10 @@ const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 /
  * How far item `i` of `n` has grown when the chart is `g` (0–1) of the way in: each starts
  * a little after the one before.
  */
-function growOf(g: number, i: number, n: number): number {
+function growOf(g: number, i: number, n: number, oneByOne = false): number {
   if (g >= 1) return 1;
+  // One by one: each item has its own slice of the time, starting when the one before ends.
+  if (oneByOne) return easeOut(clamp(g * n - i, 0, 1));
   const lag = Math.min(0.08, 0.5 / Math.max(1, n));
   return easeOut(clamp((g - lag * i) / (1 - lag * (n - 1)), 0, 1));
 }
@@ -744,6 +757,7 @@ function drawBars(
 ) {
   const n = p.labels.length;
   const k = p.series.length;
+  const seq = look.growStyle === 'oneByOne';
   const all = p.series.flatMap((s) => s.values);
   const [min, max] = domainOf(all);
   const band = box.h / n;
@@ -818,7 +832,7 @@ function drawBars(
     p.series.forEach((s, j) => {
       const full = s.values[i];
       if (full === null || full === undefined) return;
-      const grown = growOf(g, i, n);
+      const grown = growOf(g, i, n, seq);
       const v = full * grown;
       const y = top + (bandH - groupT) / 2 + j * (thick + 2);
       ctx.fillStyle = markColor(p, i, s.color, t);
@@ -833,8 +847,9 @@ function drawBars(
         ctx.fillText(text, end, y + thick / 2);
         end += (v < 0 ? -1 : 1) * ctx.measureText(text).width;
         const change = changes[i];
-        if (change && v >= 0 && fadeIn(g) > 0) {
-          ctx.globalAlpha = fadeIn(g);
+        const shown = seq ? clamp((grown - 0.85) / 0.15, 0, 1) : fadeIn(g);
+        if (change && v >= 0 && shown > 0) {
+          ctx.globalAlpha = shown;
           ctx.font = sans(600, Math.min(changeSize, size));
           ctx.fillStyle = changeColor(t, change.dir);
           ctx.textAlign = 'left';
@@ -869,6 +884,7 @@ function drawColumns(
 ) {
   const n = p.labels.length;
   const k = p.series.length;
+  const seq = look.growStyle === 'oneByOne';
   const all = p.series.flatMap((s) => s.values);
   // Values that would be too small to read on narrow columns: show the axis instead.
   if (look.showValues) {
@@ -950,7 +966,7 @@ function drawColumns(
     p.series.forEach((s, j) => {
       const full = s.values[i];
       if (full === null || full === undefined) return;
-      const grown = growOf(g, i, n);
+      const grown = growOf(g, i, n, seq);
       const v = full * grown;
       const x = left + (bandW - groupW) / 2 + j * (thick + 2);
       ctx.fillStyle = markColor(p, i, s.color, t);
@@ -988,8 +1004,9 @@ function drawColumns(
       ctx.fillText(line, left + bandW / 2, below + li * labelSize * 1.2);
     });
     const change = changes[i];
-    if (change && fadeIn(g) > 0) {
-      ctx.globalAlpha = fadeIn(g);
+    const shown = seq ? clamp((growOf(g, i, n, true) - 0.85) / 0.15, 0, 1) : fadeIn(g);
+    if (change && shown > 0) {
+      ctx.globalAlpha = shown;
       ctx.font = sans(600, changeSize);
       ctx.fillStyle = changeColor(t, change.dir);
       ctx.fillText(
@@ -1093,7 +1110,12 @@ function drawLines(
   ctx.save();
   if (g < 1) {
     ctx.beginPath();
-    ctx.rect(box.x, box.y - 20, plot.x - box.x + plot.w * easeInOut(g) + 10, box.h + 40);
+    ctx.rect(
+      box.x,
+      box.y - 20,
+      plot.x - box.x + plot.w * (look.growStyle === 'oneByOne' ? g : easeInOut(g)) + 10,
+      box.h + 40,
+    );
     ctx.clip();
   }
   p.series.forEach((s) => {
@@ -1225,7 +1247,15 @@ function drawPie(
   const inner = donut ? r * 0.58 : 0;
   // Growing: the slices sweep round from the top.
   const start = -Math.PI / 2;
-  const end = start + Math.PI * 2 * easeInOut(g);
+  // One by one: each slice sweeps in its own turn.
+  let end = start + Math.PI * 2 * easeInOut(g);
+  if (look.growStyle === 'oneByOne' && g < 1) {
+    const at = g * slices.length;
+    const done = Math.floor(at);
+    const before = slices.slice(0, done).reduce((n, s) => n + s.value, 0);
+    const part = (slices[done]?.value ?? 0) * easeOut(at - done);
+    end = start + ((before + part) / total) * Math.PI * 2;
+  }
   let a = start;
   for (const s of slices) {
     const sweep = Math.min((s.value / total) * Math.PI * 2, end - a);
@@ -1286,7 +1316,12 @@ function drawPie(
     ctx.font = sans(700, big);
     // The full total sets the size, so the number doesn't change size as it counts up.
     const scaleDown = Math.min(1, (inner * 1.6) / ctx.measureText(formatValue(total, look)).width);
-    const text = formatValue(total * easeInOut(g), look);
+    const text = formatValue(
+      look.growStyle === 'oneByOne'
+        ? slices.reduce((sum, s, j) => sum + s.value * growOf(g, j, slices.length, true), 0)
+        : total * easeInOut(g),
+      look,
+    );
     ctx.font = sans(700, big * scaleDown);
     ctx.fillStyle = t.ink;
     ctx.textAlign = 'center';
@@ -1506,9 +1541,24 @@ function drawRace(
 const GROW_LEAD = 0.3;
 const GROW_HOLD = 2.5;
 
+/** Items a still chart grows in: its bars, columns or points, or a pie's slices. */
+export function growItems(data: GraphData, look: GraphLook): number {
+  const t = THEMES[look.theme];
+  const still = stillAcross(data, look) === 'columns' ? turned(data) : data;
+  return look.type === 'pie' || look.type === 'donut'
+    ? slicesOf(still, look, t).length
+    : prepare(still, look, t).labels.length;
+}
+
+/** Seconds a still chart takes to grow in. */
+export const growTime = (data: GraphData, look: GraphLook) =>
+  look.growStyle === 'oneByOne'
+    ? Math.max(0.5, growItems(data, look) * look.itemSeconds)
+    : look.growSeconds;
+
 /** Length in seconds of the chart's video: a race, or the chart growing in. */
 export const videoDuration = (data: GraphData, look: GraphLook) =>
-  look.type === 'race' ? raceDuration(data, look) : GROW_LEAD + look.growSeconds + GROW_HOLD;
+  look.type === 'race' ? raceDuration(data, look) : GROW_LEAD + growTime(data, look) + GROW_HOLD;
 
 /**
  * Draws the chart at `scale` (1 = 1080 wide), `at` seconds into its video: a race at that
@@ -1523,7 +1573,10 @@ export function drawGraph(
   at?: number,
   pictures?: GraphPictures,
 ): void {
-  const grow = at === undefined ? 1 : clamp((at - GROW_LEAD) / look.growSeconds, 0, 1);
+  const grow =
+    at === undefined || look.type === 'race'
+      ? 1
+      : clamp((at - GROW_LEAD) / growTime(data, look), 0, 1);
   const t = THEMES[look.theme];
   const W = GRAPH_WIDTH;
   const H = SHAPE_HEIGHT[look.shape];
@@ -1575,6 +1628,14 @@ export function drawGraph(
       : p.series.length === 1
         ? [['', p.series[0]!.total]]
         : p.series.map((s) => [s.name, s.total]);
+    // So far: one by one, the items grown in; together, counting up with them.
+    const oneByOne = look.growStyle === 'oneByOne' && grow < 1;
+    const totalSoFar = (v: number, i: number) => {
+      if (!oneByOne) return v * easeInOut(grow);
+      const items = pie ? slices.map((s) => s.value) : (p.series[i]?.typed ?? []);
+      const n = items.length;
+      return items.reduce<number>((sum, x, j) => sum + (x ?? 0) * growOf(grow, j, n, true), 0);
+    };
     if (totals.some(([, v]) => v !== 0)) {
       y += 8;
       const size = wide ? 30 : 36;
@@ -1594,7 +1655,7 @@ export function drawGraph(
       totals.forEach(([name, v], i) => {
         if (name) put(name, t.ink2, sans(500, size * 0.75), 10);
         put(
-          formatValue(v * easeInOut(grow), look),
+          formatValue(totalSoFar(v, i), look),
           t.ink,
           sans(700, size),
           i < totals.length - 1 ? 28 : 0,
