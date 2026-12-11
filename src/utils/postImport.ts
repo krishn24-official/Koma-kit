@@ -5,9 +5,15 @@
 import type { PostClip, PostElement, PostPicture } from '@/types';
 import { readVideoInfo } from './media';
 import { compactNumber, formatPostDate } from './post';
+import { responseBlobCapped, TooBigError } from './readCapped';
 
 /** Clips bigger than this aren't downloaded (the card keeps the cover picture). */
 const MAX_CLIP_BYTES = 150 * 1024 * 1024;
+/** Post pictures bigger than this aren't downloaded. */
+const MAX_PICTURE_BYTES = 30 * 1024 * 1024;
+
+/** Only https links are downloaded. */
+const isHttps = (url: string) => /^https:\/\//i.test(url);
 
 /** What /api/post returns (see api/post.ts). */
 interface PostData {
@@ -57,19 +63,20 @@ async function downloadClip(
     clip: null,
     warning: "Couldn't download the clip, so the card shows its cover picture",
   };
+  if (!isHttps(url)) return failed;
   try {
     // X's video server refuses requests that say which page they come from.
     const response = await fetch(url, { mode: 'cors', referrerPolicy: 'no-referrer' });
     if (!response.ok) return failed;
-    if (Number(response.headers.get('content-length')) > MAX_CLIP_BYTES) {
-      await response.body?.cancel();
+    const blob = await responseBlobCapped(response, MAX_CLIP_BYTES);
+    return { clip: await clipFromBlob(blob, gif), warning: null };
+  } catch (error) {
+    if (error instanceof TooBigError) {
       return {
         clip: null,
         warning: 'The clip is too big to use, so the card shows its cover picture',
       };
     }
-    return { clip: await clipFromBlob(await response.blob(), gif), warning: null };
-  } catch {
     return failed;
   }
 }
@@ -109,11 +116,11 @@ export async function pictureFromBlob(blob: Blob): Promise<PostPicture> {
 
 /** Downloads a picture from the post (null if it can't be loaded). */
 async function downloadPicture(url: string | null | undefined): Promise<PostPicture | null> {
-  if (!url) return null;
+  if (!url || !isHttps(url)) return null;
   try {
     const response = await fetch(url, { mode: 'cors' });
     if (!response.ok) return null;
-    return await pictureFromBlob(await response.blob());
+    return await pictureFromBlob(await responseBlobCapped(response, MAX_PICTURE_BYTES));
   } catch {
     return null;
   }

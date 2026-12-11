@@ -14,6 +14,7 @@ import {
   type GraphLook,
   type GraphRow,
 } from '@/utils/graph';
+import { cleanLook } from '@/utils/graphLook';
 import { starterById } from '@/utils/graphStarters';
 import type { GraphMusic } from '@/utils/graphVideo';
 import { useEditorStore } from './useEditorStore';
@@ -77,7 +78,7 @@ function readOld(): SavedChart | null {
       return {
         id: createId(),
         data: old.data,
-        look: { ...DEFAULT_LOOK, ...old.look },
+        look: cleanLook(old.look),
         updated: Date.now(),
       };
     }
@@ -201,7 +202,7 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
     try {
       const style = (await runDb('kv', 'readonly', (store) => store.get(STYLE_KEY))) as
         Partial<GraphStyle> | undefined;
-      if (style) set({ style: { ...styleOf(DEFAULT_LOOK), ...style } });
+      if (style) set({ style: styleOf(cleanLook({ ...styleOf(DEFAULT_LOOK), ...style })) });
     } catch {
       // No style kept.
     }
@@ -210,7 +211,7 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
         Saved | undefined;
       const charts = (saved?.charts ?? [])
         .filter(valid)
-        .map((c) => ({ ...c, look: { ...DEFAULT_LOOK, ...c.look } }));
+        .map((c) => ({ ...c, look: cleanLook(c.look) }));
       if (charts.length) {
         const current = charts.find((c) => c.id === saved!.currentId) ?? charts[0]!;
         set({
@@ -326,7 +327,7 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
               : {}),
           })),
         },
-        look: { ...DEFAULT_LOOK, ...look },
+        look: cleanLook(look),
         updated: Date.now(),
       };
       const charts = [chart, ...synced()]

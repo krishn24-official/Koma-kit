@@ -27,6 +27,7 @@ import { FrameGrabber } from '@/components/framegrab/FrameGrabber';
 import { ShareReadyDialog } from '@/components/download/ShareReadyDialog';
 import { InstallBanner } from '@/components/layout/InstallBanner';
 import { Workspace } from '@/components/editor/Workspace';
+import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { Header } from '@/components/layout/Header';
 import { HomeScreen, useSkipHomeForLastDesign } from '@/components/home/HomeScreen';
 import { MobilePanel } from '@/components/layout/MobilePanel';
@@ -63,6 +64,7 @@ import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
 import { useUiStore } from '@/store/useUiStore';
+import { goHome } from '@/store/navigation';
 
 export default function App() {
   useKeyboardShortcuts();
@@ -80,92 +82,114 @@ export default function App() {
   const tierOpen = useTierStore((s) => s.active);
   const graphOpen = useGraphStore((s) => s.active);
   const flipbookOpen = useFlipbookStore((s) => s.active);
+  /** Which screen shows, so a crash in one is cleared when another opens. */
+  const screen = flipbookOpen
+    ? 'flipbook'
+    : mangaOpen
+      ? 'manga'
+      : graphOpen
+        ? 'graph'
+        : tierOpen
+          ? 'tier'
+          : chartOpen
+            ? 'chart'
+            : gifOpen
+              ? 'gif'
+              : mosaicOpen
+                ? 'mosaic'
+                : sheetOpen
+                  ? 'sheet'
+                  : home
+                    ? 'home'
+                    : 'editor';
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       <Header />
       <div className="flex min-h-0 flex-1">
-        {flipbookOpen ? (
-          <>
-            <FlipbookSidebar />
-            <main className="flex min-w-0 flex-1 flex-col">
-              <FlipbookWorkspace />
-              <FlipbookMobilePanel />
-            </main>
-          </>
-        ) : mangaOpen ? (
-          <>
-            <MangaSidebar />
-            <main className="flex min-w-0 flex-1 flex-col">
-              <MangaWorkspace />
-              <MangaMobilePanel />
-            </main>
-          </>
-        ) : graphOpen ? (
-          <>
-            <GraphSidebar />
-            <main className="flex min-w-0 flex-1 flex-col">
-              <GraphWorkspace />
-              <GraphMobilePanel />
-            </main>
-          </>
-        ) : tierOpen ? (
-          <>
-            <TierSidebar />
-            <main className="flex min-w-0 flex-1 flex-col">
-              <TierWorkspace />
-              <TierMobilePanel />
-            </main>
-          </>
-        ) : chartOpen ? (
-          <>
-            <ChartSidebar />
-            <main className="flex min-w-0 flex-1 flex-col">
-              <ChartWorkspace />
-              <ChartMobilePanel />
-            </main>
-          </>
-        ) : gifOpen ? (
-          <>
-            <GifSidebar />
-            <main className="flex min-w-0 flex-1 flex-col">
-              <GifWorkspace />
-              <GifMobilePanel />
-            </main>
-          </>
-        ) : mosaicOpen ? (
-          <>
-            <MosaicSidebar />
-            <main className="flex min-w-0 flex-1 flex-col">
-              <MosaicWorkspace />
-              <MosaicMobilePanel />
-            </main>
-          </>
-        ) : sheetOpen ? (
-          <>
-            <SheetSidebar />
-            <main className="flex min-w-0 flex-1 flex-col">
-              <SheetWorkspace />
-              <SheetToolbar />
-              <SheetMobilePanel />
-            </main>
-          </>
-        ) : home ? (
-          <HomeScreen />
-        ) : (
-          <>
-            <Sidebar />
-            <main className="flex min-w-0 flex-1 flex-col">
-              <EditingCardBar />
-              <PostSetBar />
-              <Workspace />
-              <TimelineBar />
-              <VoiceNotePlayer />
-              <CellToolbar />
-              <MobilePanel />
-            </main>
-          </>
-        )}
+        <ErrorBoundary actionLabel="Back to Home" onRecover={goHome} resetKey={screen}>
+          {flipbookOpen ? (
+            <>
+              <FlipbookSidebar />
+              <main className="flex min-w-0 flex-1 flex-col">
+                <FlipbookWorkspace />
+                <FlipbookMobilePanel />
+              </main>
+            </>
+          ) : mangaOpen ? (
+            <>
+              <MangaSidebar />
+              <main className="flex min-w-0 flex-1 flex-col">
+                <MangaWorkspace />
+                <MangaMobilePanel />
+              </main>
+            </>
+          ) : graphOpen ? (
+            <>
+              <GraphSidebar />
+              <main className="flex min-w-0 flex-1 flex-col">
+                <GraphWorkspace />
+                <GraphMobilePanel />
+              </main>
+            </>
+          ) : tierOpen ? (
+            <>
+              <TierSidebar />
+              <main className="flex min-w-0 flex-1 flex-col">
+                <TierWorkspace />
+                <TierMobilePanel />
+              </main>
+            </>
+          ) : chartOpen ? (
+            <>
+              <ChartSidebar />
+              <main className="flex min-w-0 flex-1 flex-col">
+                <ChartWorkspace />
+                <ChartMobilePanel />
+              </main>
+            </>
+          ) : gifOpen ? (
+            <>
+              <GifSidebar />
+              <main className="flex min-w-0 flex-1 flex-col">
+                <GifWorkspace />
+                <GifMobilePanel />
+              </main>
+            </>
+          ) : mosaicOpen ? (
+            <>
+              <MosaicSidebar />
+              <main className="flex min-w-0 flex-1 flex-col">
+                <MosaicWorkspace />
+                <MosaicMobilePanel />
+              </main>
+            </>
+          ) : sheetOpen ? (
+            <>
+              <SheetSidebar />
+              <main className="flex min-w-0 flex-1 flex-col">
+                <SheetWorkspace />
+                <SheetToolbar />
+                <SheetMobilePanel />
+              </main>
+            </>
+          ) : home ? (
+            <HomeScreen />
+          ) : (
+            <>
+              <Sidebar />
+              <main className="flex min-w-0 flex-1 flex-col">
+                <EditingCardBar />
+                <PostSetBar />
+                <Workspace />
+                <TimelineBar />
+                <VoiceNotePlayer />
+                <CellToolbar />
+                <MobilePanel />
+              </main>
+            </>
+          )}
+        </ErrorBoundary>
       </div>
       <FrameGrabber />
       <DownloadDialog />

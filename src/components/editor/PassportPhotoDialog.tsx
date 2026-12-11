@@ -134,8 +134,10 @@ export function PassportPhotoDialog() {
   };
 
   const load = async (file: File) => {
+    const url = URL.createObjectURL(file);
     try {
-      const image = await loadImage(URL.createObjectURL(file));
+      // A loaded picture keeps its pixels, so its link is let go at once (no leak per picture).
+      const image = await loadImage(url).finally(() => URL.revokeObjectURL(url));
       setPicture(image);
       setCutout(null);
       setFraming(START_FRAMING);

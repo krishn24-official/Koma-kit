@@ -19,7 +19,26 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      // A newer version of the app opened in another tab: let it upgrade instead of
+      // keeping it waiting, and open again next time.
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    // An older version of the app in another tab holds the storage open. Keep waiting
+    // (giving up would let the empty start screen be saved over the user's work), and say
+    // why: it carries on by itself once that tab is closed.
+    request.onblocked = () => {
+      void import('@/store/useUiStore').then(({ useUiStore }) =>
+        useUiStore
+          .getState()
+          .showToast('Close other Koma Kit tabs to finish loading your saved work', 'info'),
+      );
+    };
     request.onerror = () => {
       dbPromise = null;
       reject(request.error ?? new Error('Could not open storage'));

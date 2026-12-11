@@ -15,6 +15,7 @@ import { getCellRects } from '@/utils/layoutMath';
 import { resolveLayout } from '@/utils/layoutTree';
 import { canvasToBlob } from '@/utils/download';
 import { loadImage, readMediaFile } from '@/utils/media';
+import { responseBlobCapped } from '@/utils/readCapped';
 import { canUpscale } from '@/utils/upscaleSize';
 import { captureDesign } from '@/utils/savedTemplates';
 import { evenGrids, rankLayouts } from '@/utils/smartLayout';
@@ -29,14 +30,18 @@ import { useTemplatesStore } from './useTemplatesStore';
 export const MAX_GRID = 12;
 /** Picks at once (one post each: a week of posts). */
 export const MAX_PICKS = 30;
+/** Pictures bigger than this aren't downloaded. */
+const MAX_PICTURE_BYTES = 30 * 1024 * 1024;
 
 /** Downloads a pick's picture as a file. */
 async function download(item: TodayItem): Promise<File> {
   // The list's small picture may be the same file, cached without the header that lets
   // the page use it: then ask the server again.
+  if (!/^https:\/\//i.test(item.image)) throw new Error('Not an https link');
   const response = await fetch(item.image).catch(() => fetch(item.image, { cache: 'reload' }));
   if (!response.ok) throw new Error(`${response.status}`);
-  const blob = await response.blob();
+  const blob = await responseBlobCapped(response, MAX_PICTURE_BYTES);
+  if (!blob.type.startsWith('image/')) throw new Error('Not a picture');
   const ext = blob.type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'jpg';
   const name = item.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'picture';
   return new File([blob], `${name}.${ext}`, { type: blob.type });

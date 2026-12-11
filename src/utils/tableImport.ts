@@ -3,6 +3,7 @@
  * Each comes back as text in the pasting format (tab-separated lines), so it's read the
  * same way as cells pasted from a spreadsheet (see parsePasted).
  */
+import { readStreamCapped, TooBigError } from './readCapped';
 
 /** Cells as tab-separated lines (tabs and line breaks inside cells become spaces). */
 export const toPastedText = (cells: string[][]): string =>
@@ -55,6 +56,16 @@ export function parseCsv(text: string): string[][] {
 
 // ── Excel (.xlsx: a zip of XML files) ──────────────────────────────────────
 
+/** Table files bigger than this aren't read. */
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
+/** Unpacked, the parts of a workbook read may be at most this big in all. */
+const MAX_UNPACKED_BYTES = 100 * 1024 * 1024;
+/** Rows and columns read from a sheet (far more than a chart can show). */
+const MAX_SHEET_ROWS = 10_000;
+const MAX_SHEET_COLUMNS = 1_000;
+
+const tooBig = () => new Error('That file is too big to read');
+
 /** The files of a zip whose names `want` accepts, as text. */
 async function unzip(buffer: ArrayBuffer, want: (name: string) => boolean) {
   const view = new DataView(buffer);
@@ -72,6 +83,7 @@ async function unzip(buffer: ArrayBuffer, want: (name: string) => boolean) {
   let at = view.getUint32(end + 16, true);
   const names = new TextDecoder();
   const files = new Map<string, string>();
+  let unpacked = 0;
   for (let e = 0; e < entries; e++) {
     if (view.getUint32(at, true) !== 0x02014b50) break;
     const method = view.getUint16(at + 10, true);
@@ -91,8 +103,14 @@ async function unzip(buffer: ArrayBuffer, want: (name: string) => boolean) {
       const stream = new Blob([packed])
         .stream()
         .pipeThrough(new DecompressionStream('deflate-raw'));
-      data = new Uint8Array(await new Response(stream).arrayBuffer());
+      try {
+        data = await readStreamCapped(stream, MAX_UNPACKED_BYTES - unpacked);
+      } catch (error) {
+        throw error instanceof TooBigError ? tooBig() : error;
+      }
     } else continue;
+    unpacked += data.byteLength;
+    if (unpacked > MAX_UNPACKED_BYTES) throw tooBig();
     files.set(name, new TextDecoder().decode(data));
   }
   return files;
@@ -148,6 +166,8 @@ export async function readXlsx(file: Blob): Promise<string[][]> {
 
   const rows: string[][] = [];
   for (const row of all(xml(sheet), 'row')) {
+    const r = Number(row.getAttribute('r')) - 1;
+    if (r >= MAX_SHEET_ROWS || rows.length >= MAX_SHEET_ROWS) break;
     const cells: string[] = [];
     for (const c of all(row, 'c')) {
       const type = c.getAttribute('t');
@@ -165,10 +185,10 @@ export async function readXlsx(file: Blob): Promise<string[][]> {
                 : 'FALSE'
               : value;
       const col = c.getAttribute('r') ? columnOf(c.getAttribute('r')!) : cells.length;
+      if (col >= MAX_SHEET_COLUMNS) continue;
       while (cells.length < col) cells.push('');
       cells[col] = text;
     }
-    const r = Number(row.getAttribute('r')) - 1;
     while (rows.length < r) rows.push([]);
     rows.push(cells);
   }
@@ -178,6 +198,7 @@ export async function readXlsx(file: Blob): Promise<string[][]> {
 /** A table file (CSV, TSV, TXT or .xlsx) as pasting text. */
 export async function readTableFile(file: File): Promise<string> {
   const name = file.name.toLowerCase();
+  if (file.size > MAX_FILE_BYTES) throw tooBig();
   if (name.endsWith('.xls')) {
     throw new Error('Old .xls files can’t be read: save it as .xlsx or CSV first');
   }
