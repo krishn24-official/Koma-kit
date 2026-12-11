@@ -1,5 +1,6 @@
 import {
   HardDrive,
+  History,
   ArrowRight,
   BookOpen,
   BookOpenText,
@@ -20,7 +21,7 @@ import {
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
-import { lastDesignRestored } from '@/store/autosave';
+import { lastDesignRestored, listVersions } from '@/store/autosave';
 import { restorePostSet } from '@/store/usePostSetStore';
 import { droppedKind, openChartFile } from '@/store/fileOpening';
 import { openEditor } from '@/store/navigation';
@@ -158,6 +159,14 @@ export function HomeScreen() {
     tool.open();
   };
 
+  // Earlier versions of the design (a link shows once there are some).
+  const [hasVersions, setHasVersions] = useState(false);
+  useEffect(() => {
+    void listVersions()
+      .then((list) => setHasVersions(list.length > 0))
+      .catch(() => undefined);
+  }, []);
+
   // Files dropped on Home: a template file, a chart file, or pictures and clips.
   const [dragging, setDragging] = useState(false);
   const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
@@ -258,6 +267,16 @@ export function HomeScreen() {
             onClick={() => newDesign(() => openEditor('layout'))}
           />
         </div>
+        {hasVersions && (
+          <button
+            type="button"
+            onClick={() => useUiStore.getState().setVersions(true)}
+            className="mt-3 flex items-center gap-2 text-sm text-neutral-400 underline-offset-4 hover:text-white hover:underline"
+          >
+            <History className="size-4" aria-hidden />
+            Earlier versions of my design
+          </button>
+        )}
 
         <h2 className="mt-8 mb-3 text-xs font-semibold tracking-wider text-neutral-400 uppercase">
           Tools
