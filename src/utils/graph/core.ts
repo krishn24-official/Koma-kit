@@ -97,6 +97,8 @@ export interface GraphLook {
   pins: Record<string, string>;
   /** Items with a picture take their color from it. */
   posterColors: boolean;
+  /** One row's picture beside the title: its size, 1 = normal (0.5–1.8). */
+  posterSize: number;
   /** Score card: its picture (a data URL); '' for none. */
   poster: string;
   /** Score card: the best score (5, 10, 100). */
@@ -342,6 +344,7 @@ export const DEFAULT_LOOK: GraphLook = {
   captions: {},
   pins: {},
   posterColors: false,
+  posterSize: 1,
   poster: '',
   scoreMax: 10,
   scoreStyle: 'bars',

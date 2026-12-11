@@ -316,7 +316,10 @@ function drawChart(
     ? data.rows.slice(0, MAX_SERIES).map((r) => (r.picture ? pictures?.get(r.picture) : undefined))
     : [];
   const headImage = rowImages.length === 1 ? rowImages[0] : undefined;
-  const headH = headImage ? (wide ? 120 : story ? 230 : 170) : 0;
+  // Poster-shaped (3:4); bigger on request, but always leaving room for the title.
+  const headH = headImage
+    ? Math.min((wide ? 120 : story ? 230 : 170) * (look.posterSize || 1), (inner * 0.45) / 0.75)
+    : 0;
   const headW = headH * 0.75;
   const headTop = y;
   // Right edge of the header's text.

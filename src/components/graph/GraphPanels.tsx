@@ -1493,6 +1493,12 @@ export function GraphLookPanel() {
   const colors = THEMES[look.theme].series;
   const data = useGraphStore((s) => s.data);
   const hasPictures = data.rows.some((r) => r.picture) || !!look.poster;
+  // One row whose picture is drawn beside the title (see drawChart).
+  const titlePoster =
+    !readsAsIs(look.type) &&
+    stillAcross(data, look) === 'columns' &&
+    data.rows.length === 1 &&
+    !!data.rows[0]?.picture;
   const oneColor = race
     ? !look.colorEach
     : isSingle(look.type) ||
@@ -1566,6 +1572,20 @@ export function GraphLookPanel() {
             {look.type === 'treemap' ? 'Blocks' : pie ? 'Slices' : 'Columns'} take colors in a fixed
             order chosen so they stay apart, also for color-blind readers.
           </p>
+        )}
+        {titlePoster && (
+          <div className="mt-3">
+            <Slider
+              label="Poster size"
+              value={look.posterSize}
+              min={0.5}
+              max={1.8}
+              step={0.05}
+              formatValue={(v) => `${Math.round(v * 100)}%`}
+              onChange={(posterSize) => update({ posterSize })}
+            />
+            <p className="text-xs text-neutral-500">The picture beside the title.</p>
+          </div>
         )}
         {hasPictures && (
           <div className="mt-3">

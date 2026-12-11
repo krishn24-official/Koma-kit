@@ -59,6 +59,7 @@ const RANGES: Partial<Record<keyof GraphLook, [number, number]>> = {
   holdSeconds: [0, 30],
   scoreMax: [1, 1000],
   backgroundStrength: [0, 1],
+  posterSize: [0.5, 1.8],
 };
 
 /** Longest text kept in a field (pictures are data URLs, so they may be long). */
