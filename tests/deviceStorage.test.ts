@@ -8,6 +8,7 @@ function fakeCaches(initial: Record<string, string[]>) {
     store,
     api: {
       keys: async () => [...store.keys()],
+      has: async (name: string) => store.has(name),
       delete: async (name: string) => store.delete(name),
       open: async (name: string) => {
         if (!store.has(name)) store.set(name, new Set());

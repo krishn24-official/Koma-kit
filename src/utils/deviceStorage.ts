@@ -80,7 +80,12 @@ export function formatBytes(bytes: number): string {
 
 /** The ids of the models that are downloaded. */
 export async function savedModels(): Promise<Set<string>> {
-  const saved = await Promise.all(DEVICE_MODELS.map((m) => isModelSaved(m.url, m.cache)));
+  // caches.has first: opening a cache that isn't there would make an empty one.
+  const saved = await Promise.all(
+    DEVICE_MODELS.map(
+      async (m) => (await caches.has(m.cache).catch(() => false)) && isModelSaved(m.url, m.cache),
+    ),
+  );
   return new Set(DEVICE_MODELS.filter((_, i) => saved[i]).map((m) => m.id));
 }
 

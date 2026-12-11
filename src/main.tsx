@@ -12,6 +12,20 @@ import './utils/install';
 
 initGoogleAnalytics();
 
+// Fonts loaded without holding up the page (see index.html) are switched on once loaded.
+document.querySelectorAll<HTMLLinkElement>('link[data-late-font]').forEach((link) => {
+  const show = () => (link.media = 'all');
+  if (link.sheet) show();
+  else link.addEventListener('load', show, { once: true });
+});
+
+// The offline copy of the app (see sw/sw.js); only in the built site.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary actionLabel="Reload" onRecover={() => window.location.reload()}>
