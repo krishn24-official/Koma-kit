@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { VideoSizePicker } from '@/components/ui/VideoSizePicker';
 import { canShareFiles } from '@/hooks/useExport';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { useMangaStore } from '@/store/useMangaStore';
 import { useUiStore } from '@/store/useUiStore';
-import { downloadBlob, sanitizeFileName } from '@/utils/download';
+import { sanitizeFileName } from '@/utils/download';
 import {
   buildShots,
   mangaVideoSize,
@@ -16,8 +17,9 @@ import {
   cropPanels,
   exportMangaVideo,
 } from '@/utils/mangaVideo';
+import { saveVideos } from '@/utils/saveVideos';
 import { formatTime } from '@/utils/timeline';
-import { MANGA_SHAPES } from './MangaPanels';
+import { orderedShapes, overallProgress, shapeFileName, type VideoShape } from '@/utils/videoSizes';
 
 type Kind = 'video' | 'pictures';
 const KINDS = [
@@ -42,7 +44,9 @@ export function MangaDownloadOptions({ onDone }: { onDone: () => void }) {
   const included = videoPages(pages);
   const panels = included.reduce((n, p) => n + p.panels.length, 0);
   const duration = shotsDuration(buildShots(included, options));
-  const size = mangaVideoSize(options.shape, options.resolution);
+  const [shapes, setShapes] = useState<VideoShape[]>(() => [options.shape]);
+  const chosen = orderedShapes(shapes, options.shape);
+  const sizes = chosen.map((s) => mangaVideoSize(s, options.resolution));
   const stillDetecting = included.some((p) => p.detecting);
 
   if (included.length === 0) {
@@ -50,33 +54,29 @@ export function MangaDownloadOptions({ onDone }: { onDone: () => void }) {
   }
 
   const makeVideo = async (action: 'download' | 'share') => {
-    const { setVideoExport, showToast, setReadyToShare } = useUiStore.getState();
+    const { setVideoExport, showToast } = useUiStore.getState();
     const controller = new AbortController();
     const cancel = () => controller.abort();
     setBusy(action);
     setVideoExport({ progress: 0, cancel });
     try {
-      const blob = await exportMangaVideo(
-        included,
-        options,
-        (progress) => setVideoExport({ progress, cancel }),
-        controller.signal,
-      );
-      setVideoExport(null);
-      const file = new File([blob], `${sanitizeFileName(options.fileName)}.mp4`, {
-        type: 'video/mp4',
-      });
-      if (action === 'download') {
-        downloadBlob(file, file.name);
-        showToast('Video downloaded', 'success', file);
-      } else {
-        try {
-          await navigator.share({ files: [file] });
-        } catch (error) {
-          if (error instanceof DOMException && error.name === 'AbortError') return;
-          setReadyToShare(file);
-        }
+      const name = sanitizeFileName(options.fileName);
+      const files: File[] = [];
+      // One video per size: the camera frames the panels for each shape.
+      for (const [i, shape] of chosen.entries()) {
+        const label =
+          chosen.length > 1 ? `Video ${i + 1} of ${chosen.length} · ${shape}` : undefined;
+        const blob = await exportMangaVideo(
+          included,
+          { ...options, shape },
+          (p) => setVideoExport({ progress: overallProgress(i, p, chosen.length), cancel, label }),
+          controller.signal,
+        );
+        const fileName = chosen.length > 1 ? shapeFileName(name, shape, 'mp4') : `${name}.mp4`;
+        files.push(new File([blob], fileName, { type: 'video/mp4' }));
       }
+      setVideoExport(null);
+      if (!(await saveVideos(files, action, 'Video downloaded'))) return;
       onDone();
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
@@ -123,19 +123,15 @@ export function MangaDownloadOptions({ onDone }: { onDone: () => void }) {
       <p className="text-sm text-neutral-300">
         {included.length} {included.length === 1 ? 'page' : 'pages'} · {panels}{' '}
         {panels === 1 ? 'panel' : 'panels'}
-        {kind === 'video' && ` · ${formatTime(duration)} · ${size.width}×${size.height}`}
+        {kind === 'video' &&
+          ` · ${formatTime(duration)} · ${sizes.map((s) => `${s.width}×${s.height}`).join(', ')}`}
       </p>
       {stillDetecting && (
         <p className="text-xs text-amber-300">Still finding panels on some pages…</p>
       )}
       {kind === 'video' ? (
         <>
-          <SegmentedControl
-            ariaLabel="Video shape"
-            options={MANGA_SHAPES}
-            value={options.shape}
-            onChange={(shape) => update({ shape })}
-          />
+          <VideoSizePicker value={chosen} onChange={setShapes} />
           <SegmentedControl
             ariaLabel="Quality"
             options={RESOLUTIONS}

@@ -7,13 +7,14 @@ import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
 import { Toggle } from '@/components/ui/Toggle';
+import { VideoSizePicker } from '@/components/ui/VideoSizePicker';
 import { canShareFiles } from '@/hooks/useExport';
 import { useGraphStore } from '@/store/useGraphStore';
 import { GrowControls } from './GrowControls';
 import { useUiStore } from '@/store/useUiStore';
 import { ACCEPTED_AUDIO, decodeAudioFile } from '@/utils/audio';
-import { downloadBlob, sanitizeFileName } from '@/utils/download';
-import { isTimeline, raceSteps, soundCues, videoDuration } from '@/utils/graph';
+import { sanitizeFileName } from '@/utils/download';
+import { isTimeline, raceSteps, soundCues, videoDuration, type GraphShape } from '@/utils/graph';
 import {
   GIF_FPS,
   playlistDuration,
@@ -22,6 +23,22 @@ import {
   type VideoPart,
 } from '@/utils/graphVideo';
 import { formatBytes, X_GIF_LIMIT_BYTES } from '@/utils/gifSize';
+import { saveVideos } from '@/utils/saveVideos';
+import { orderedShapes, overallProgress, shapeFileName, type VideoShape } from '@/utils/videoSizes';
+
+/** The chart's own shapes, laid out for each size. */
+const CHART_SHAPE: Record<VideoShape, GraphShape> = {
+  '9:16': 'story',
+  '16:9': 'wide',
+  '1:1': 'square',
+  '4:5': 'portrait',
+};
+const VIDEO_SHAPE: Record<GraphShape, VideoShape> = {
+  story: '9:16',
+  wide: '16:9',
+  square: '1:1',
+  portrait: '4:5',
+};
 
 const RESOLUTIONS = [
   { value: 1080, label: '1080p' },
@@ -232,7 +249,11 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
   );
   const [busy, setBusy] = useState<'download' | 'share' | null>(null);
   const [canShare] = useState(canShareFiles);
-  const size = videoSize(look, gif ? gifSize : resolution);
+  const [shapes, setShapes] = useState<VideoShape[]>(() => [VIDEO_SHAPE[look.shape]]);
+  const chosen = orderedShapes(shapes, VIDEO_SHAPE[look.shape]);
+  const sizes = chosen.map((s) =>
+    videoSize({ ...look, shape: CHART_SHAPE[s] }, gif ? gifSize : resolution),
+  );
   const [playlist, setPlaylist] = useState<string[]>([]);
   const charts = useGraphStore((s) => s.charts);
   const more: VideoPart[] = playlist.flatMap((id) => {
@@ -254,7 +275,7 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
   }
 
   const run = async (action: 'download' | 'share') => {
-    const { setVideoExport, showToast, setReadyToShare } = useUiStore.getState();
+    const { setVideoExport, showToast } = useUiStore.getState();
     const controller = new AbortController();
     const cancel = () => controller.abort();
     setBusy(action);
@@ -262,50 +283,47 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
     try {
       const { exportGif, exportVideo } = await import('@/utils/graphVideo');
       const state = useGraphStore.getState();
-      const onProgress = (progress: number) => setVideoExport({ progress, cancel });
-      let blob: Blob;
+      const name = fileName.trim() ? sanitizeFileName(fileName) : 'chart';
+      const ext = gif ? 'gif' : 'mp4';
+      const files: File[] = [];
       let warning: string | null = null;
-      if (gif) {
-        blob = await exportGif(
-          state.data,
-          state.look,
-          gifSize,
-          onProgress,
-          controller.signal,
-          more,
-        );
-        if (blob.size > X_GIF_LIMIT_BYTES) {
-          warning = `The GIF is ${formatBytes(blob.size)}: X takes up to 15 MB. Try a smaller size, or MP4.`;
+      // One video per size, each laid out in that shape.
+      for (const [i, shape] of chosen.entries()) {
+        const label =
+          chosen.length > 1 ? `Video ${i + 1} of ${chosen.length} · ${shape}` : undefined;
+        const onProgress = (p: number) =>
+          setVideoExport({ progress: overallProgress(i, p, chosen.length), cancel, label });
+        const look = { ...state.look, shape: CHART_SHAPE[shape] };
+        let blob: Blob;
+        if (gif) {
+          blob = await exportGif(state.data, look, gifSize, onProgress, controller.signal, more);
+          if (blob.size > X_GIF_LIMIT_BYTES) {
+            warning = `The GIF is ${formatBytes(blob.size)}: X takes up to 15 MB. Try a smaller size, or MP4.`;
+          }
+        } else {
+          let note: string | null;
+          ({ blob, warning: note } = await exportVideo(
+            state.data,
+            look,
+            resolution,
+            onProgress,
+            controller.signal,
+            state.music,
+            more,
+          ));
+          warning ??= note;
         }
-      } else {
-        ({ blob, warning } = await exportVideo(
-          state.data,
-          state.look,
-          resolution,
-          onProgress,
-          controller.signal,
-          state.music,
-          more,
-        ));
+        const fileNameFor = chosen.length > 1 ? shapeFileName(name, shape, ext) : `${name}.${ext}`;
+        files.push(new File([blob], fileNameFor, { type: gif ? 'image/gif' : 'video/mp4' }));
       }
       setVideoExport(null);
-      const name = fileName.trim() ? sanitizeFileName(fileName) : 'chart';
-      const file = gif
-        ? new File([blob], `${name}.gif`, { type: 'image/gif' })
-        : new File([blob], `${name}.mp4`, { type: 'video/mp4' });
-      if (warning) showToast(warning, 'info');
-      if (action === 'download') {
-        downloadBlob(file, file.name);
-        if (!warning) showToast(gif ? 'GIF downloaded' : 'Video downloaded', 'success', file);
-      } else {
-        try {
-          await navigator.share({ files: [file] });
-        } catch (error) {
-          if (error instanceof DOMException && error.name === 'AbortError') return;
-          // Making it outlasted the tap's permission to open the share sheet.
-          setReadyToShare(file);
-        }
-      }
+      const saved = await saveVideos(
+        files,
+        action,
+        gif ? 'GIF downloaded' : 'Video downloaded',
+        warning,
+      );
+      if (!saved) return;
       onDone();
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
@@ -325,9 +343,10 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
       <SegmentedControl ariaLabel="Format" options={FORMATS} value={format} onChange={setFormat} />
       <p className="text-sm text-neutral-300">
         {race ? `${steps} moments · ` : ''}
-        {duration.toFixed(1)} s · {size.width}×{size.height}
+        {duration.toFixed(1)} s · {sizes.map((s) => `${s.width}×${s.height}`).join(', ')}
         {gif ? ` · ${GIF_FPS} fps` : ''}
       </p>
+      <VideoSizePicker value={chosen} onChange={setShapes} />
       <GrowControls />
       <PlaylistPicker ids={playlist} onChange={setPlaylist} />
       {gif ? (
@@ -363,7 +382,8 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
           disabled={busy !== null}
           onClick={() => void run('download')}
         >
-          Create & download {gif ? 'GIF' : 'MP4'}
+          Create & download{' '}
+          {chosen.length > 1 ? `${chosen.length} ${gif ? 'GIFs' : 'MP4s'}` : gif ? 'GIF' : 'MP4'}
         </Button>
         {canShare && (
           <Button

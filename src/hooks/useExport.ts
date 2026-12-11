@@ -9,6 +9,7 @@ import type { ExportFormat, SlideSplit, VideoFormat } from '@/types';
 import { canvasToBlob, downloadBlob, sanitizeFileName } from '@/utils/download';
 import { renderStill } from '@/utils/renderToCanvas';
 import { cutIntoPieces } from '@/utils/slideSplit';
+import { overallProgress, shapeFileName, VIDEO_SHAPES, type SizeChoice } from '@/utils/videoSizes';
 
 export type ExportAction = 'download' | 'copy' | 'share';
 
@@ -166,10 +167,14 @@ async function fitDesignGif(
 /** Creates the video or GIF, showing a progress overlay that can cancel it. */
 async function createVideoBlob(
   format: VideoFormat,
+  /** One of several videos; `ratio` (width ÷ height) is another shape, null the design's own. */
+  part?: { ratio: number | null; index: number; count: number; label: string },
+  controller = new AbortController(),
 ): Promise<{ blob: Blob; warning: string | null }> {
   const { setVideoExport } = useUiStore.getState();
-  const controller = new AbortController();
-  setVideoExport({ progress: 0, cancel: () => controller.abort() });
+  const label = part?.label;
+  const overall = (p: number) => (part ? overallProgress(part.index, p, part.count) : p);
+  setVideoExport({ progress: overall(0), cancel: () => controller.abort(), label });
   usePlaybackStore.getState().pause();
   const releaseWakeLock = await keepScreenOn();
 
@@ -177,7 +182,11 @@ async function createVideoBlob(
     // Loaded on demand so the encoder isn't part of the initial download.
     const { exportVideo } = await import('@/utils/videoExport');
     const { videoWidth, gifWidth, gifFps, gifFit, clip } = useEditorStore.getState().exportOptions;
-    const snapshot = getTemplateSnapshot();
+    const design = getTemplateSnapshot();
+    // Boxes stretch to the other shape; texts and stickers keep their place (as fractions).
+    const snapshot = part?.ratio
+      ? { ...design, aspectRatio: { width: 1080, height: Math.round(1080 / part.ratio) } }
+      : design;
     let quality = { resolution: format === 'gif' ? gifWidth : videoWidth, fps: VIDEO_FPS };
     let fitNote: string | null = null;
     if (format === 'gif') {
@@ -202,7 +211,7 @@ async function createVideoBlob(
         const percent = Math.floor(fraction * 100);
         if (percent === lastPercent) return;
         lastPercent = percent;
-        setVideoExport({ progress: fraction, cancel: () => controller.abort() });
+        setVideoExport({ progress: overall(fraction), cancel: () => controller.abort(), label });
       },
     });
     if (format === 'gif') {
@@ -267,32 +276,63 @@ export function useExport() {
     [showToast],
   );
 
-  /** Builds the file in the current format (several for a carousel's slides). */
-  const createFiles = useCallback(async (): Promise<{ files: File[]; warning: string | null }> => {
-    const format = getEffectiveFormat();
-    const split = getActiveSplit();
-    if (split && !isVideoFormat(format)) {
-      const blobs = await createSlideBlobs(format, split);
-      const base = sanitizeFileName(useEditorStore.getState().exportOptions.fileName);
-      const files = blobs.map(
-        (blob, i) =>
-          new File([blob], `${base}-${i + 1}.${EXPORT_EXTENSION[format]}`, {
-            type: EXPORT_MIME[format],
-          }),
-      );
-      return { files, warning: null };
-    }
-    const result = isVideoFormat(format)
-      ? await createVideoBlob(format)
-      : { blob: await createStillBlob(format), warning: null };
-    const file = new File([result.blob], getFileName(format), { type: EXPORT_MIME[format] });
-    return { files: [file], warning: result.warning };
-  }, []);
+  /**
+   * Builds the file in the current format (several for a carousel's slides, or a video
+   * for each of several sizes).
+   */
+  const createFiles = useCallback(
+    async (sizes?: SizeChoice[]): Promise<{ files: File[]; warning: string | null }> => {
+      const format = getEffectiveFormat();
+      if (isVideoFormat(format) && sizes && (sizes.length > 1 || sizes[0] !== 'as-is')) {
+        const controller = new AbortController();
+        const files: File[] = [];
+        let warning: string | null = null;
+        const base = sanitizeFileName(useEditorStore.getState().exportOptions.fileName);
+        for (const [index, size] of sizes.entries()) {
+          const shape = VIDEO_SHAPES.find((s) => s.value === size);
+          const label =
+            sizes.length > 1
+              ? `Video ${index + 1} of ${sizes.length} · ${shape?.value ?? 'as designed'}`
+              : '';
+          const result = await createVideoBlob(
+            format,
+            { ratio: shape?.ratio ?? null, index, count: sizes.length, label },
+            controller,
+          );
+          warning ??= result.warning;
+          const name =
+            shape && sizes.length > 1
+              ? shapeFileName(base, shape.value, EXPORT_EXTENSION[format])
+              : getFileName(format);
+          files.push(new File([result.blob], name, { type: EXPORT_MIME[format] }));
+        }
+        return { files, warning };
+      }
+      const split = getActiveSplit();
+      if (split && !isVideoFormat(format)) {
+        const blobs = await createSlideBlobs(format, split);
+        const base = sanitizeFileName(useEditorStore.getState().exportOptions.fileName);
+        const files = blobs.map(
+          (blob, i) =>
+            new File([blob], `${base}-${i + 1}.${EXPORT_EXTENSION[format]}`, {
+              type: EXPORT_MIME[format],
+            }),
+        );
+        return { files, warning: null };
+      }
+      const result = isVideoFormat(format)
+        ? await createVideoBlob(format)
+        : { blob: await createStillBlob(format), warning: null };
+      const file = new File([result.blob], getFileName(format), { type: EXPORT_MIME[format] });
+      return { files: [file], warning: result.warning };
+    },
+    [],
+  );
 
   const download = useCallback(
-    () =>
+    (sizes?: SizeChoice[]) =>
       run('download', 'Export failed. Please try again', async () => {
-        const { files, warning } = await createFiles();
+        const { files, warning } = await createFiles(sizes);
         if (files.length > 1) {
           // Browsers block several downloads started by a page (Chrome asks once, then
           // blocks quietly), so each picture gets its own Save button: a tap is allowed.
@@ -329,9 +369,9 @@ export function useExport() {
   );
 
   const share = useCallback(
-    () =>
+    (sizes?: SizeChoice[]) =>
       run('share', "Couldn't share. Try Download instead", async () => {
-        const { files, warning } = await createFiles();
+        const { files, warning } = await createFiles(sizes);
         const file = files[0]!;
         if (warning) showToast(warning, 'info');
         if (!navigator.canShare?.({ files })) {

@@ -34,6 +34,8 @@ export interface VideoExportProgress {
   /** 0–1 */
   progress: number;
   cancel: () => void;
+  /** Which of several videos is being made ("Video 2 of 3 · 16:9"). */
+  label?: string;
 }
 
 interface UiStore {

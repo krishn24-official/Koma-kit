@@ -6,6 +6,7 @@ import { Field, TextInput } from '@/components/ui/Field';
 import { PanelSection } from '@/components/ui/PanelSection';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
+import { VideoSizePicker } from '@/components/ui/VideoSizePicker';
 import { getExactScale } from '@/constants/canvasSizes';
 import {
   EXPORT_SCALES,
@@ -33,6 +34,7 @@ import type { ExportFormat, SlideSplit } from '@/types';
 import { describeSplit, splitPieces } from '@/utils/slideSplit';
 import { formatTime } from '@/utils/timeline';
 import { videoSize } from '@/utils/videoSize';
+import { matchingShape, orderedShapes, type SizeChoice } from '@/utils/videoSizes';
 import { OtherSizes } from './OtherSizes';
 
 /** "each 1080×1350" for the slides of a split. */
@@ -128,6 +130,12 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
   // A carousel canvas downloads as its slides (pictures only).
   const split = canvasSize.split ?? null;
   const pieces = split && !isVideo && !options.keepWhole ? splitPieces(split).length : 0;
+  // Video sizes: the design's own shape (named after the standard shape it matches, if
+  // any), and other shapes made from it too.
+  const ownShape = matchingShape(canvasSize.width, canvasSize.height);
+  const [sizes, setSizes] = useState<SizeChoice[]>(() => [ownShape ?? 'as-is']);
+  const chosenSizes = orderedShapes(sizes, ownShape ?? 'as-is');
+  const exportSizes = isVideo ? chosenSizes.map((s) => (s === ownShape ? 'as-is' : s)) : undefined;
 
   // The part of the timeline a video covers (the whole of it unless a part is set).
   const clip = options.clip;
@@ -289,6 +297,30 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
         )}
       </Field>
 
+      {isVideo && (
+        <div className="space-y-1">
+          <VideoSizePicker
+            value={chosenSizes}
+            onChange={setSizes}
+            asIs={
+              ownShape
+                ? undefined
+                : {
+                    label: 'As designed',
+                    places: `${canvasSize.width} × ${canvasSize.height}`,
+                    ratio: canvasSize.width / canvasSize.height,
+                  }
+            }
+          />
+          {chosenSizes.some((s) => s !== (ownShape ?? 'as-is')) && (
+            <p className="text-xs text-neutral-500">
+              In other sizes the boxes stretch to the new shape, and texts and stickers keep their
+              place. Check how it looks with the canvas size menu first if you like.
+            </p>
+          )}
+        </div>
+      )}
+
       <div className="space-y-2">
         {isVideo && isGif && <Note>{formatTime(length)} · GIF, loops, no sound</Note>}
         {isVideo && !isGif && (
@@ -345,15 +377,17 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
           fullWidth
           icon={<Download />}
           loading={busy === 'download'}
-          onClick={() => void download().then(onDone)}
+          onClick={() => void download(exportSizes).then(onDone)}
         >
-          {isGif
-            ? 'Create & download GIF'
-            : isVideo
-              ? 'Create & download video'
-              : pieces > 0
-                ? `Download ${pieces} ${format === 'jpeg' ? 'JPGs' : 'PNGs'}`
-                : `Download ${format === 'jpeg' ? 'JPG' : 'PNG'}`}
+          {isVideo && chosenSizes.length > 1
+            ? `Create & download ${chosenSizes.length} ${isGif ? 'GIFs' : 'videos'}`
+            : isGif
+              ? 'Create & download GIF'
+              : isVideo
+                ? 'Create & download video'
+                : pieces > 0
+                  ? `Download ${pieces} ${format === 'jpeg' ? 'JPGs' : 'PNGs'}`
+                  : `Download ${format === 'jpeg' ? 'JPG' : 'PNG'}`}
         </Button>
         {((capabilities.copy && !isVideo && pieces === 0) || capabilities.share) && (
           <div className="grid grid-cols-2 gap-2">
@@ -371,7 +405,7 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
               <Button
                 icon={<Share2 />}
                 loading={busy === 'share'}
-                onClick={() => void share().then(onDone)}
+                onClick={() => void share(exportSizes).then(onDone)}
                 className={capabilities.copy && !isVideo && pieces === 0 ? undefined : 'col-span-2'}
               >
                 Share
