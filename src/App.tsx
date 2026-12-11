@@ -94,6 +94,17 @@ const StickerMakerDialog = lazy(() =>
     default: mod.StickerMakerDialog,
   })),
 );
+const PhotoPdfDialog = lazy(() =>
+  import('@/components/tools/PhotoPdfDialog').then((mod) => ({ default: mod.PhotoPdfDialog })),
+);
+const QrPosterDialog = lazy(() =>
+  import('@/components/tools/QrPosterDialog').then((mod) => ({ default: mod.QrPosterDialog })),
+);
+const StatusMakerDialog = lazy(() =>
+  import('@/components/tools/StatusMakerDialog').then((mod) => ({
+    default: mod.StatusMakerDialog,
+  })),
+);
 const CompressImageDialog = lazy(() =>
   import('@/components/editor/CompressImageDialog').then((mod) => ({
     default: mod.CompressImageDialog,
@@ -217,10 +228,13 @@ export default function App() {
       lineArt: Boolean(s.lineArt),
       objectRemove: Boolean(s.objectRemove),
       passportPhoto: Boolean(s.passportPhoto),
+      photoPdf: Boolean(s.photoPdf),
       pictureToolStart: Boolean(s.pictureToolStart),
       posterLook: Boolean(s.posterLook),
+      qrPoster: Boolean(s.qrPoster),
       screenshotCaptions: Boolean(s.screenshotCaptions),
       screentone: Boolean(s.screentone),
+      statusMaker: Boolean(s.statusMaker),
       stickerMaker: Boolean(s.stickerMaker),
       todayAnime: Boolean(s.todayAnime),
       upscale: Boolean(s.upscale),
@@ -392,6 +406,15 @@ export default function App() {
       </Deferred>
       <Deferred when={ui.stickerMaker}>
         <StickerMakerDialog />
+      </Deferred>
+      <Deferred when={ui.photoPdf}>
+        <PhotoPdfDialog />
+      </Deferred>
+      <Deferred when={ui.qrPoster}>
+        <QrPosterDialog />
+      </Deferred>
+      <Deferred when={ui.statusMaker}>
+        <StatusMakerDialog />
       </Deferred>
       <Deferred when={ui.compressImage}>
         <CompressImageDialog />

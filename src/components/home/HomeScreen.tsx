@@ -10,6 +10,9 @@ import {
   Clapperboard,
   FilePlus2,
   FileDown,
+  FileText,
+  QrCode,
+  Smartphone,
   IdCard,
   UserRound,
   ImagePlus,
@@ -102,6 +105,12 @@ const TOOLS: Tool[] = [
     open: () => useUiStore.getState().setStickerMaker(true),
   },
   {
+    icon: Smartphone,
+    title: 'WhatsApp Status',
+    text: 'Photos and a song as a 30-second Status video',
+    open: () => useUiStore.getState().setStatusMaker(true),
+  },
+  {
     icon: Clapperboard,
     title: 'Make a GIF',
     text: 'A moment from a clip or episode, with a caption',
@@ -130,6 +139,18 @@ const TOOLS: Tool[] = [
     title: 'Compress images',
     text: 'Make pictures under 20 KB, 100 KB or any size you need',
     open: () => useUiStore.getState().setCompressImage(true),
+  },
+  {
+    icon: FileText,
+    title: 'Photos to PDF',
+    text: 'Photos of documents or notes as one clean, scanned-looking PDF',
+    open: () => useUiStore.getState().setPhotoPdf(true),
+  },
+  {
+    icon: QrCode,
+    title: 'UPI QR poster',
+    text: 'A print-ready "scan & pay" poster for your shop',
+    open: () => useUiStore.getState().setQrPoster(true),
   },
   {
     icon: LayoutGrid,

@@ -119,6 +119,12 @@ interface UiStore {
   stickerMaker: boolean;
   /** A picture to start the sticker maker with (e.g. the design from the editor). */
   stickerSource: Blob | null;
+  /** Photos of pages made into one PDF. */
+  photoPdf: boolean;
+  /** A UPI or link QR code on a poster to print. */
+  qrPoster: boolean;
+  /** A 9:16 WhatsApp Status from photos and music. */
+  statusMaker: boolean;
   /** Compress images to a file size. */
   compressImage: boolean;
   /** What this app keeps on the device: models to delete, or erase everything. */
@@ -159,6 +165,9 @@ interface UiStore {
   setFormPhoto: (open: boolean) => void;
   setPassportPhoto: (open: boolean) => void;
   setStickerMaker: (open: boolean, source?: Blob | null) => void;
+  setPhotoPdf: (open: boolean) => void;
+  setQrPoster: (open: boolean) => void;
+  setStatusMaker: (open: boolean) => void;
   setCompressImage: (open: boolean) => void;
   setStorage: (open: boolean) => void;
   setVersions: (open: boolean) => void;
@@ -221,6 +230,9 @@ export const useUiStore = create<UiStore>()((set) => ({
   passportPhoto: false,
   stickerMaker: false,
   stickerSource: null,
+  photoPdf: false,
+  qrPoster: false,
+  statusMaker: false,
   compressImage: false,
   storage: false,
   versions: false,
@@ -255,6 +267,9 @@ export const useUiStore = create<UiStore>()((set) => ({
   setPassportPhoto: (passportPhoto) => set({ passportPhoto }),
   setStickerMaker: (stickerMaker, source = null) =>
     set({ stickerMaker, stickerSource: stickerMaker ? source : null }),
+  setPhotoPdf: (photoPdf) => set({ photoPdf }),
+  setQrPoster: (qrPoster) => set({ qrPoster }),
+  setStatusMaker: (statusMaker) => set({ statusMaker }),
   setCompressImage: (compressImage) => set({ compressImage }),
   setStorage: (storage) => set({ storage }),
   setVersions: (versions) => set({ versions }),
