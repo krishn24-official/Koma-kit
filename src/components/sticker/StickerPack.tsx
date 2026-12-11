@@ -4,8 +4,9 @@ import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Toggle } from '@/components/ui/Toggle';
-import { CUTOUT_MODELS, cutoutModelMb, type CutoutKind } from '@/constants/cutoutModel';
+import { CUTOUT_MODELS, type CutoutKind } from '@/constants/cutoutModel';
 import { useCutoutKind } from '@/hooks/useCutoutKind';
+import { askModel, cutoutModelId } from '@/store/modelAsk';
 import { useUiStore } from '@/store/useUiStore';
 import { useT } from '@/i18n';
 import { downloadBlob } from '@/utils/download';
@@ -50,16 +51,7 @@ export function StickerPack({ look, canShare, onBack }: Props) {
   };
 
   const make = async (action: 'download' | 'share') => {
-    if (
-      removeBackground &&
-      !cut.saved &&
-      !window.confirm(
-        t(
-          "Removing backgrounds needs a {mb} MB model. It's downloaded once and kept on this device. Download it now?",
-          { mb: cutoutModelMb(cut.kind) },
-        ),
-      )
-    ) {
+    if (removeBackground && !cut.saved && !(await askModel(cutoutModelId(cut.kind)))) {
       return;
     }
     const plain = { ...look, caption: '', motion: 'none' as const };

@@ -19,9 +19,10 @@ import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
-import { CUTOUT_MODELS, cutoutModelMb, type CutoutKind } from '@/constants/cutoutModel';
+import { CUTOUT_MODELS, type CutoutKind } from '@/constants/cutoutModel';
 import { canShareFiles } from '@/hooks/useExport';
 import { useCutoutKind } from '@/hooks/useCutoutKind';
+import { askModel, cutoutModelId } from '@/store/modelAsk';
 import { useUiStore } from '@/store/useUiStore';
 import { useT } from '@/i18n';
 import { cn } from '@/utils/cn';
@@ -353,15 +354,7 @@ export function StickerMakerDialog() {
 
   const removeBackground = async () => {
     if (!base) return;
-    if (
-      !cut.saved &&
-      !window.confirm(
-        t(
-          "Removing the background needs a {mb} MB model. It's downloaded once and kept on this device. Download it now?",
-          { mb: cutoutModelMb(cut.kind) },
-        ),
-      )
-    ) {
+    if (!cut.saved && !(await askModel(cutoutModelId(cut.kind)))) {
       return;
     }
     setBusy(t('Removing the background…'));

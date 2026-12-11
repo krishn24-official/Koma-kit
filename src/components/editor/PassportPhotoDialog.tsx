@@ -7,9 +7,9 @@ import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
 import { Toggle } from '@/components/ui/Toggle';
-import { cutoutModelMb, isCutoutModelSaved } from '@/constants/cutoutModel';
 import { FACE_MODEL_MB, isFaceModelSaved } from '@/constants/faceModel';
 import { useT } from '@/i18n';
+import { askModel } from '@/store/modelAsk';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import { canvasToBlob, downloadBlob } from '@/utils/download';
@@ -107,6 +107,7 @@ export function PassportPhotoDialog() {
   const { showToast } = useUiStore.getState();
 
   const placeFace = async (image: HTMLImageElement, forSize = size) => {
+    if (!(await askModel('face'))) return;
     setBusy(t('Finding your face…'));
     try {
       const { findFaces } = await import('@/utils/faceDetect');
@@ -152,15 +153,7 @@ export function PassportPhotoDialog() {
 
   const plainBackground = async () => {
     if (!picture) return;
-    if (
-      !(await isCutoutModelSaved('general')) &&
-      !window.confirm(
-        t(
-          "Making the background plain needs a {mb} MB model. It's downloaded once and kept on this device. Download it now?",
-          { mb: cutoutModelMb('general') },
-        ),
-      )
-    ) {
+    if (!(await askModel('cutout-photo'))) {
       return;
     }
     setBusy(t('Removing the background…'));

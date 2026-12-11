@@ -8,6 +8,7 @@ import {
   INPAINT_MODEL_CACHE,
   isInpaintModelSaved,
 } from '@/constants/inpaintModel';
+import { askModel } from '@/store/modelAsk';
 import { useUiStore } from '@/store/useUiStore';
 import { putBack, usePictureTarget } from './pictureTarget';
 import { canvasToBlob } from '@/utils/download';
@@ -189,6 +190,7 @@ export function RemoveObjectDialog() {
 
   const remove = async () => {
     if (!full || strokes.length === 0) return;
+    if (!(await askModel('inpaint'))) return;
     setState(modelSaved ? { step: 'run' } : { step: 'download', progress: 0 });
     try {
       const { fillPainted } = await import('@/utils/inpaint');

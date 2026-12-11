@@ -11,6 +11,7 @@ import {
   removeCharacterInFront,
 } from '@/store/characterFront';
 import { useEditorStore } from '@/store/useEditorStore';
+import { askModel, cutoutModelId } from '@/store/modelAsk';
 import { useUiStore } from '@/store/useUiStore';
 import { canvasToBlob } from '@/utils/download';
 import { loadImage } from '@/utils/media';
@@ -50,12 +51,7 @@ export function CharacterFrontDialog() {
   const toast = useUiStore.getState().showToast;
 
   const run = async () => {
-    if (
-      !modelSaved &&
-      !window.confirm(
-        `This downloads the ${kind === 'anime' ? 'anime' : 'photo'} cut-out model (${modelMb} MB) once and keeps it on this device. Best on Wi-Fi. Continue?`,
-      )
-    ) {
+    if (!modelSaved && !(await askModel(cutoutModelId(kind)))) {
       return;
     }
     setState({ step: 'download', progress: 0 });

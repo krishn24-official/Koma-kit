@@ -25,9 +25,15 @@ export interface DeviceModel {
   bytes: number;
   url: string;
   cache: string;
+  /** Who made it, its license and its public page: shown before it's downloaded. */
+  by: string;
+  license: string;
+  page: string;
 }
 
-export const DEVICE_MODELS: DeviceModel[] = [
+export type DeviceModelId = 'cutout-anime' | 'cutout-photo' | 'inpaint' | 'face' | 'upscale';
+
+export const DEVICE_MODELS: Array<DeviceModel & { id: DeviceModelId }> = [
   {
     id: 'cutout-anime',
     name: 'Cut-out (anime)',
@@ -35,6 +41,9 @@ export const DEVICE_MODELS: DeviceModel[] = [
     bytes: CUTOUT_MODELS.anime.bytes,
     url: CUTOUT_MODELS.anime.url,
     cache: CUTOUT_MODELS.anime.cache,
+    by: 'skytnt (anime-segmentation)',
+    license: 'Apache-2.0',
+    page: 'https://huggingface.co/skytnt/anime-seg',
   },
   {
     id: 'cutout-photo',
@@ -43,6 +52,9 @@ export const DEVICE_MODELS: DeviceModel[] = [
     bytes: CUTOUT_MODELS.general.bytes,
     url: CUTOUT_MODELS.general.url,
     cache: CUTOUT_MODELS.general.cache,
+    by: 'Xuebin Qin et al. (IS-Net)',
+    license: 'Apache-2.0',
+    page: 'https://github.com/xuebinqin/DIS',
   },
   {
     id: 'inpaint',
@@ -51,6 +63,9 @@ export const DEVICE_MODELS: DeviceModel[] = [
     bytes: INPAINT_MODEL_BYTES,
     url: INPAINT_MODEL_URL,
     cache: INPAINT_MODEL_CACHE,
+    by: 'Picsart AI Research (MI-GAN)',
+    license: 'MIT',
+    page: 'https://huggingface.co/andraniksargsyan/migan',
   },
   {
     id: 'face',
@@ -59,6 +74,9 @@ export const DEVICE_MODELS: DeviceModel[] = [
     bytes: FACE_MODEL_BYTES,
     url: FACE_MODEL_URL,
     cache: FACE_MODEL_CACHE,
+    by: 'deepghs (anime face detection)',
+    license: 'MIT',
+    page: 'https://huggingface.co/deepghs/anime_face_detection',
   },
   {
     id: 'upscale',
@@ -67,6 +85,9 @@ export const DEVICE_MODELS: DeviceModel[] = [
     bytes: UPSCALE_MODEL_BYTES,
     url: UPSCALE_MODEL_URL,
     cache: UPSCALE_MODEL_CACHE,
+    by: 'Xintao Wang (Real-ESRGAN)',
+    license: 'BSD-3-Clause',
+    page: 'https://github.com/xinntao/Real-ESRGAN',
   },
 ];
 

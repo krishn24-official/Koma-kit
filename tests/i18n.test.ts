@@ -8,6 +8,7 @@ const TRANSLATED = [
   'src/components/home/HomeScreen.tsx',
   'src/components/layout/Header.tsx',
   'src/components/ui/ToolDialog.tsx',
+  'src/components/ui/ModelAskDialog.tsx',
   'src/components/editor/PassportPhotoDialog.tsx',
   'src/components/editor/FormPhotoDialog.tsx',
   'src/components/editor/CompressImageDialog.tsx',

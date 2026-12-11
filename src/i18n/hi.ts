@@ -70,8 +70,6 @@ export const HINDI: Readonly<Record<string, string>> = {
   'Opening the video…': 'वीडियो खुल रहा है…',
   "Couldn't open that video. Try an MP4": 'यह वीडियो नहीं खुला। MP4 आज़माएँ',
   'Reading that part of the video…': 'वीडियो का वह हिस्सा पढ़ा जा रहा है…',
-  "Removing the background needs a {mb} MB model. It's downloaded once and kept on this device. Download it now?":
-    'बैकग्राउंड हटाने के लिए {mb} MB का मॉडल चाहिए। यह एक बार डाउनलोड होकर इसी डिवाइस पर रहता है। अभी डाउनलोड करें?',
   'Removing the background…': 'बैकग्राउंड हटाया जा रहा है…',
   'Downloading the background remover… {n}%': 'बैकग्राउंड रिमूवर डाउनलोड हो रहा है… {n}%',
   'No character found. Try "Photo" for real photos':
@@ -141,8 +139,6 @@ export const HINDI: Readonly<Record<string, string>> = {
   'Use this part': 'यह हिस्सा लें',
   'A pack holds up to {n} stickers; the first {n} are used':
     'एक पैक में {n} स्टिकर तक आते हैं; पहले {n} लिए गए',
-  "Removing backgrounds needs a {mb} MB model. It's downloaded once and kept on this device. Download it now?":
-    'बैकग्राउंड हटाने के लिए {mb} MB का मॉडल चाहिए। यह एक बार डाउनलोड होकर इसी डिवाइस पर रहता है। अभी डाउनलोड करें?',
   "Skipped {name}: couldn't open it": '{name} छोड़ दी: खुल नहीं पाई',
   'No stickers were made': 'कोई स्टिकर नहीं बना',
   'Pack saved: {n} stickers and a tray icon': 'पैक सेव हो गया: {n} स्टिकर और एक ट्रे आइकन',
@@ -223,8 +219,6 @@ export const HINDI: Readonly<Record<string, string>> = {
   "Couldn't find a face. Drag and zoom to place it": 'चेहरा नहीं मिला। खींचकर और ज़ूम करके सही जगह रखें',
   "Couldn't place the face. Drag and zoom to place it":
     'चेहरा नहीं रख पाए। खींचकर और ज़ूम करके सही जगह रखें',
-  "Making the background plain needs a {mb} MB model. It's downloaded once and kept on this device. Download it now?":
-    'बैकग्राउंड सादा करने के लिए {mb} MB का मॉडल चाहिए। यह एक बार डाउनलोड होकर इसी डिवाइस पर रहता है। अभी डाउनलोड करें?',
   'Making the photo…': 'फ़ोटो बन रही है…',
   'Photo downloaded: {size}, {kb} KB': 'फ़ोटो डाउनलोड हुई: {size}, {kb} KB',
   "Couldn't make the photo": 'फ़ोटो नहीं बन पाई',
@@ -417,4 +411,43 @@ export const HINDI: Readonly<Record<string, string>> = {
     'यह ब्राउज़र MP4 वीडियो नहीं बना सकता। नया Chrome आज़माएँ।',
   "This browser can't save sound in a video. Try the latest Chrome.":
     'यह ब्राउज़र वीडियो में आवाज़ सेव नहीं कर सकता। नया Chrome आज़माएँ।',
+
+  // Before downloading an AI model
+  'Download a free AI helper?': 'मुफ़्त AI हेल्पर डाउनलोड करें?',
+  'To do this, Koma Kit needs the “{name}” model ({size}). It {use}. It is downloaded once, then works on your device, even offline.':
+    'इसके लिए Koma Kit को “{name}” मॉडल ({size}) चाहिए। यह {use}। यह एक बार डाउनलोड होता है, फिर आपके डिवाइस पर ही चलता है, इंटरनेट के बिना भी।',
+  'Free, now and later': 'मुफ़्त, अभी भी और आगे भी',
+  'An open-source model. No account, no payment, no ads.':
+    'एक ओपन-सोर्स मॉडल। न अकाउंट, न पेमेंट, न विज्ञापन।',
+  'Your pictures stay with you': 'आपकी तस्वीरें आपके पास ही रहती हैं',
+  'The model runs inside this page on your device. Your pictures are never uploaded or shared.':
+    'मॉडल आपके डिवाइस पर इसी पेज के अंदर चलता है। आपकी तस्वीरें कभी अपलोड या शेयर नहीं होतीं।',
+  'Safe for your device': 'आपके डिवाइस के लिए सुरक्षित',
+  "It's a data file the app reads, not an app or program. It can't see your other files, photos or apps, and it doesn't change any settings.":
+    'यह एक डेटा फ़ाइल है जिसे ऐप पढ़ता है, कोई ऐप या प्रोग्राम नहीं। यह आपकी दूसरी फ़ाइलें, फ़ोटो या ऐप नहीं देख सकता, और कोई सेटिंग नहीं बदलता।',
+  'Remove it any time': 'कभी भी हटा सकते हैं',
+  'Home → Storage on this device → Delete. You can download it again later.':
+    'होम → इस डिवाइस पर स्टोरेज → Delete। बाद में फिर से डाउनलोड कर सकते हैं।',
+  'About {size} of data': 'लगभग {size} डेटा',
+  'Best on Wi-Fi if your mobile data is limited. Only this first time.':
+    'अगर मोबाइल डेटा सीमित है तो Wi-Fi पर बेहतर। सिर्फ़ पहली बार।',
+  'Where it comes from': 'यह कहाँ से आता है',
+  'Made by {by}, shared under the {license} license.':
+    '{by} ने बनाया, {license} लाइसेंस के तहत साझा किया गया।',
+  'See it on its public page': 'इसका सार्वजनिक पेज देखें',
+  'Downloaded from Hugging Face, a well-known site for open AI models, from a fixed version that cannot be changed.':
+    'Hugging Face से डाउनलोड होता है, जो ओपन AI मॉडल की जानी-मानी साइट है, एक तय वर्ज़न से जो बदला नहीं जा सकता।',
+  'Download ({size})': 'डाउनलोड करें ({size})',
+  'Not now': 'अभी नहीं',
+  'Make it without sharpening': 'बिना शार्प किए बनाएँ',
+  'Cut-out (anime)': 'कट-आउट (एनीमे)',
+  'Cut-out (photos)': 'कट-आउट (फ़ोटो)',
+  'Object remover': 'चीज़ें हटाने वाला',
+  'Face finder': 'चेहरा ढूँढने वाला',
+  Upscaler: 'अपस्केलर',
+  'Removes backgrounds from anime pictures': 'एनीमे तस्वीरों से बैकग्राउंड हटाता है',
+  'Removes backgrounds from photos, passport photos': 'फ़ोटो और पासपोर्ट फ़ोटो से बैकग्राउंड हटाता है',
+  'Paints over what you erase': 'जो आप मिटाते हैं, उसे भर देता है',
+  'Places faces in passport photos and frames': 'पासपोर्ट फ़ोटो और फ़्रेम में चेहरे सही जगह रखता है',
+  'Makes small pictures sharper': 'छोटी तस्वीरों को ज़्यादा साफ़ बनाता है',
 };

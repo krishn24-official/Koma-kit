@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { Slider } from '@/components/ui/Slider';
 import { cutoutModelMb, deleteCutoutModel } from '@/constants/cutoutModel';
+import { askModel, cutoutModelId } from '@/store/modelAsk';
 import { useUiStore } from '@/store/useUiStore';
 import { blurBackground, type BlurSettings } from '@/utils/backgroundBlur';
 import { canvasToBlob } from '@/utils/download';
@@ -114,12 +115,7 @@ export function BlurBackgroundDialog() {
 
   const findCharacter = async () => {
     if (!image) return;
-    if (
-      !modelSaved &&
-      !window.confirm(
-        `This downloads the ${kind === 'anime' ? 'anime' : 'photo'} cut-out model (${MODEL_MB} MB) once and keeps it on this device. Best on Wi-Fi. Continue?`,
-      )
-    ) {
+    if (!modelSaved && !(await askModel(cutoutModelId(kind)))) {
       return;
     }
     setState({ step: 'download', progress: 0 });

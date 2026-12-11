@@ -33,6 +33,7 @@ import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
 import { useUiStore } from '@/store/useUiStore';
 import { useShallow } from 'zustand/react/shallow';
+import { useModelAskStore } from '@/store/modelAsk';
 import { useFrameGrabStore } from '@/store/useFrameGrabStore';
 import { useTemplatesStore } from '@/store/useTemplatesStore';
 import { goHome } from '@/store/navigation';
@@ -93,6 +94,9 @@ const StickerMakerDialog = lazy(() =>
   import('@/components/sticker/StickerMakerDialog').then((mod) => ({
     default: mod.StickerMakerDialog,
   })),
+);
+const ModelAskDialog = lazy(() =>
+  import('@/components/ui/ModelAskDialog').then((mod) => ({ default: mod.ModelAskDialog })),
 );
 const PhotoPdfDialog = lazy(() =>
   import('@/components/tools/PhotoPdfDialog').then((mod) => ({ default: mod.PhotoPdfDialog })),
@@ -240,6 +244,7 @@ export default function App() {
       upscale: Boolean(s.upscale),
     })),
   );
+  const modelAskOpen = useModelAskStore((s) => s.ask !== null);
   const frameGrabOpen = useFrameGrabStore((s) => s.open);
   const saveTemplateOpen = useTemplatesStore((s) => s.saveDialogOpen);
   const sheetOpen = useSheetStore((s) => s.active);
@@ -441,6 +446,9 @@ export default function App() {
         <PictureToolStartDialog />
       </Deferred>
       <ShareReadyDialog />
+      <Deferred when={modelAskOpen}>
+        <ModelAskDialog />
+      </Deferred>
       <StorageDialog />
       <VersionsDialog />
       <InstallBanner />

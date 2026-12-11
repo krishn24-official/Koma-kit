@@ -8,6 +8,7 @@ import {
   UPSCALE_MODEL_CACHE,
   isUpscaleModelSaved,
 } from '@/constants/upscaleModel';
+import { askModel } from '@/store/modelAsk';
 import { useUiStore } from '@/store/useUiStore';
 import { canvasToBlob } from '@/utils/download';
 import { loadImage } from '@/utils/media';
@@ -123,12 +124,7 @@ export function UpscaleDialog() {
 
   const run = async () => {
     if (!image || !possible) return;
-    if (
-      !modelSaved &&
-      !window.confirm(
-        `This downloads the upscaling model (${MODEL_MB} MB) once and keeps it on this device. Continue?`,
-      )
-    ) {
+    if (!modelSaved && !(await askModel('upscale'))) {
       return;
     }
     setState({ step: 'download', progress: 0 });
