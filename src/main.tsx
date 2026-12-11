@@ -6,11 +6,14 @@ import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import './styles/index.css';
 // Saves the open design in this browser and puts it back on the next visit.
 import './store/autosave';
+import { reportUncaught } from './utils/errorReport';
 import { initGoogleAnalytics } from './utils/googleAnalytics';
 // Catches the browser's "can be installed" event before React starts.
 import './utils/install';
 
 initGoogleAnalytics();
+// Crashes on real phones become short lines in the Vercel logs (nothing personal).
+if (import.meta.env.PROD) reportUncaught();
 
 // Fonts loaded without holding up the page (see index.html) are switched on once loaded.
 document.querySelectorAll<HTMLLinkElement>('link[data-late-font]').forEach((link) => {

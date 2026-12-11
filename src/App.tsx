@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { CellToolbar } from '@/components/editor/CellToolbar';
 import { PostSetBar } from '@/components/editor/PostSetBar';
 import { useFlipbookStore } from '@/store/useFlipbookStore';
@@ -38,51 +38,161 @@ import { useTemplatesStore } from '@/store/useTemplatesStore';
 import { goHome } from '@/store/navigation';
 
 /** Dialogs are loaded the first time they open, then stay (they keep what was picked). */
-const FrameGrabber = lazy(() => import('@/components/framegrab/FrameGrabber').then((mod) => ({ default: mod.FrameGrabber })));
-const DownloadDialog = lazy(() => import('@/components/download/DownloadDialog').then((mod) => ({ default: mod.DownloadDialog })));
-const SaveTemplateDialog = lazy(() => import('@/components/templates/SaveTemplateDialog').then((mod) => ({ default: mod.SaveTemplateDialog })));
-const RemoveBackgroundDialog = lazy(() => import('@/components/editor/RemoveBackgroundDialog').then((mod) => ({ default: mod.RemoveBackgroundDialog })));
-const RemoveObjectDialog = lazy(() => import('@/components/editor/RemoveObjectDialog').then((mod) => ({ default: mod.RemoveObjectDialog })));
-const UpscaleDialog = lazy(() => import('@/components/editor/UpscaleDialog').then((mod) => ({ default: mod.UpscaleDialog })));
-const BlurBackgroundDialog = lazy(() => import('@/components/editor/BlurBackgroundDialog').then((mod) => ({ default: mod.BlurBackgroundDialog })));
-const ScreentoneDialog = lazy(() => import('@/components/editor/ScreentoneDialog').then((mod) => ({ default: mod.ScreentoneDialog })));
-const LineArtDialog = lazy(() => import('@/components/editor/LineArtDialog').then((mod) => ({ default: mod.LineArtDialog })));
-const AnimeNewsDialog = lazy(() => import('@/components/editor/AnimeNewsDialog').then((mod) => ({ default: mod.AnimeNewsDialog })));
-const ScreenshotCaptionsDialog = lazy(() => import('@/components/editor/ScreenshotCaptionsDialog').then((mod) => ({ default: mod.ScreenshotCaptionsDialog })));
-const FormPhotoDialog = lazy(() => import('@/components/editor/FormPhotoDialog').then((mod) => ({ default: mod.FormPhotoDialog })));
-const PassportPhotoDialog = lazy(() => import('@/components/editor/PassportPhotoDialog').then((mod) => ({ default: mod.PassportPhotoDialog })));
-const StickerMakerDialog = lazy(() => import('@/components/sticker/StickerMakerDialog').then((mod) => ({ default: mod.StickerMakerDialog })));
-const CompressImageDialog = lazy(() => import('@/components/editor/CompressImageDialog').then((mod) => ({ default: mod.CompressImageDialog })));
-const PosterLooksDialog = lazy(() => import('@/components/editor/PosterLooksDialog').then((mod) => ({ default: mod.PosterLooksDialog })));
-const CharacterFrontDialog = lazy(() => import('@/components/editor/CharacterFrontDialog').then((mod) => ({ default: mod.CharacterFrontDialog })));
-const BatchPostsDialog = lazy(() => import('@/components/editor/BatchPostsDialog').then((mod) => ({ default: mod.BatchPostsDialog })));
-const EmojiPicker = lazy(() => import('@/components/editor/EmojiPicker').then((mod) => ({ default: mod.EmojiPicker })));
-const TodayAnimeDialog = lazy(() => import('@/components/editor/TodayAnimeDialog').then((mod) => ({ default: mod.TodayAnimeDialog })));
-const BatchBackgroundDialog = lazy(() => import('@/components/editor/BatchBackgroundDialog').then((mod) => ({ default: mod.BatchBackgroundDialog })));
-const PictureToolStartDialog = lazy(() => import('@/components/editor/PictureToolStartDialog').then((mod) => ({ default: mod.PictureToolStartDialog })));
+const FrameGrabber = lazy(() =>
+  import('@/components/framegrab/FrameGrabber').then((mod) => ({ default: mod.FrameGrabber })),
+);
+const DownloadDialog = lazy(() =>
+  import('@/components/download/DownloadDialog').then((mod) => ({ default: mod.DownloadDialog })),
+);
+const SaveTemplateDialog = lazy(() =>
+  import('@/components/templates/SaveTemplateDialog').then((mod) => ({
+    default: mod.SaveTemplateDialog,
+  })),
+);
+const RemoveBackgroundDialog = lazy(() =>
+  import('@/components/editor/RemoveBackgroundDialog').then((mod) => ({
+    default: mod.RemoveBackgroundDialog,
+  })),
+);
+const RemoveObjectDialog = lazy(() =>
+  import('@/components/editor/RemoveObjectDialog').then((mod) => ({
+    default: mod.RemoveObjectDialog,
+  })),
+);
+const UpscaleDialog = lazy(() =>
+  import('@/components/editor/UpscaleDialog').then((mod) => ({ default: mod.UpscaleDialog })),
+);
+const BlurBackgroundDialog = lazy(() =>
+  import('@/components/editor/BlurBackgroundDialog').then((mod) => ({
+    default: mod.BlurBackgroundDialog,
+  })),
+);
+const ScreentoneDialog = lazy(() =>
+  import('@/components/editor/ScreentoneDialog').then((mod) => ({ default: mod.ScreentoneDialog })),
+);
+const LineArtDialog = lazy(() =>
+  import('@/components/editor/LineArtDialog').then((mod) => ({ default: mod.LineArtDialog })),
+);
+const AnimeNewsDialog = lazy(() =>
+  import('@/components/editor/AnimeNewsDialog').then((mod) => ({ default: mod.AnimeNewsDialog })),
+);
+const ScreenshotCaptionsDialog = lazy(() =>
+  import('@/components/editor/ScreenshotCaptionsDialog').then((mod) => ({
+    default: mod.ScreenshotCaptionsDialog,
+  })),
+);
+const FormPhotoDialog = lazy(() =>
+  import('@/components/editor/FormPhotoDialog').then((mod) => ({ default: mod.FormPhotoDialog })),
+);
+const PassportPhotoDialog = lazy(() =>
+  import('@/components/editor/PassportPhotoDialog').then((mod) => ({
+    default: mod.PassportPhotoDialog,
+  })),
+);
+const StickerMakerDialog = lazy(() =>
+  import('@/components/sticker/StickerMakerDialog').then((mod) => ({
+    default: mod.StickerMakerDialog,
+  })),
+);
+const CompressImageDialog = lazy(() =>
+  import('@/components/editor/CompressImageDialog').then((mod) => ({
+    default: mod.CompressImageDialog,
+  })),
+);
+const PosterLooksDialog = lazy(() =>
+  import('@/components/editor/PosterLooksDialog').then((mod) => ({
+    default: mod.PosterLooksDialog,
+  })),
+);
+const CharacterFrontDialog = lazy(() =>
+  import('@/components/editor/CharacterFrontDialog').then((mod) => ({
+    default: mod.CharacterFrontDialog,
+  })),
+);
+const BatchPostsDialog = lazy(() =>
+  import('@/components/editor/BatchPostsDialog').then((mod) => ({ default: mod.BatchPostsDialog })),
+);
+const EmojiPicker = lazy(() =>
+  import('@/components/editor/EmojiPicker').then((mod) => ({ default: mod.EmojiPicker })),
+);
+const TodayAnimeDialog = lazy(() =>
+  import('@/components/editor/TodayAnimeDialog').then((mod) => ({ default: mod.TodayAnimeDialog })),
+);
+const BatchBackgroundDialog = lazy(() =>
+  import('@/components/editor/BatchBackgroundDialog').then((mod) => ({
+    default: mod.BatchBackgroundDialog,
+  })),
+);
+const PictureToolStartDialog = lazy(() =>
+  import('@/components/editor/PictureToolStartDialog').then((mod) => ({
+    default: mod.PictureToolStartDialog,
+  })),
+);
 
 /** Each tool's screen is loaded when it's opened (and kept for offline by the service worker). */
-const FlipbookMobilePanel = lazy(() => import('@/components/flipbook/FlipbookPanels').then((m) => ({ default: m.FlipbookMobilePanel })));
-const FlipbookSidebar = lazy(() => import('@/components/flipbook/FlipbookPanels').then((m) => ({ default: m.FlipbookSidebar })));
-const FlipbookWorkspace = lazy(() => import('@/components/flipbook/FlipbookWorkspace').then((m) => ({ default: m.FlipbookWorkspace })));
-const ChartMobilePanel = lazy(() => import('@/components/chart/ChartPanels').then((m) => ({ default: m.ChartMobilePanel })));
-const ChartSidebar = lazy(() => import('@/components/chart/ChartPanels').then((m) => ({ default: m.ChartSidebar })));
-const ChartWorkspace = lazy(() => import('@/components/chart/ChartWorkspace').then((m) => ({ default: m.ChartWorkspace })));
-const MangaMobilePanel = lazy(() => import('@/components/manga/MangaPanels').then((m) => ({ default: m.MangaMobilePanel })));
-const MangaSidebar = lazy(() => import('@/components/manga/MangaPanels').then((m) => ({ default: m.MangaSidebar })));
-const MangaWorkspace = lazy(() => import('@/components/manga/MangaWorkspace').then((m) => ({ default: m.MangaWorkspace })));
-const TierMobilePanel = lazy(() => import('@/components/tier/TierPanels').then((m) => ({ default: m.TierMobilePanel })));
-const TierSidebar = lazy(() => import('@/components/tier/TierPanels').then((m) => ({ default: m.TierSidebar })));
-const TierWorkspace = lazy(() => import('@/components/tier/TierWorkspace').then((m) => ({ default: m.TierWorkspace })));
-const GraphMobilePanel = lazy(() => import('@/components/graph/GraphPanels').then((m) => ({ default: m.GraphMobilePanel })));
-const GraphSidebar = lazy(() => import('@/components/graph/GraphPanels').then((m) => ({ default: m.GraphSidebar })));
-const GraphWorkspace = lazy(() => import('@/components/graph/GraphWorkspace').then((m) => ({ default: m.GraphWorkspace })));
-const GifMobilePanel = lazy(() => import('@/components/gif/GifPanels').then((m) => ({ default: m.GifMobilePanel })));
-const GifSidebar = lazy(() => import('@/components/gif/GifPanels').then((m) => ({ default: m.GifSidebar })));
-const GifWorkspace = lazy(() => import('@/components/gif/GifWorkspace').then((m) => ({ default: m.GifWorkspace })));
-const MosaicMobilePanel = lazy(() => import('@/components/mosaic/MosaicPanels').then((m) => ({ default: m.MosaicMobilePanel })));
-const MosaicSidebar = lazy(() => import('@/components/mosaic/MosaicPanels').then((m) => ({ default: m.MosaicSidebar })));
-const MosaicWorkspace = lazy(() => import('@/components/mosaic/MosaicWorkspace').then((m) => ({ default: m.MosaicWorkspace })));
+const FlipbookMobilePanel = lazy(() =>
+  import('@/components/flipbook/FlipbookPanels').then((m) => ({ default: m.FlipbookMobilePanel })),
+);
+const FlipbookSidebar = lazy(() =>
+  import('@/components/flipbook/FlipbookPanels').then((m) => ({ default: m.FlipbookSidebar })),
+);
+const FlipbookWorkspace = lazy(() =>
+  import('@/components/flipbook/FlipbookWorkspace').then((m) => ({ default: m.FlipbookWorkspace })),
+);
+const ChartMobilePanel = lazy(() =>
+  import('@/components/chart/ChartPanels').then((m) => ({ default: m.ChartMobilePanel })),
+);
+const ChartSidebar = lazy(() =>
+  import('@/components/chart/ChartPanels').then((m) => ({ default: m.ChartSidebar })),
+);
+const ChartWorkspace = lazy(() =>
+  import('@/components/chart/ChartWorkspace').then((m) => ({ default: m.ChartWorkspace })),
+);
+const MangaMobilePanel = lazy(() =>
+  import('@/components/manga/MangaPanels').then((m) => ({ default: m.MangaMobilePanel })),
+);
+const MangaSidebar = lazy(() =>
+  import('@/components/manga/MangaPanels').then((m) => ({ default: m.MangaSidebar })),
+);
+const MangaWorkspace = lazy(() =>
+  import('@/components/manga/MangaWorkspace').then((m) => ({ default: m.MangaWorkspace })),
+);
+const TierMobilePanel = lazy(() =>
+  import('@/components/tier/TierPanels').then((m) => ({ default: m.TierMobilePanel })),
+);
+const TierSidebar = lazy(() =>
+  import('@/components/tier/TierPanels').then((m) => ({ default: m.TierSidebar })),
+);
+const TierWorkspace = lazy(() =>
+  import('@/components/tier/TierWorkspace').then((m) => ({ default: m.TierWorkspace })),
+);
+const GraphMobilePanel = lazy(() =>
+  import('@/components/graph/GraphPanels').then((m) => ({ default: m.GraphMobilePanel })),
+);
+const GraphSidebar = lazy(() =>
+  import('@/components/graph/GraphPanels').then((m) => ({ default: m.GraphSidebar })),
+);
+const GraphWorkspace = lazy(() =>
+  import('@/components/graph/GraphWorkspace').then((m) => ({ default: m.GraphWorkspace })),
+);
+const GifMobilePanel = lazy(() =>
+  import('@/components/gif/GifPanels').then((m) => ({ default: m.GifMobilePanel })),
+);
+const GifSidebar = lazy(() =>
+  import('@/components/gif/GifPanels').then((m) => ({ default: m.GifSidebar })),
+);
+const GifWorkspace = lazy(() =>
+  import('@/components/gif/GifWorkspace').then((m) => ({ default: m.GifWorkspace })),
+);
+const MosaicMobilePanel = lazy(() =>
+  import('@/components/mosaic/MosaicPanels').then((m) => ({ default: m.MosaicMobilePanel })),
+);
+const MosaicSidebar = lazy(() =>
+  import('@/components/mosaic/MosaicPanels').then((m) => ({ default: m.MosaicSidebar })),
+);
+const MosaicWorkspace = lazy(() =>
+  import('@/components/mosaic/MosaicWorkspace').then((m) => ({ default: m.MosaicWorkspace })),
+);
 
 export default function App() {
   useKeyboardShortcuts();
@@ -146,6 +256,10 @@ export default function App() {
                   : home
                     ? 'home'
                     : 'editor';
+  // Kept on the page for crash reports (which screen broke).
+  useEffect(() => {
+    document.body.dataset.screen = screen;
+  }, [screen]);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
@@ -153,87 +267,87 @@ export default function App() {
       <div className="flex min-h-0 flex-1">
         <ErrorBoundary actionLabel="Back to Home" onRecover={goHome} resetKey={screen}>
           <Suspense fallback={<ScreenLoading />}>
-          {flipbookOpen ? (
-            <>
-              <FlipbookSidebar />
-              <main className="flex min-w-0 flex-1 flex-col">
-                <FlipbookWorkspace />
-                <FlipbookMobilePanel />
-              </main>
-            </>
-          ) : mangaOpen ? (
-            <>
-              <MangaSidebar />
-              <main className="flex min-w-0 flex-1 flex-col">
-                <MangaWorkspace />
-                <MangaMobilePanel />
-              </main>
-            </>
-          ) : graphOpen ? (
-            <>
-              <GraphSidebar />
-              <main className="flex min-w-0 flex-1 flex-col">
-                <GraphWorkspace />
-                <GraphMobilePanel />
-              </main>
-            </>
-          ) : tierOpen ? (
-            <>
-              <TierSidebar />
-              <main className="flex min-w-0 flex-1 flex-col">
-                <TierWorkspace />
-                <TierMobilePanel />
-              </main>
-            </>
-          ) : chartOpen ? (
-            <>
-              <ChartSidebar />
-              <main className="flex min-w-0 flex-1 flex-col">
-                <ChartWorkspace />
-                <ChartMobilePanel />
-              </main>
-            </>
-          ) : gifOpen ? (
-            <>
-              <GifSidebar />
-              <main className="flex min-w-0 flex-1 flex-col">
-                <GifWorkspace />
-                <GifMobilePanel />
-              </main>
-            </>
-          ) : mosaicOpen ? (
-            <>
-              <MosaicSidebar />
-              <main className="flex min-w-0 flex-1 flex-col">
-                <MosaicWorkspace />
-                <MosaicMobilePanel />
-              </main>
-            </>
-          ) : sheetOpen ? (
-            <>
-              <SheetSidebar />
-              <main className="flex min-w-0 flex-1 flex-col">
-                <SheetWorkspace />
-                <SheetToolbar />
-                <SheetMobilePanel />
-              </main>
-            </>
-          ) : home ? (
-            <HomeScreen />
-          ) : (
-            <>
-              <Sidebar />
-              <main className="flex min-w-0 flex-1 flex-col">
-                <EditingCardBar />
-                <PostSetBar />
-                <Workspace />
-                <TimelineBar />
-                <VoiceNotePlayer />
-                <CellToolbar />
-                <MobilePanel />
-              </main>
-            </>
-          )}
+            {flipbookOpen ? (
+              <>
+                <FlipbookSidebar />
+                <main className="flex min-w-0 flex-1 flex-col">
+                  <FlipbookWorkspace />
+                  <FlipbookMobilePanel />
+                </main>
+              </>
+            ) : mangaOpen ? (
+              <>
+                <MangaSidebar />
+                <main className="flex min-w-0 flex-1 flex-col">
+                  <MangaWorkspace />
+                  <MangaMobilePanel />
+                </main>
+              </>
+            ) : graphOpen ? (
+              <>
+                <GraphSidebar />
+                <main className="flex min-w-0 flex-1 flex-col">
+                  <GraphWorkspace />
+                  <GraphMobilePanel />
+                </main>
+              </>
+            ) : tierOpen ? (
+              <>
+                <TierSidebar />
+                <main className="flex min-w-0 flex-1 flex-col">
+                  <TierWorkspace />
+                  <TierMobilePanel />
+                </main>
+              </>
+            ) : chartOpen ? (
+              <>
+                <ChartSidebar />
+                <main className="flex min-w-0 flex-1 flex-col">
+                  <ChartWorkspace />
+                  <ChartMobilePanel />
+                </main>
+              </>
+            ) : gifOpen ? (
+              <>
+                <GifSidebar />
+                <main className="flex min-w-0 flex-1 flex-col">
+                  <GifWorkspace />
+                  <GifMobilePanel />
+                </main>
+              </>
+            ) : mosaicOpen ? (
+              <>
+                <MosaicSidebar />
+                <main className="flex min-w-0 flex-1 flex-col">
+                  <MosaicWorkspace />
+                  <MosaicMobilePanel />
+                </main>
+              </>
+            ) : sheetOpen ? (
+              <>
+                <SheetSidebar />
+                <main className="flex min-w-0 flex-1 flex-col">
+                  <SheetWorkspace />
+                  <SheetToolbar />
+                  <SheetMobilePanel />
+                </main>
+              </>
+            ) : home ? (
+              <HomeScreen />
+            ) : (
+              <>
+                <Sidebar />
+                <main className="flex min-w-0 flex-1 flex-col">
+                  <EditingCardBar />
+                  <PostSetBar />
+                  <Workspace />
+                  <TimelineBar />
+                  <VoiceNotePlayer />
+                  <CellToolbar />
+                  <MobilePanel />
+                </main>
+              </>
+            )}
           </Suspense>
         </ErrorBoundary>
       </div>
