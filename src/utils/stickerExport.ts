@@ -5,8 +5,11 @@
 import { AUDIO_SAMPLE_RATE } from './audio';
 import { canvasToBlob } from './download';
 import {
+  CAPTION_FONT,
   drawStickerFrame,
+  loudness,
   MOTION_SECONDS,
+  wrapWords,
   MOVING_MAX_BYTES,
   outlinedPicture,
   pictureBox,
@@ -199,11 +202,13 @@ export async function soundStickerVideo(
   try {
     await output.start();
     const frames = Math.max(1, Math.ceil(sound.length * FPS));
+    const levels = soundLevels(clip, FPS, frames);
     const writeFrames = async () => {
       for (let f = 0; f < frames; f++) {
         throwIfAborted(signal);
         const t = f / FPS;
-        drawStickerFrame(ctx, STICKER_SIDE, pictureAt(outlined, art.fps, t), art.ratio, look, t, background);
+        const picture = pictureAt(outlined, art.fps, t);
+        drawStickerFrame(ctx, STICKER_SIDE, picture, art.ratio, look, t, background, levels[f]);
         await video.add(f / FPS, 1 / FPS);
         onProgress((f + 1) / frames);
       }
@@ -310,4 +315,102 @@ export async function trayIcon(art: StickerArt, look: StickerLook): Promise<Blob
   icon.ctx.drawImage(big.canvas, 0, 0, 96, 96);
   big.canvas.width = big.canvas.height = 0;
   return canvasToBlob(icon.canvas, 'image/png');
+}
+
+/** How loud a sound is at each frame (0–1), for the Talk movement. */
+export function soundLevels(buffer: AudioBuffer, fps: number, frames: number): number[] {
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) =>
+    buffer.getChannelData(i),
+  );
+  return loudness(channels, buffer.sampleRate, fps, frames);
+}
+
+export type TextStyle = 'bubble' | 'comic' | 'gradient' | 'neon';
+
+export const TEXT_STYLES: ReadonlyArray<{ value: TextStyle; label: string }> = [
+  { value: 'bubble', label: 'Bubble' },
+  { value: 'comic', label: 'Comic' },
+  { value: 'gradient', label: 'Rainbow' },
+  { value: 'neon', label: 'Neon' },
+];
+
+const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+
+/**
+ * Words (or emoji) drawn big in a sticker style, on a see-through canvas: the picture
+ * for a text sticker. Emoji keep their own colours; letters get the style.
+ */
+export function textArt(text: string, style: TextStyle): HTMLCanvasElement {
+  const side = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = side;
+  const ctx = canvas.getContext('2d')!;
+  const font = (size: number) => `${size}px ${CAPTION_FONT}, ${EMOJI_FONT}`;
+  const room = side * 0.86;
+  let size = side * 0.42;
+  let lines: string[] = [];
+  for (; size > side * 0.06; size *= 0.92) {
+    ctx.font = font(size);
+    lines = wrapWords(text.trim(), room, (l) => ctx.measureText(l).width);
+    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    if (lines.length * size * 1.05 <= side * 0.86 && widest <= room) break;
+  }
+  ctx.font = font(size);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  const gap = size * 1.05;
+  const first = side / 2 - ((lines.length - 1) * gap) / 2;
+  const top = first - size / 2;
+  const bottom = first + (lines.length - 1) * gap + size / 2;
+
+  const fill = (): string | CanvasGradient => {
+    if (style === 'gradient') {
+      const g = ctx.createLinearGradient(0, top, 0, bottom);
+      ['#ff3b6b', '#ff9f1c', '#ffe14d', '#3ddc97', '#3aa0ff', '#9b5cff'].forEach((c, i, all) =>
+        g.addColorStop(i / (all.length - 1), c),
+      );
+      return g;
+    }
+    if (style === 'comic') return '#ffe14d';
+    if (style === 'neon') return '#e9fbff';
+    return '#ffffff';
+  };
+
+  const each = (draw: (line: string, y: number) => void) =>
+    lines.forEach((line, i) => draw(line, first + i * gap));
+
+  if (style === 'neon') {
+    ctx.shadowColor = '#22d3ee';
+    for (const blur of [size * 0.35, size * 0.15]) {
+      ctx.shadowBlur = blur;
+      ctx.lineWidth = size * 0.05;
+      ctx.strokeStyle = '#22d3ee';
+      each((line, y) => ctx.strokeText(line, side / 2, y, room));
+    }
+    ctx.shadowBlur = 0;
+  } else {
+    // A soft drop, then a thick dark edge.
+    ctx.lineWidth = size * (style === 'bubble' ? 0.3 : 0.2);
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    each((line, y) => ctx.strokeText(line, side / 2 + size * 0.04, y + size * 0.06, room));
+    ctx.strokeStyle = style === 'bubble' ? '#1e1b4b' : '#111111';
+    each((line, y) => ctx.strokeText(line, side / 2, y, room));
+  }
+  ctx.fillStyle = fill();
+  each((line, y) => ctx.fillText(line, side / 2, y, room));
+  if (style === 'bubble') {
+    // A shine across the top of the letters.
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
+    const shine = ctx.createLinearGradient(0, top, 0, bottom);
+    shine.addColorStop(0, 'rgba(147,197,253,0.0)');
+    shine.addColorStop(0.55, 'rgba(147,197,253,0.0)');
+    shine.addColorStop(0.56, 'rgba(147,197,253,0.45)');
+    shine.addColorStop(1, 'rgba(147,197,253,0.45)');
+    ctx.fillStyle = shine;
+    each((line, y) => ctx.fillText(line, side / 2, y, room));
+    ctx.restore();
+  }
+  return canvas;
 }

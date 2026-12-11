@@ -7,6 +7,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Slider } from '@/components/ui/Slider';
 import { useUiStore } from '@/store/useUiStore';
 import { ACCEPTED_AUDIO } from '@/utils/audio';
+import { useT } from '@/i18n';
 import { cn } from '@/utils/cn';
 import { SOUND_MAX_SECONDS, SOUND_START_SECONDS } from '@/utils/sticker';
 import { presetSound, PRESET_SOUNDS, type PresetSound } from '@/utils/stickerSounds';
@@ -49,6 +50,7 @@ export function StickerSound({
   setBusy,
   swatches,
 }: Props) {
+  const t = useT();
   const fileRef = useRef<HTMLInputElement>(null);
   const [recording, setRecording] = useState<{ recorder: MediaRecorder; at: number } | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -150,7 +152,7 @@ export function StickerSound({
         .then(({ decodeAudioFile }) => decodeAudioFile(blob))
         .then((buffer) => {
           setPreset(null);
-          take(buffer, 'My voice', 0, SOUND_MAX_SECONDS);
+          take(buffer, t('My voice'), 0, SOUND_MAX_SECONDS);
         })
         .catch(() => showToast("Couldn't read the recording", 'error'));
     };
@@ -160,7 +162,7 @@ export function StickerSound({
   };
 
   const fromFile = async (file: File, from = 0, length = SOUND_START_SECONDS) => {
-    setBusy('Reading the sound…');
+    setBusy(t('Reading the sound…'));
     try {
       const { readSoundFile } = await import('@/utils/stickerExport');
       setPreset(null);
@@ -181,15 +183,15 @@ export function StickerSound({
   const fromPreset = async (value: PresetSound) => {
     const buffer = await presetSound(value);
     setPreset(value);
-    const label = PRESET_SOUNDS.find((p) => p.value === value)!.label;
+    const label = t(PRESET_SOUNDS.find((p) => p.value === value)!.label);
     const pick = take(buffer, label, 0, buffer.duration);
     if (pick) play(pick);
   };
 
   return (
     <div className="space-y-3 rounded-lg border border-neutral-800 p-3">
-      <p className="text-sm font-medium text-neutral-200">Sound</p>
-      <div className="grid grid-cols-3 gap-2" role="group" aria-label="Ready-made sounds">
+      <p className="text-sm font-medium text-neutral-200">{t('Sound')}</p>
+      <div className="grid grid-cols-3 gap-2" role="group" aria-label={t('Ready-made sounds')}>
         {PRESET_SOUNDS.map((p) => (
           <button
             key={p.value}
@@ -204,7 +206,7 @@ export function StickerSound({
                 : 'border-neutral-700 text-neutral-300 hover:bg-neutral-800',
             )}
           >
-            {p.label}
+            {t(p.label)}
           </button>
         ))}
       </div>
@@ -220,14 +222,14 @@ export function StickerSound({
             icon={<Square />}
             onClick={() => recording.recorder.stop()}
           >
-            Stop
+            {t('Stop')}
           </Button>
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2">
           {canRecord() && (
             <Button size="sm" icon={<Mic />} disabled={busy} onClick={() => void record()}>
-              Record my voice
+              {t('Record my voice')}
             </Button>
           )}
           <Button
@@ -236,7 +238,7 @@ export function StickerSound({
             disabled={busy}
             onClick={() => fileRef.current?.click()}
           >
-            Sound or video
+            {t('Sound or video')}
           </Button>
           {video && (
             <Button
@@ -255,7 +257,7 @@ export function StickerSound({
         <>
           <div className="flex items-center gap-2">
             <IconButton
-              label={playing ? 'Stop the sound' : 'Play the sound'}
+              label={playing ? t('Stop the sound') : t('Play the sound')}
               icon={playing ? <Pause /> : <Play />}
               onClick={playing ? stop : () => play(sound)}
             />
@@ -263,7 +265,7 @@ export function StickerSound({
               {sound.name} · {formatTime(sound.buffer.duration)}
             </span>
             <IconButton
-              label="Remove the sound"
+              label={t('Remove the sound')}
               icon={<Trash2 />}
               onClick={() => {
                 stop();
@@ -274,7 +276,7 @@ export function StickerSound({
           </div>
           {sound.buffer.duration > 0.6 && (
             <Slider
-              label="Starts at"
+              label={t('Starts at')}
               value={sound.from}
               min={0}
               max={Math.max(0, sound.buffer.duration - 0.5)}
@@ -292,7 +294,7 @@ export function StickerSound({
           )}
           {sound.buffer.duration - sound.from > 0.5 && (
             <Slider
-              label="Length"
+              label={t('Length')}
               value={sound.length}
               min={0.5}
               max={Math.min(SOUND_MAX_SECONDS, sound.buffer.duration - sound.from)}
@@ -307,17 +309,16 @@ export function StickerSound({
         </>
       )}
       <ColorPicker
-        label="Background"
+        label={t('Background')}
         value={background}
         onChange={onBackground}
         swatches={swatches}
       />
       <div className="rounded-lg bg-neutral-950 p-3 text-xs leading-relaxed text-neutral-400">
-        <p className="mb-1 font-medium text-neutral-200">Making it a sound sticker</p>
-        WhatsApp makes sound stickers in its own sticker editor, from a video. Save or share this
-        clip, then in WhatsApp open a chat → emoji → Stickers → <b>Create sticker</b> → pick the
-        clip → keep its sound. Sound stickers are still reaching phones, so your WhatsApp may not
-        have them yet.
+        <p className="mb-1 font-medium text-neutral-200">{t('Making it a sound sticker')}</p>
+        {t(
+          'WhatsApp makes sound stickers in its own sticker editor, from a video. Save or share this clip, then in WhatsApp open a chat → emoji → Stickers → Create sticker → pick the clip → keep its sound. Sound stickers are still reaching phones, so your WhatsApp may not have them yet.',
+        )}
       </div>
       <HiddenFileInput
         ref={fileRef}

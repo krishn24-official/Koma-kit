@@ -12,7 +12,7 @@ export const MOVING_MAX_BYTES = 500 * 1024;
 export const SOUND_MAX_SECONDS = 10;
 export const SOUND_START_SECONDS = 3;
 
-export type StickerMotion = 'none' | 'bounce' | 'wiggle' | 'pulse' | 'shake' | 'pop';
+export type StickerMotion = 'none' | 'bounce' | 'wiggle' | 'pulse' | 'shake' | 'pop' | 'talk';
 
 export const MOTIONS: ReadonlyArray<{ value: StickerMotion; label: string }> = [
   { value: 'none', label: 'Still' },
@@ -21,7 +21,11 @@ export const MOTIONS: ReadonlyArray<{ value: StickerMotion; label: string }> = [
   { value: 'pulse', label: 'Pulse' },
   { value: 'shake', label: 'Shake' },
   { value: 'pop', label: 'Pop in' },
+  { value: 'talk', label: 'Talk' },
 ];
+
+/** Movements that follow the sound (only for a sticker with sound). */
+export const SOUND_MOTIONS: ReadonlySet<StickerMotion> = new Set(['talk']);
 
 /** One round of each movement, in seconds; a moving sticker plays it over and over. */
 export const MOTION_SECONDS: Record<StickerMotion, number> = {
@@ -31,6 +35,7 @@ export const MOTION_SECONDS: Record<StickerMotion, number> = {
   pulse: 1,
   shake: 0.6,
   pop: 1.6,
+  talk: 1,
 };
 
 export interface StickerLook {
@@ -39,15 +44,26 @@ export interface StickerLook {
   outlineColor: string;
   caption: string;
   captionAt: 'top' | 'bottom';
+  /** Plain letters, or the words in a speech or thought bubble above the picture. */
+  captionStyle: CaptionStyle;
   captionColor: string;
   motion: StickerMotion;
 }
+
+export type CaptionStyle = 'plain' | 'speech' | 'thought';
+
+export const CAPTION_STYLES: ReadonlyArray<{ value: CaptionStyle; label: string }> = [
+  { value: 'plain', label: 'Letters' },
+  { value: 'speech', label: 'Speech bubble' },
+  { value: 'thought', label: 'Thought' },
+];
 
 export const START_LOOK: StickerLook = {
   outline: 0.025,
   outlineColor: '#ffffff',
   caption: '',
   captionAt: 'bottom',
+  captionStyle: 'plain',
   captionColor: '#ffffff',
   motion: 'none',
 };
@@ -60,22 +76,25 @@ export interface Pose {
   scale: number;
   /** Degrees. */
   rotate: number;
+  /** 0–1: taller and narrower, like a mouth opening (the Talk movement). */
+  squash: number;
 }
 
-const STILL: Pose = { dx: 0, dy: 0, scale: 1, rotate: 0 };
+const STILL: Pose = { dx: 0, dy: 0, scale: 1, rotate: 0, squash: 0 };
 
 /**
  * Where the sticker is `t` seconds in (shares of the side for dx/dy). Every movement
- * starts and ends at rest, so it loops without a jump.
+ * starts and ends at rest, so it loops without a jump. `level` (0–1) is how loud the
+ * sound is at that moment, for Talk.
  */
-export function poseAt(motion: StickerMotion, t: number): Pose {
+export function poseAt(motion: StickerMotion, t: number, level = 0): Pose {
   const length = MOTION_SECONDS[motion];
   const p = (((t % length) + length) % length) / length;
   const wave = Math.sin(2 * Math.PI * p);
   switch (motion) {
     case 'bounce': {
       const up = Math.sin(Math.PI * p);
-      return { dx: 0, dy: -0.08 * up * up, scale: 1, rotate: 0 };
+      return { ...STILL, dy: -0.08 * up * up };
     }
     case 'wiggle':
       return { ...STILL, rotate: 9 * wave };
@@ -90,9 +109,50 @@ export function poseAt(motion: StickerMotion, t: number): Pose {
       const away = p > 0.92 ? 1 - (p - 0.92) / 0.08 : 1;
       return { ...STILL, scale: Math.max(0.001, easeOut(grow) * overshoot * away) };
     }
+    case 'talk': {
+      const open = Math.min(1, Math.max(0, level));
+      return { ...STILL, dy: -0.025 * open, squash: open };
+    }
     default:
       return STILL;
   }
+}
+
+/**
+ * How loud a sound is at each of `frames` moments `1 / fps` apart (0–1): the loudness
+ * of each moment against the loudest, rising fast and falling a little slower, so a
+ * talking sticker opens with each word and doesn't flicker.
+ */
+export function loudness(
+  channels: Float32Array[],
+  sampleRate: number,
+  fps: number,
+  frames: number,
+): number[] {
+  const step = sampleRate / fps;
+  const raw: number[] = [];
+  for (let f = 0; f < frames; f++) {
+    const from = Math.floor(f * step);
+    const to = Math.min(channels[0]?.length ?? 0, Math.floor((f + 1) * step));
+    let sum = 0;
+    let count = 0;
+    for (const data of channels) {
+      for (let i = from; i < to; i++) sum += data[i]! * data[i]!;
+      count += Math.max(0, to - from);
+    }
+    raw.push(count ? Math.sqrt(sum / count) : 0);
+  }
+  const loudest = Math.max(...raw, 1e-6);
+  // Quiet hiss stays shut.
+  const gate = 0.08;
+  const out: number[] = [];
+  let level = 0;
+  for (const r of raw) {
+    const target = Math.max(0, (r / loudest - gate) / (1 - gate));
+    level = target > level ? target : level * 0.6 + target * 0.4;
+    out.push(Math.min(1, level));
+  }
+  return out;
 }
 
 const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
@@ -159,6 +219,8 @@ export function trimPicture(source: HTMLCanvasElement | HTMLImageElement): HTMLC
 
 /** Space for the caption, as a share of the side. */
 const CAPTION_BAND = 0.2;
+/** Space for a speech or thought bubble, as a share of the side. */
+const BUBBLE_BAND = 0.36;
 /** Gap around the picture, so a movement doesn't push it off the edge. */
 const MARGIN = 0.06;
 
@@ -166,10 +228,20 @@ const MARGIN = 0.06;
 export function pictureBox(
   pictureRatio: number,
   side: number,
-  look: Pick<StickerLook, 'outline' | 'caption' | 'captionAt'>,
+  look: Pick<StickerLook, 'outline' | 'caption' | 'captionAt' | 'captionStyle'>,
 ) {
   const pad = (MARGIN + look.outline) * side;
-  const band = look.caption.trim() ? CAPTION_BAND * side : 0;
+  const words = look.caption.trim() !== '';
+  if (words && look.captionStyle !== 'plain') {
+    // The bubble goes across the top; the picture sits under it.
+    const top = BUBBLE_BAND * side;
+    const roomW = side - 2 * pad;
+    const roomH = side - top - pad;
+    const w = Math.min(roomW, roomH * pictureRatio);
+    const h = w / pictureRatio;
+    return { x: (side - w) / 2, y: top + (roomH - h) / 2, w, h };
+  }
+  const band = words ? CAPTION_BAND * side : 0;
   const roomW = side - 2 * pad;
   const roomH = side - 2 * pad - band * 0.75;
   const w = Math.min(roomW, roomH * pictureRatio);
@@ -231,6 +303,7 @@ export function drawStickerFrame(
   look: StickerLook,
   t: number,
   background: string | null,
+  level = 0,
 ): void {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -239,7 +312,7 @@ export function drawStickerFrame(
     ctx.fillStyle = background;
     ctx.fillRect(0, 0, side, side);
   }
-  const pose = poseAt(look.motion, t);
+  const pose = poseAt(look.motion, t, level);
   ctx.translate(side / 2 + pose.dx * side, side / 2 + pose.dy * side);
   ctx.rotate((pose.rotate * Math.PI) / 180);
   ctx.scale(pose.scale, pose.scale);
@@ -248,8 +321,19 @@ export function drawStickerFrame(
   const box = pictureBox(pictureRatio, side, look);
   const t0 = look.outline * side;
   ctx.imageSmoothingQuality = 'high';
+  ctx.save();
+  if (pose.squash > 0) {
+    // Stretches up from the picture's feet, like a mouth opening.
+    const footX = box.x + box.w / 2;
+    const footY = box.y + box.h + t0;
+    ctx.translate(footX, footY);
+    ctx.scale(1 - 0.06 * pose.squash, 1 + 0.12 * pose.squash);
+    ctx.translate(-footX, -footY);
+  }
   ctx.drawImage(art, box.x - t0, box.y - t0, box.w + 2 * t0, box.h + 2 * t0);
-  drawCaption(ctx, side, look, box);
+  ctx.restore();
+  if (look.captionStyle === 'plain') drawCaption(ctx, side, look, box);
+  else drawBubble(ctx, side, look, box);
   ctx.restore();
 }
 
@@ -280,4 +364,118 @@ function drawCaption(
   ctx.strokeText(text, side / 2, y, width);
   ctx.fillStyle = look.captionColor;
   ctx.fillText(text, side / 2, y, width);
+}
+
+/** Splits words into lines no wider than `width` (at the context's font). */
+export function wrapWords(
+  text: string,
+  width: number,
+  measure: (line: string) => number,
+): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && measure(next) > width) {
+      lines.push(line);
+      line = word;
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/**
+ * The caption in a comic bubble across the top: a rounded speech balloon with a
+ * pointed tail, or a cloud with little circles trailing down for a thought.
+ */
+function drawBubble(
+  ctx: CanvasRenderingContext2D,
+  side: number,
+  look: StickerLook,
+  box: { x: number; y: number; w: number; h: number },
+): void {
+  const text = look.caption.trim();
+  if (!text) return;
+  const left = side * 0.05;
+  // A cloud's bumps stick out past its middle, so it starts a little lower.
+  const top = side * (look.captionStyle === 'thought' ? 0.05 : 0.03);
+  const width = side * 0.9;
+  const height = side * (BUBBLE_BAND - 0.1);
+  const room = width * 0.8;
+  // The biggest letters whose lines fit in the bubble.
+  let size = side * 0.11;
+  let lines: string[] = [];
+  for (; size > side * 0.04; size *= 0.92) {
+    ctx.font = `${size}px ${CAPTION_FONT}, Impact, sans-serif`;
+    lines = wrapWords(text, room, (l) => ctx.measureText(l).width);
+    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    if (lines.length * size * 1.05 <= height * 0.8 && widest <= room) break;
+  }
+  const line = Math.max(3, side * 0.012);
+  const cx = left + width / 2;
+  const cy = top + height / 2;
+  const tipX = Math.min(box.x + box.w * 0.55, cx + width * 0.1);
+  const tipY = Math.min(box.y + box.h * 0.12, top + height + side * 0.08);
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = line;
+  ctx.strokeStyle = '#111111';
+  ctx.fillStyle = '#ffffff';
+  if (look.captionStyle === 'speech') {
+    const r = Math.min(height / 2, side * 0.08);
+    ctx.beginPath();
+    ctx.roundRect(left, top, width, height, r);
+    // The tail, joined to the balloon.
+    ctx.moveTo(cx - side * 0.05, top + height - line);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(cx + side * 0.04, top + height - line);
+    ctx.fill();
+    ctx.stroke();
+    // Hide the balloon's edge where the tail joins.
+    ctx.beginPath();
+    ctx.moveTo(cx - side * 0.05 + line, top + height - line * 1.5);
+    ctx.lineTo(cx + side * 0.04 - line, top + height - line * 1.5);
+    ctx.lineTo(tipX, tipY - line * 2.5);
+    ctx.fill();
+  } else {
+    // A cloud: an ellipse with bumps all round, then circles trailing to the picture.
+    const bumps = 11;
+    ctx.beginPath();
+    for (let i = 0; i < bumps; i++) {
+      const a = (i / bumps) * Math.PI * 2;
+      const bx = cx + Math.cos(a) * width * 0.4;
+      const by = cy + Math.sin(a) * height * 0.3;
+      const br = side * 0.06;
+      ctx.moveTo(bx + br, by);
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+    }
+    ctx.stroke();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, width * 0.42, height * 0.36, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (const [k, r] of [
+      [0.45, 0.028],
+      [0.8, 0.017],
+    ] as const) {
+      ctx.beginPath();
+      ctx.arc(
+        cx + (tipX - cx) * k,
+        top + height + (tipY - top - height) * k,
+        side * r,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  ctx.font = `${size}px ${CAPTION_FONT}, Impact, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#111111';
+  const first = cy - ((lines.length - 1) * size * 1.05) / 2;
+  lines.forEach((l, i) => ctx.fillText(l, cx, first + i * size * 1.05, room));
+  ctx.restore();
 }

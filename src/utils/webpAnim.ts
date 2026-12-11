@@ -26,7 +26,7 @@ export function webpFrameData(file: Uint8Array): WebpFrameData {
   const end = Math.min(file.length, 8 + u32(file, 4));
   const kept: Uint8Array[] = [];
   let alpha = false;
-  for (let at = 12; at + 8 <= end; ) {
+  for (let at = 12; at + 8 <= end;) {
     const id = ascii(file, at);
     const size = u32(file, at + 4);
     const padded = 8 + size + (size & 1);
@@ -120,7 +120,8 @@ export function animatedWebp(frames: AnimFrame[], width: number, height: number)
     return w.done();
   });
 
-  const body = head.length + frameHeads.reduce((n, h, i) => n + h.length + data[i]!.chunks.length, 0);
+  const body =
+    head.length + frameHeads.reduce((n, h, i) => n + h.length + data[i]!.chunks.length, 0);
   const out = new Uint8Array(12 + body);
   out.set(text('RIFF'), 0);
   new DataView(out.buffer).setUint32(4, 4 + body, true);

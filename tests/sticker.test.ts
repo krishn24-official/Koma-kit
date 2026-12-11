@@ -1,14 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  loudness,
   loopFrames,
   MOTIONS,
   MOTION_SECONDS,
   pictureBox,
   poseAt,
   solidBounds,
+  SOUND_MOTIONS,
   START_LOOK,
   STICKER_SIDE,
+  wrapWords,
 } from '@/utils/sticker';
 import { pictureAt, roundSeconds } from '@/utils/stickerExport';
 import { animatedWebp, webpFrameData } from '@/utils/webpAnim';
@@ -23,7 +26,7 @@ const u24 = (b: Uint8Array, at: number) => b[at]! | (b[at + 1]! << 8) | (b[at + 
 /** Top-level chunks of a WebP file: id, where its data starts, its size. */
 function chunks(file: Uint8Array) {
   const list: { id: string; at: number; size: number }[] = [];
-  for (let at = 12; at + 8 <= file.length; ) {
+  for (let at = 12; at + 8 <= file.length;) {
     const size = u32(file, at + 4);
     list.push({ id: ascii(file, at), at: at + 8, size });
     at += 8 + size + (size & 1);
@@ -115,7 +118,9 @@ describe('sticker movement', () => {
   });
 
   it('actually moves, and stays near the middle', () => {
-    for (const { value } of MOTIONS.filter((m) => m.value !== 'none')) {
+    for (const { value } of MOTIONS.filter(
+      (m) => m.value !== 'none' && !SOUND_MOTIONS.has(m.value),
+    )) {
       const poses = Array.from({ length: 40 }, (_, i) =>
         poseAt(value, (i / 40) * MOTION_SECONDS[value]),
       );
@@ -185,5 +190,61 @@ describe('video moment stickers', () => {
     const look = { ...START_LOOK, motion: 'bounce' as const };
     expect(roundSeconds({ pictures: [fake, fake, fake], ratio: 1, fps: 12 }, look)).toBe(0.25);
     expect(roundSeconds({ pictures: [fake], ratio: 1, fps: 1 }, look)).toBe(0.8);
+  });
+});
+
+describe('talking stickers', () => {
+  it('stays shut when silent and opens with the sound', () => {
+    expect(poseAt('talk', 0.3, 0).squash).toBe(0);
+    const open = poseAt('talk', 0.3, 0.8);
+    expect(open.squash).toBeCloseTo(0.8);
+    expect(open.dy).toBeLessThan(0);
+    expect(poseAt('talk', 0.3, 5).squash).toBe(1);
+  });
+
+  it('follows the loudness of the sound, rising fast and falling slower', () => {
+    const rate = 1000;
+    const fps = 10;
+    // Silence, a loud bit, then silence: 100 samples per frame.
+    const data = new Float32Array(1000);
+    for (let i = 300; i < 500; i++) data[i] = Math.sin(i) * 0.8;
+    const levels = loudness([data], rate, fps, 10);
+    expect(levels).toHaveLength(10);
+    expect(levels[0]).toBe(0);
+    expect(levels[3]).toBeGreaterThan(0.9);
+    expect(levels[4]).toBeGreaterThan(0.9);
+    // After the sound stops it closes over a few frames, not all at once.
+    expect(levels[5]).toBeGreaterThan(0.2);
+    expect(levels[5]).toBeLessThan(levels[4]!);
+    expect(levels[9]).toBeLessThan(0.1);
+    expect(Math.max(...levels)).toBeLessThanOrEqual(1);
+  });
+
+  it('gives silence as all zeros', () => {
+    expect(loudness([new Float32Array(500)], 1000, 10, 5)).toEqual([0, 0, 0, 0, 0]);
+  });
+});
+
+describe('captions in bubbles', () => {
+  it('wraps words into lines that fit', () => {
+    const measure = (line: string) => line.length * 10;
+    expect(wrapWords('I am the bone of my sword', 80, measure)).toEqual([
+      'I am the',
+      'bone of',
+      'my sword',
+    ]);
+    // One long word stays whole on its own line.
+    expect(wrapWords('Supercalifragilistic', 50, measure)).toEqual(['Supercalifragilistic']);
+    expect(wrapWords('  ', 50, measure)).toEqual([]);
+  });
+
+  it('puts the picture under the bubble', () => {
+    const look = { ...START_LOOK, caption: 'Hi!', captionStyle: 'speech' as const };
+    const box = pictureBox(1, STICKER_SIDE, look);
+    expect(box.y).toBeGreaterThanOrEqual(STICKER_SIDE * 0.36);
+    expect(box.y + box.h).toBeLessThanOrEqual(STICKER_SIDE);
+    // Without words there's no bubble, and the picture gets the whole square.
+    const empty = pictureBox(1, STICKER_SIDE, { ...look, caption: '' });
+    expect(empty.h).toBeGreaterThan(box.h);
   });
 });

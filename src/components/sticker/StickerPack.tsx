@@ -7,6 +7,7 @@ import { Toggle } from '@/components/ui/Toggle';
 import { CUTOUT_MODELS, cutoutModelMb, type CutoutKind } from '@/constants/cutoutModel';
 import { useCutoutKind } from '@/hooks/useCutoutKind';
 import { useUiStore } from '@/store/useUiStore';
+import { useT } from '@/i18n';
 import { downloadBlob } from '@/utils/download';
 import { loadImage } from '@/utils/media';
 import { trimPicture, type StickerLook } from '@/utils/sticker';
@@ -29,6 +30,7 @@ interface Props {
 
 /** Many pictures at once, each a still sticker with the same outline, saved as one .zip. */
 export function StickerPack({ look, canShare, onBack }: Props) {
+  const t = useT();
   const [files, setFiles] = useState<File[]>([]);
   const [removeBackground, setRemoveBackground] = useState(true);
   const [busy, setBusy] = useState('');
@@ -39,7 +41,10 @@ export function StickerPack({ look, canShare, onBack }: Props) {
   const pick = (picked: File[]) => {
     const images = picked.filter((f) => f.type.startsWith('image/'));
     if (images.length > PACK_MAX) {
-      showToast(`A pack holds up to ${PACK_MAX} stickers; the first ${PACK_MAX} are used`, 'info');
+      showToast(
+        t('A pack holds up to {n} stickers; the first {n} are used', { n: PACK_MAX }),
+        'info',
+      );
     }
     setFiles(images.slice(0, PACK_MAX));
   };
@@ -49,7 +54,10 @@ export function StickerPack({ look, canShare, onBack }: Props) {
       removeBackground &&
       !cut.saved &&
       !window.confirm(
-        `Removing backgrounds needs a ${cutoutModelMb(cut.kind)} MB model. It's downloaded once and kept on this device. Download it now?`,
+        t(
+          "Removing backgrounds needs a {mb} MB model. It's downloaded once and kept on this device. Download it now?",
+          { mb: cutoutModelMb(cut.kind) },
+        ),
       )
     ) {
       return;
@@ -61,19 +69,19 @@ export function StickerPack({ look, canShare, onBack }: Props) {
       const exporter = await import('@/utils/stickerExport');
       const cutter = removeBackground ? await import('@/utils/autoCutout') : null;
       for (const [i, file] of files.entries()) {
-        setBusy(`Making sticker ${i + 1} of ${files.length}…`);
+        setBusy(t('Making sticker {n} of {total}…', { n: i + 1, total: files.length }));
         const url = URL.createObjectURL(file);
         let image: HTMLImageElement;
         try {
           image = await loadImage(url).finally(() => URL.revokeObjectURL(url));
         } catch {
-          showToast(`Skipped ${file.name}: couldn't open it`, 'info');
+          showToast(t("Skipped {name}: couldn't open it", { name: file.name }), 'info');
           continue;
         }
         let source: HTMLCanvasElement | HTMLImageElement = image;
         if (cutter) {
           const cutout = await cutter.cutOut(cut.kind, image, 1200, (f) =>
-            setBusy(`Downloading the background remover… ${Math.round(f * 100)}%`),
+            setBusy(t('Downloading the background remover… {n}%', { n: Math.round(f * 100) })),
           );
           if (cutter.keptShare(cutout) >= 0.01) source = cutout;
         }
@@ -86,7 +94,7 @@ export function StickerPack({ look, canShare, onBack }: Props) {
         icon ??= await exporter.trayIcon(art, plain);
       }
       void cut.recheck();
-      if (made.length === 0) throw new Error('No stickers were made');
+      if (made.length === 0) throw new Error(t('No stickers were made'));
 
       if (action === 'share') {
         const shared = made.map((m) => new File([m.blob], m.name, { type: 'image/webp' }));
@@ -105,10 +113,10 @@ export function StickerPack({ look, canShare, onBack }: Props) {
       if (icon) entries.push({ name: 'tray.png', data: new Uint8Array(await icon.arrayBuffer()) });
       const zip = makeZip(entries);
       downloadBlob(new Blob([zip], { type: 'application/zip' }), 'sticker-pack.zip');
-      showToast(`Pack saved: ${made.length} stickers and a tray icon`, 'success');
+      showToast(t('Pack saved: {n} stickers and a tray icon', { n: made.length }), 'success');
     } catch (error) {
       console.error(error);
-      showToast(error instanceof Error ? error.message : "Couldn't make the pack", 'error');
+      showToast(error instanceof Error ? error.message : t("Couldn't make the pack"), 'error');
     } finally {
       setBusy('');
     }
@@ -117,7 +125,7 @@ export function StickerPack({ look, canShare, onBack }: Props) {
   return (
     <div className="space-y-4">
       <Button size="sm" variant="ghost" icon={<ArrowLeft />} disabled={!!busy} onClick={onBack}>
-        One sticker
+        {t('One sticker')}
       </Button>
       <div className="space-y-2">
         <Button
@@ -127,7 +135,9 @@ export function StickerPack({ look, canShare, onBack }: Props) {
           disabled={!!busy}
           onClick={() => inputRef.current?.click()}
         >
-          {files.length ? `${files.length} pictures · choose again` : 'Choose pictures'}
+          {files.length
+            ? t('{n} pictures · choose again', { n: files.length })
+            : t('Choose pictures')}
         </Button>
         <p className="text-center text-xs text-neutral-500">
           {PACK_MIN} to {PACK_MAX} pictures. Each becomes a still sticker with the outline you
@@ -135,7 +145,7 @@ export function StickerPack({ look, canShare, onBack }: Props) {
         </p>
       </div>
       {files.length > 0 && (
-        <ul className="grid grid-cols-5 gap-1.5" aria-label="Chosen pictures">
+        <ul className="grid grid-cols-5 gap-1.5" aria-label={t('Chosen pictures')}>
           {files.map((file) => (
             <li key={file.name + file.size} className="truncate text-[10px] text-neutral-500">
               <PackThumb file={file} />
@@ -145,14 +155,14 @@ export function StickerPack({ look, canShare, onBack }: Props) {
       )}
       <div className="space-y-2 rounded-lg border border-neutral-800 p-3">
         <Toggle
-          label="Remove the backgrounds"
+          label={t('Remove the backgrounds')}
           checked={removeBackground}
           onChange={setRemoveBackground}
         />
         {removeBackground && (
           <SegmentedControl
-            ariaLabel="Kind of pictures"
-            options={CUT_KINDS}
+            ariaLabel={t('Kind of pictures')}
+            options={CUT_KINDS.map((o) => ({ ...o, label: t(o.label) }))}
             value={cut.kind}
             onChange={cut.setKind}
           />
@@ -178,7 +188,7 @@ export function StickerPack({ look, canShare, onBack }: Props) {
             disabled={files.length === 0 || !!busy}
             onClick={() => void make('share')}
           >
-            Share all
+            {t('Share all')}
           </Button>
         )}
         <Button
@@ -189,11 +199,13 @@ export function StickerPack({ look, canShare, onBack }: Props) {
           disabled={files.length === 0 || !!busy}
           onClick={() => void make('download')}
         >
-          Save .zip
+          {t('Save .zip')}
         </Button>
       </div>
       <p className="text-center text-xs text-neutral-500">
-        The .zip has 512 × 512 WebP stickers and a 96 × 96 tray icon, ready for a sticker app.
+        {t(
+          'The .zip has 512 × 512 WebP stickers and a 96 × 96 tray icon, ready for a sticker app.',
+        )}
       </p>
       <HiddenFileInput
         ref={inputRef}

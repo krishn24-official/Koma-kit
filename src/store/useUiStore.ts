@@ -117,6 +117,8 @@ interface UiStore {
   passportPhoto: boolean;
   /** WhatsApp sticker maker (still, moving, or a clip with sound). */
   stickerMaker: boolean;
+  /** A picture to start the sticker maker with (e.g. the design from the editor). */
+  stickerSource: Blob | null;
   /** Compress images to a file size. */
   compressImage: boolean;
   /** What this app keeps on the device: models to delete, or erase everything. */
@@ -156,7 +158,7 @@ interface UiStore {
   setScreenshotCaptions: (open: boolean) => void;
   setFormPhoto: (open: boolean) => void;
   setPassportPhoto: (open: boolean) => void;
-  setStickerMaker: (open: boolean) => void;
+  setStickerMaker: (open: boolean, source?: Blob | null) => void;
   setCompressImage: (open: boolean) => void;
   setStorage: (open: boolean) => void;
   setVersions: (open: boolean) => void;
@@ -218,6 +220,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   formPhoto: false,
   passportPhoto: false,
   stickerMaker: false,
+  stickerSource: null,
   compressImage: false,
   storage: false,
   versions: false,
@@ -250,7 +253,8 @@ export const useUiStore = create<UiStore>()((set) => ({
   setScreenshotCaptions: (screenshotCaptions) => set({ screenshotCaptions }),
   setFormPhoto: (formPhoto) => set({ formPhoto }),
   setPassportPhoto: (passportPhoto) => set({ passportPhoto }),
-  setStickerMaker: (stickerMaker) => set({ stickerMaker }),
+  setStickerMaker: (stickerMaker, source = null) =>
+    set({ stickerMaker, stickerSource: stickerMaker ? source : null }),
   setCompressImage: (compressImage) => set({ compressImage }),
   setStorage: (storage) => set({ storage }),
   setVersions: (versions) => set({ versions }),

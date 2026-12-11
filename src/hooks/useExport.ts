@@ -33,6 +33,9 @@ async function renderStillBlob(format: 'png' | 'jpeg'): Promise<Blob> {
   }
 }
 
+/** The design as a PNG at the export size, e.g. to make a sticker of it. */
+export const designPng = (): Promise<Blob> => renderStillBlob('png');
+
 /** A picture made ahead of time while the Download window is open (see prepareStill). */
 let prepared: { format: 'png' | 'jpeg'; blob: Promise<Blob> } | null = null;
 

@@ -27,7 +27,11 @@ export const PRESET_SECONDS: Record<PresetSound, number> = {
 
 /** White noise, the same every time. */
 function noise(context: BaseAudioContext, seconds: number): AudioBuffer {
-  const buffer = context.createBuffer(1, Math.ceil(seconds * context.sampleRate), context.sampleRate);
+  const buffer = context.createBuffer(
+    1,
+    Math.ceil(seconds * context.sampleRate),
+    context.sampleRate,
+  );
   const data = buffer.getChannelData(0);
   let seed = 12345;
   for (let i = 0; i < data.length; i++) {
@@ -177,7 +181,11 @@ const RECIPES: Record<PresetSound, (c: OfflineAudioContext) => void> = {
 /** Makes one of the ready-made sounds. */
 export async function presetSound(sound: PresetSound): Promise<AudioBuffer> {
   const seconds = PRESET_SECONDS[sound];
-  const context = new OfflineAudioContext(2, Math.ceil(seconds * AUDIO_SAMPLE_RATE), AUDIO_SAMPLE_RATE);
+  const context = new OfflineAudioContext(
+    2,
+    Math.ceil(seconds * AUDIO_SAMPLE_RATE),
+    AUDIO_SAMPLE_RATE,
+  );
   RECIPES[sound](context);
   return context.startRendering();
 }

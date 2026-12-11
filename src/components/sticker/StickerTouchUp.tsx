@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
+import { useT } from '@/i18n';
 
 type Tool = 'erase' | 'restore';
 
@@ -28,6 +29,7 @@ interface Props {
  * it took away. Works on a picture with its background too (erase it by hand).
  */
 export function StickerTouchUp({ working, base, onDone, onCancel }: Props) {
+  const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [tool, setTool] = useState<Tool>('erase');
   /** Brush size, as a share of the shown picture's width. */
@@ -72,7 +74,10 @@ export function StickerTouchUp({ working, base, onDone, onCancel }: Props) {
   const onPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const c = ctx();
-    setUndo((u) => [...u.slice(-(MAX_UNDO - 1)), c.getImageData(0, 0, c.canvas.width, c.canvas.height)]);
+    setUndo((u) => [
+      ...u.slice(-(MAX_UNDO - 1)),
+      c.getImageData(0, 0, c.canvas.width, c.canvas.height),
+    ]);
     const p = point(e);
     last.current = p;
     paint(p, p);
@@ -105,21 +110,23 @@ export function StickerTouchUp({ working, base, onDone, onCancel }: Props) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-neutral-200">Touch up</p>
+        <p className="text-sm font-medium text-neutral-200">{t('Touch up')}</p>
         <div className="flex items-center gap-1">
           <IconButton
-            label="Undo the last stroke"
+            label={t('Undo the last stroke')}
             icon={<Undo2 />}
             disabled={undo.length === 0}
             onClick={stepBack}
           />
-          <IconButton label="Cancel the touch up" icon={<X />} onClick={onCancel} />
+          <IconButton label={t('Cancel the touch up')} icon={<X />} onClick={onCancel} />
         </div>
       </div>
       <div className="flex justify-center rounded-xl border border-neutral-800 bg-[repeating-conic-gradient(#3f3f46_0_25%,#27272a_0_50%)] bg-[length:24px_24px] p-2">
         <canvas
           ref={canvasRef}
-          aria-label={tool === 'erase' ? 'Picture. Draw to erase' : 'Picture. Draw to bring back'}
+          aria-label={
+            tool === 'erase' ? t('Picture. Draw to erase') : t('Picture. Draw to bring back')
+          }
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -127,9 +134,14 @@ export function StickerTouchUp({ working, base, onDone, onCancel }: Props) {
           className="block max-h-[45dvh] max-w-full cursor-crosshair touch-none"
         />
       </div>
-      <SegmentedControl ariaLabel="Brush" options={TOOLS} value={tool} onChange={setTool} />
+      <SegmentedControl
+        ariaLabel={t('Brush')}
+        options={TOOLS.map((o) => ({ ...o, label: t(o.label) }))}
+        value={tool}
+        onChange={setTool}
+      />
       <Slider
-        label="Brush size"
+        label={t('Brush size')}
         value={size}
         min={0.01}
         max={0.2}
@@ -144,11 +156,11 @@ export function StickerTouchUp({ working, base, onDone, onCancel }: Props) {
           <Paintbrush className="size-3.5" aria-hidden />
         )}
         {tool === 'erase'
-          ? 'Draw over what should go.'
-          : 'Draw over what the background remover took away.'}
+          ? t('Draw over what should go.')
+          : t('Draw over what the background remover took away.')}
       </p>
       <Button variant="primary" fullWidth icon={<Check />} onClick={done}>
-        Done
+        {t('Done')}
       </Button>
     </div>
   );
