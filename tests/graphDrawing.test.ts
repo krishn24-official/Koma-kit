@@ -135,7 +135,7 @@ describe('chart drawing', () => {
       }
     }
     expect(prints).toMatchSnapshot();
-  });
+  }, 20_000); // Hundreds of drawings: slow when all the test files run at once.
 
   it('draws every chart type with every starter’s rows', () => {
     const prints: Record<string, string> = {};
