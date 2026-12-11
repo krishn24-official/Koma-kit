@@ -1,9 +1,9 @@
 /**
  * POST /api/csp-report
  *
- * Where browsers send reports of what the Content-Security-Policy (see vercel.json; in
- * report-only mode for now) would have blocked. Each report becomes one short line in the
- * Vercel function logs, so the policy can be made strict once real visits show none.
+ * Where browsers send reports of what the Content-Security-Policy (see vercel.json)
+ * blocked. Each report becomes one short line in the Vercel function logs (starting
+ * "CSP"), so something the policy wrongly blocks shows up there.
  * Links are logged without their query, so nothing a visitor typed ends up in the logs.
  */
 
