@@ -7,7 +7,12 @@ import { HINDI } from '@/i18n/hi';
 const TRANSLATED = [
   'src/components/home/HomeScreen.tsx',
   'src/components/layout/Header.tsx',
+  'src/components/ui/ToolDialog.tsx',
+  'src/components/editor/PassportPhotoDialog.tsx',
+  'src/components/editor/FormPhotoDialog.tsx',
+  'src/components/editor/CompressImageDialog.tsx',
   ...readdirSync('src/components/sticker').map((f) => `src/components/sticker/${f}`),
+  ...readdirSync('src/components/tools').map((f) => `src/components/tools/${f}`),
 ];
 /** Files whose option labels show in those screens. */
 const LABELS = [
@@ -15,6 +20,7 @@ const LABELS = [
   'src/utils/sticker.ts',
   'src/utils/stickerSounds.ts',
   'src/constants/cutoutModel.ts',
+  'src/utils/passportPhoto.ts',
 ];
 
 const unquote = (s: string) => s.replace(/\\'/g, "'").replace(/\\"/g, '"');
@@ -36,10 +42,12 @@ describe('Hindi', () => {
     const used = [
       ...textsIn(TRANSLATED, /\bt(?:Now)?\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g),
       ...textsIn(['src/components/home/HomeScreen.tsx'], /(?:title|text): '((?:[^'\\]|\\.)*)'/g),
-      ...textsIn(LABELS, /label: '((?:[^'\\]|\\.)*)'/g),
+      ...textsIn(LABELS, /(?:label|hint): '((?:[^'\\]|\\.)*)'/g),
     ];
     expect(used.length).toBeGreaterThan(150);
-    expect(used.filter((text) => !(text in HINDI))).toEqual([]);
+    // Sizes and format names ("35 × 45 mm", "JPG", "A4") read the same in Hindi.
+    const words = used.filter((text) => /[a-z]{3}/.test(text));
+    expect(words.filter((text) => !(text in HINDI))).toEqual([]);
   });
 
   it('keeps the same {parts} as the English', () => {

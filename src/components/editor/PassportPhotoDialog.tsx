@@ -9,6 +9,7 @@ import { Slider } from '@/components/ui/Slider';
 import { Toggle } from '@/components/ui/Toggle';
 import { cutoutModelMb, isCutoutModelSaved } from '@/constants/cutoutModel';
 import { FACE_MODEL_MB, isFaceModelSaved } from '@/constants/faceModel';
+import { useT } from '@/i18n';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import { canvasToBlob, downloadBlob } from '@/utils/download';
@@ -43,6 +44,7 @@ const PAPERS: ReadonlyArray<{ value: SheetPaper; label: string }> = [
 /** Passport and visa photos: country size, head placed right, plain background, print sheet. */
 export function PassportPhotoDialog() {
   const open = useUiStore((s) => s.passportPhoto);
+  const t = useT();
   const [size, setSize] = useState<PassportSize>(PASSPORT_SIZES[0]!);
   const [picture, setPicture] = useState<HTMLImageElement | null>(null);
   const [cutout, setCutout] = useState<HTMLCanvasElement | null>(null);
@@ -105,15 +107,15 @@ export function PassportPhotoDialog() {
   const { showToast } = useUiStore.getState();
 
   const placeFace = async (image: HTMLImageElement, forSize = size) => {
-    setBusy('Finding your face…');
+    setBusy(t('Finding your face…'));
     try {
       const { findFaces } = await import('@/utils/faceDetect');
       const faces = await findFaces(image, image.naturalWidth, image.naturalHeight, (f) =>
-        setBusy(`Getting the face finder ready… ${Math.round(f * 100)}%`),
+        setBusy(t('Getting the face finder ready… {n}%', { n: Math.round(f * 100) })),
       );
       const face = faces[0];
       if (!face) {
-        showToast("Couldn't find a face. Drag and zoom to place it", 'info');
+        showToast(t("Couldn't find a face. Drag and zoom to place it"), 'info');
         return;
       }
       const target = { width: mmToPx(forSize.widthMm), height: mmToPx(forSize.heightMm) };
@@ -127,7 +129,7 @@ export function PassportPhotoDialog() {
       );
     } catch (error) {
       console.error(error);
-      showToast("Couldn't place the face. Drag and zoom to place it", 'error');
+      showToast(t("Couldn't place the face. Drag and zoom to place it"), 'error');
     } finally {
       setBusy('');
     }
@@ -144,7 +146,7 @@ export function PassportPhotoDialog() {
       // Placed by itself when the face finder is already on this device.
       if (await isFaceModelSaved()) void placeFace(image);
     } catch {
-      showToast("Couldn't open that picture. Try a JPG or PNG", 'error');
+      showToast(t("Couldn't open that picture. Try a JPG or PNG"), 'error');
     }
   };
 
@@ -153,21 +155,24 @@ export function PassportPhotoDialog() {
     if (
       !(await isCutoutModelSaved('general')) &&
       !window.confirm(
-        `Making the background plain needs a ${cutoutModelMb('general')} MB model. It's downloaded once and kept on this device. Download it now?`,
+        t(
+          "Making the background plain needs a {mb} MB model. It's downloaded once and kept on this device. Download it now?",
+          { mb: cutoutModelMb('general') },
+        ),
       )
     ) {
       return;
     }
-    setBusy('Removing the background…');
+    setBusy(t('Removing the background…'));
     try {
       const { cutOut } = await import('@/utils/autoCutout');
       const result = await cutOut('general', picture, 2400, (f) =>
-        setBusy(`Downloading the background remover… ${Math.round(f * 100)}%`),
+        setBusy(t('Downloading the background remover… {n}%', { n: Math.round(f * 100) })),
       );
       setCutout(result);
     } catch (error) {
       console.error(error);
-      showToast("Couldn't remove the background", 'error');
+      showToast(t("Couldn't remove the background"), 'error');
     } finally {
       setBusy('');
     }
@@ -193,7 +198,7 @@ export function PassportPhotoDialog() {
 
   const downloadPhoto = async () => {
     if (!source) return;
-    setBusy('Making the photo…');
+    setBusy(t('Making the photo…'));
     try {
       const result = await makeFormJpg(draw, {
         width: frame.width,
@@ -205,12 +210,15 @@ export function PassportPhotoDialog() {
       });
       downloadBlob(result.blob, 'passport-photo.jpg');
       showToast(
-        `Photo downloaded: ${size.label}, ${(result.blob.size / 1024).toFixed(0)} KB`,
+        t('Photo downloaded: {size}, {kb} KB', {
+          size: size.label,
+          kb: (result.blob.size / 1024).toFixed(0),
+        }),
         'success',
       );
     } catch (error) {
       console.error(error);
-      showToast("Couldn't make the photo", 'error');
+      showToast(t("Couldn't make the photo"), 'error');
     } finally {
       setBusy('');
     }
@@ -218,17 +226,17 @@ export function PassportPhotoDialog() {
 
   const downloadSheet = async () => {
     if (!source) return;
-    setBusy('Making the print sheet…');
+    setBusy(t('Making the print sheet…'));
     try {
       const photo = draw(frame.width, frame.height);
       const sheet = drawSheet(photo, size, paper);
       const blob = await canvasToBlob(sheet, 'image/jpeg', 0.95);
       const bytes = withDpi(new Uint8Array(await blob.arrayBuffer()), PASSPORT_DPI, PASSPORT_DPI);
       downloadBlob(new Blob([bytes], { type: 'image/jpeg' }), `passport-photos-${paper}.jpg`);
-      showToast('Print sheet downloaded. Print it at 100% (actual size)', 'success');
+      showToast(t('Print sheet downloaded. Print it at 100% (actual size)'), 'success');
     } catch (error) {
       console.error(error);
-      showToast("Couldn't make the print sheet", 'error');
+      showToast(t("Couldn't make the print sheet"), 'error');
     } finally {
       setBusy('');
     }
@@ -253,13 +261,13 @@ export function PassportPhotoDialog() {
         <div className="flex shrink-0 items-center justify-between border-b border-neutral-800 px-4 py-3">
           <h2 id="passport-photo-title" className="flex items-center gap-2 font-semibold">
             <UserRound className="size-5 text-brand-400" aria-hidden />
-            Passport photo
+            {t('Passport photo')}
           </h2>
-          <IconButton label="Close" icon={<X />} onClick={close} disabled={!!busy} />
+          <IconButton label={t('Close')} icon={<X />} onClick={close} disabled={!!busy} />
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
-          <div role="radiogroup" aria-label="Photo size" className="grid grid-cols-2 gap-2">
+          <div role="radiogroup" aria-label={t('Photo size')} className="grid grid-cols-2 gap-2">
             {PASSPORT_SIZES.map((option) => (
               <button
                 key={option.id}
@@ -278,7 +286,7 @@ export function PassportPhotoDialog() {
                 )}
               >
                 <span className="block text-sm font-semibold text-neutral-100">{option.label}</span>
-                <span className="block text-xs text-neutral-400">{option.hint}</span>
+                <span className="block text-xs text-neutral-400">{t(option.hint)}</span>
               </button>
             ))}
           </div>
@@ -289,7 +297,7 @@ export function PassportPhotoDialog() {
                 <div className="relative">
                   <canvas
                     ref={previewRef}
-                    aria-label="Preview. Drag to move the photo"
+                    aria-label={t('Preview. Drag to move the photo')}
                     onPointerDown={onPointerDown}
                     onPointerMove={onPointerMove}
                     onPointerUp={onPointerUp}
@@ -340,11 +348,11 @@ export function PassportPhotoDialog() {
                 </div>
               </div>
               <p className="text-center text-xs text-neutral-500">
-                Drag to move. Top of the head and the chin go on the green lines.
+                {t('Drag to move. Top of the head and the chin go on the green lines.')}
               </p>
               <div className="flex items-end gap-2">
                 <Slider
-                  label="Zoom"
+                  label={t('Zoom')}
                   value={framing.zoom}
                   min={0.5}
                   max={4}
@@ -353,21 +361,21 @@ export function PassportPhotoDialog() {
                   onChange={(zoom) => setFraming((f) => ({ ...f, zoom }))}
                 />
                 <IconButton
-                  label="Reset framing"
+                  label={t('Reset framing')}
                   icon={<RotateCcw />}
                   onClick={() => setFraming(START_FRAMING)}
                 />
               </div>
-              <Toggle label="Show the head guide" checked={guide} onChange={setGuide} />
+              <Toggle label={t('Show the head guide')} checked={guide} onChange={setGuide} />
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   size="sm"
                   icon={<ScanFace />}
                   disabled={!!busy}
                   onClick={() => void placeFace(picture)}
-                  title={`Uses a ${FACE_MODEL_MB} MB face finder, downloaded once`}
+                  title={t('Uses a {mb} MB face finder, downloaded once', { mb: FACE_MODEL_MB })}
                 >
-                  Place my face
+                  {t('Place my face')}
                 </Button>
                 <Button
                   size="sm"
@@ -375,12 +383,12 @@ export function PassportPhotoDialog() {
                   disabled={!!busy}
                   onClick={() => inputRef.current?.click()}
                 >
-                  Another photo
+                  {t('Another photo')}
                 </Button>
               </div>
 
               <div className="space-y-2 rounded-lg border border-neutral-800 p-3">
-                <p className="text-sm font-medium text-neutral-200">Background</p>
+                <p className="text-sm font-medium text-neutral-200">{t('Background')}</p>
                 {cutout ? (
                   <div className="flex flex-wrap gap-2">
                     {PASSPORT_BACKGROUNDS.map((bg) => (
@@ -401,7 +409,7 @@ export function PassportPhotoDialog() {
                           style={{ background: bg.value }}
                           aria-hidden
                         />
-                        {bg.label}
+                        {t(bg.label)}
                       </button>
                     ))}
                     <button
@@ -409,7 +417,7 @@ export function PassportPhotoDialog() {
                       onClick={() => setCutout(null)}
                       className="rounded-full border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300"
                     >
-                      Original
+                      {t('Original')}
                     </button>
                   </div>
                 ) : (
@@ -419,7 +427,7 @@ export function PassportPhotoDialog() {
                     disabled={!!busy}
                     onClick={() => void plainBackground()}
                   >
-                    Make the background plain white or blue
+                    {t('Make the background plain white or blue')}
                   </Button>
                 )}
               </div>
@@ -432,10 +440,10 @@ export function PassportPhotoDialog() {
                 icon={<ImagePlus />}
                 onClick={() => inputRef.current?.click()}
               >
-                Choose a photo
+                {t('Choose a photo')}
               </Button>
               <p className="text-center text-xs text-neutral-500">
-                Face the camera, in even light, with nothing covering your face.
+                {t('Face the camera, in even light, with nothing covering your face.')}
               </p>
             </div>
           )}
@@ -449,10 +457,10 @@ export function PassportPhotoDialog() {
 
           {picture && (
             <div className="space-y-3 rounded-lg border border-neutral-800 p-3">
-              <Toggle label="Limit the file size (KB)" checked={limit} onChange={setLimit} />
+              <Toggle label={t('Limit the file size (KB)')} checked={limit} onChange={setLimit} />
               {limit && (
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Smallest (KB)">
+                  <Field label={t('Smallest (KB)')}>
                     {(id) => (
                       <TextInput
                         id={id}
@@ -464,7 +472,7 @@ export function PassportPhotoDialog() {
                       />
                     )}
                   </Field>
-                  <Field label="Largest (KB)">
+                  <Field label={t('Largest (KB)')}>
                     {(id) => (
                       <TextInput
                         id={id}
@@ -496,20 +504,20 @@ export function PassportPhotoDialog() {
             disabled={!picture || !!busy}
             onClick={() => void downloadPhoto()}
           >
-            Download photo ({size.label})
+            {t('Download photo ({size})', { size: size.label })}
           </Button>
           {picture && (
             <div className="flex items-center gap-2">
               <div className="flex-1">
                 <SegmentedControl
-                  ariaLabel="Print sheet paper"
-                  options={PAPERS}
+                  ariaLabel={t('Print sheet paper')}
+                  options={PAPERS.map((o) => ({ ...o, label: t(o.label) }))}
                   value={paper}
                   onChange={setPaper}
                 />
               </div>
               <Button icon={<Printer />} disabled={!!busy} onClick={() => void downloadSheet()}>
-                {grid.columns * grid.rows} copies
+                {t('{n} copies', { n: grid.columns * grid.rows })}
               </Button>
             </div>
           )}
