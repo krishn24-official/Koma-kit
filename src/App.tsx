@@ -11,6 +11,7 @@ import { AnimeNewsDialog } from '@/components/editor/AnimeNewsDialog';
 import { ScreenshotCaptionsDialog } from '@/components/editor/ScreenshotCaptionsDialog';
 import { FormPhotoDialog } from '@/components/editor/FormPhotoDialog';
 import { PassportPhotoDialog } from '@/components/editor/PassportPhotoDialog';
+import { StickerMakerDialog } from '@/components/sticker/StickerMakerDialog';
 import { CompressImageDialog } from '@/components/editor/CompressImageDialog';
 import { PosterLooksDialog } from '@/components/editor/PosterLooksDialog';
 import { CharacterFrontDialog } from '@/components/editor/CharacterFrontDialog';
@@ -206,6 +207,7 @@ export default function App() {
       <ScreenshotCaptionsDialog />
       <FormPhotoDialog />
       <PassportPhotoDialog />
+      <StickerMakerDialog />
       <CompressImageDialog />
       <PosterLooksDialog />
       <CharacterFrontDialog />

@@ -15,6 +15,7 @@ import {
   LayoutGrid,
   LayoutTemplate,
   ListOrdered,
+  Smile,
   Sparkles,
   type LucideIcon,
 } from 'lucide-react';
@@ -91,6 +92,12 @@ const TOOLS: Tool[] = [
     title: 'Flipbook',
     text: 'Pages that flip and move, from a clip or your drawings',
     open: () => useFlipbookStore.getState().open(),
+  },
+  {
+    icon: Smile,
+    title: 'WhatsApp sticker',
+    text: 'Cut out a picture, add a caption, make it move or give it a sound',
+    open: () => useUiStore.getState().setStickerMaker(true),
   },
   {
     icon: Clapperboard,
