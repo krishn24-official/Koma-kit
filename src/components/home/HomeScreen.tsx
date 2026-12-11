@@ -1,5 +1,6 @@
 import {
   HardDrive,
+  Languages,
   History,
   ArrowRight,
   BookOpen,
@@ -39,6 +40,7 @@ import { useTierStore } from '@/store/useTierStore';
 import { useGraphStore } from '@/store/useGraphStore';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
+import { LANGUAGES, t as tNow, useLangStore, useT } from '@/i18n';
 
 const hasContent = () => {
   const s = useEditorStore.getState();
@@ -139,6 +141,7 @@ const TOOLS: Tool[] = [
 
 /** The start page: carry on with the design, start a new one, or open one of the tools. */
 export function HomeScreen() {
+  const t = useT();
   const started = useEditorStore((s) => Object.keys(s.cells).length > 0 || s.elements.length > 0);
   const { uploadMany } = useMediaUpload();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -147,7 +150,7 @@ export function HomeScreen() {
     if (
       started &&
       !window.confirm(
-        'Start a new design? The one you were making is cleared (Undo brings it back).',
+        tNow('Start a new design? The one you were making is cleared (Undo brings it back).'),
       )
     ) {
       return;
@@ -201,7 +204,7 @@ export function HomeScreen() {
     } else {
       useUiStore
         .getState()
-        .showToast('Drop pictures, clips, a .komakit template or a chart file', 'info');
+        .showToast(tNow('Drop pictures, clips, a .komakit template or a chart file'), 'info');
     }
   };
 
@@ -223,22 +226,23 @@ export function HomeScreen() {
       {dragging && (
         <div className="pointer-events-none fixed inset-0 z-30 m-3 flex items-center justify-center rounded-3xl border-2 border-dashed border-brand-500 bg-neutral-950/85">
           <p className="max-w-xs text-center text-sm text-white">
-            <span className="block text-base font-semibold">Drop to open</span>
-            Pictures and clips start a design; .komakit templates and chart files open where they
-            belong.
+            <span className="block text-base font-semibold">{t('Drop to open')}</span>
+            {t(
+              'Pictures and clips start a design; .komakit templates and chart files open where they belong.',
+            )}
           </p>
         </div>
       )}
       <div className="mx-auto w-full max-w-3xl px-4 pt-6 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-10">
         <h1 className="text-2xl leading-tight font-bold text-white sm:text-3xl">
-          What are you making?
+          {t('What are you making?')}
         </h1>
         <p className="mt-1 text-sm text-neutral-400">
-          Free, no sign-up, no watermark. Your pictures never leave your device.
+          {t('Free, no sign-up, no watermark. Your pictures never leave your device.')}
         </p>
 
         <h2 className="mt-7 mb-3 text-xs font-semibold tracking-wider text-neutral-400 uppercase">
-          Post design
+          {t('Post design')}
         </h2>
         {started && (
           <button
@@ -247,8 +251,8 @@ export function HomeScreen() {
             className="mb-3 flex w-full items-center gap-3 rounded-2xl bg-brand-500 p-4 text-left text-white shadow-lg shadow-brand-500/20 transition-colors hover:bg-brand-400"
           >
             <span className="min-w-0 flex-1">
-              <span className="block font-semibold">Continue my design</span>
-              <span className="block text-sm text-white/80">Right where you left it</span>
+              <span className="block font-semibold">{t('Continue my design')}</span>
+              <span className="block text-sm text-white/80">{t('Right where you left it')}</span>
             </span>
             <ArrowRight className="size-5 shrink-0" aria-hidden />
           </button>
@@ -256,21 +260,21 @@ export function HomeScreen() {
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <StartCard
             icon={ImagePlus}
-            title="From my pictures"
-            text="Pick pictures or videos, they fill the boxes"
+            title={t('From my pictures')}
+            text={t('Pick pictures or videos, they fill the boxes')}
             primary={!started}
             onClick={() => newDesign(() => inputRef.current?.click())}
           />
           <StartCard
             icon={LayoutTemplate}
-            title="From a template"
-            text="Ready-made layouts, add your pictures"
+            title={t('From a template')}
+            text={t('Ready-made layouts, add your pictures')}
             onClick={() => newDesign(() => openEditor('templates'))}
           />
           <StartCard
             icon={FilePlus2}
-            title="Blank"
-            text="An empty 2×2 grid to build on"
+            title={t('Blank')}
+            text={t('An empty 2×2 grid to build on')}
             onClick={() => newDesign(() => openEditor('layout'))}
           />
         </div>
@@ -281,12 +285,12 @@ export function HomeScreen() {
             className="mt-3 flex items-center gap-2 text-sm text-neutral-400 underline-offset-4 hover:text-white hover:underline"
           >
             <History className="size-4" aria-hidden />
-            Earlier versions of my design
+            {t('Earlier versions of my design')}
           </button>
         )}
 
         <h2 className="mt-8 mb-3 text-xs font-semibold tracking-wider text-neutral-400 uppercase">
-          Tools
+          {t('Tools')}
         </h2>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {TOOLS.map((tool) => (
@@ -299,8 +303,8 @@ export function HomeScreen() {
               <span className="flex size-10 items-center justify-center rounded-xl bg-brand-500/15 text-brand-400">
                 <tool.icon className="size-5" aria-hidden />
               </span>
-              <span className="block text-sm font-semibold text-white">{tool.title}</span>
-              <span className="block text-xs leading-snug text-neutral-400">{tool.text}</span>
+              <span className="block text-sm font-semibold text-white">{t(tool.title)}</span>
+              <span className="block text-xs leading-snug text-neutral-400">{t(tool.text)}</span>
             </button>
           ))}
         </div>
@@ -311,8 +315,9 @@ export function HomeScreen() {
           className="mt-8 flex items-center gap-2 text-sm text-neutral-400 underline-offset-4 hover:text-white hover:underline"
         >
           <HardDrive className="size-4" aria-hidden />
-          Storage on this device
+          {t('Storage on this device')}
         </button>
+        <LanguageSwitch />
       </div>
       <HiddenFileInput
         ref={inputRef}
@@ -358,5 +363,34 @@ function StartCard({
         <span className="block text-xs leading-snug text-neutral-400">{text}</span>
       </span>
     </button>
+  );
+}
+
+/** English or Hindi (kept on this device). */
+function LanguageSwitch() {
+  const lang = useLangStore((s) => s.lang);
+  const setLang = useLangStore((s) => s.setLang);
+  return (
+    <div className="mt-4 flex items-center gap-2 text-sm text-neutral-400">
+      <Languages className="size-4" aria-hidden />
+      <span className="sr-only">Language / भाषा</span>
+      {LANGUAGES.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          lang={option.value}
+          aria-pressed={lang === option.value}
+          onClick={() => setLang(option.value)}
+          className={cn(
+            'rounded-full border px-3 py-1',
+            lang === option.value
+              ? 'border-brand-500 text-white'
+              : 'border-neutral-700 hover:text-white',
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
   );
 }
