@@ -93,7 +93,7 @@ export function MosaicDownloadOptions({ onDone }: { onDone: () => void }) {
           }
         } else {
           downloadBlob(file, file.name);
-          showToast('Mosaic downloaded', 'success');
+          showToast('Mosaic downloaded', 'success', file);
         }
       }
       onDone();

@@ -68,7 +68,7 @@ export function MangaDownloadOptions({ onDone }: { onDone: () => void }) {
       });
       if (action === 'download') {
         downloadBlob(file, file.name);
-        showToast('Video downloaded', 'success');
+        showToast('Video downloaded', 'success', file);
       } else {
         try {
           await navigator.share({ files: [file] });

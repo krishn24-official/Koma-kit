@@ -84,7 +84,7 @@ export function FlipbookDownloadOptions({ onDone }: { onDone: () => void }) {
       }
       if (action === 'download') {
         downloadBlob(file, file.name);
-        if (!tooBig) showToast(gif ? 'GIF downloaded' : 'Video downloaded', 'success');
+        if (!tooBig) showToast(gif ? 'GIF downloaded' : 'Video downloaded', 'success', file);
       } else {
         try {
           await navigator.share({ files: [file] });

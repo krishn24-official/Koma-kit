@@ -63,7 +63,7 @@ export function TierDownloadOptions({ onDone }: { onDone: () => void }) {
           }
         } else {
           downloadBlob(file, file.name);
-          showToast('Tier list downloaded', 'success');
+          showToast('Tier list downloaded', 'success', file);
         }
       }
       onDone();

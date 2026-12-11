@@ -1,5 +1,6 @@
-import { Copy, Download, Share2 } from 'lucide-react';
+import { Copy, Download, Share2, Smile } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useUiStore } from '@/store/useUiStore';
 import { Button } from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
 import { PanelSection } from '@/components/ui/PanelSection';
@@ -16,7 +17,7 @@ import {
 import { TimeInput } from '@/components/ui/TimeInput';
 import { GifQualityFields } from './GifQualityFields';
 import { useGifEstimate } from '@/hooks/useGifEstimate';
-import { canCopyImage, canShareFiles, useExport, prepareStill } from '@/hooks/useExport';
+import { canCopyImage, canShareFiles, designPng, useExport, prepareStill } from '@/hooks/useExport';
 import {
   useCurrentAspectRatio,
   useCurrentLayout,
@@ -32,6 +33,7 @@ import type { ExportFormat, SlideSplit } from '@/types';
 import { describeSplit, splitPieces } from '@/utils/slideSplit';
 import { formatTime } from '@/utils/timeline';
 import { videoSize } from '@/utils/videoSize';
+import { OtherSizes } from './OtherSizes';
 
 /** "each 1080×1350" for the slides of a split. */
 function slideHint(split: SlideSplit, size: { width: number; height: number }): string {
@@ -378,6 +380,33 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
           </div>
         )}
       </div>
+
+      {!isVideo && pieces === 0 && <OtherSizes format={format === 'jpeg' ? 'jpeg' : 'png'} />}
+      {!isVideo && pieces === 0 && <MakeSticker onDone={onDone} />}
     </div>
+  );
+}
+
+/** Takes the design into the sticker maker (to cut out, caption, give it a sound). */
+function MakeSticker({ onDone }: { onDone?: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const make = async () => {
+    setBusy(true);
+    try {
+      const picture = await designPng();
+      onDone?.();
+      useUiStore.getState().setDownloadDialogOpen(false);
+      useUiStore.getState().setStickerMaker(true, picture);
+    } catch (error) {
+      console.error(error);
+      useUiStore.getState().showToast("Couldn't make a picture of the design", 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button fullWidth icon={<Smile />} loading={busy} disabled={busy} onClick={() => void make()}>
+      Make it a WhatsApp sticker
+    </Button>
   );
 }

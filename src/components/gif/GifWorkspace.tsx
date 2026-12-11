@@ -1,3 +1,4 @@
+import { GIF_VIDEO_ACCEPT } from '@/utils/media';
 import { Clapperboard, Pause, Play } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -11,7 +12,6 @@ import { drawGifCaption } from '@/utils/gifCaption';
 import { formatTime } from '@/utils/timeline';
 
 /** Video files, including episodes in MKV (they open where the browser can play them). */
-export const GIF_VIDEO_ACCEPT = 'video/*,.mkv,.mov,.m4v';
 
 /** Thumbnails in the filmstrip. */
 const THUMBS = 8;

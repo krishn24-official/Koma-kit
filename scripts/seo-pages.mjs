@@ -754,8 +754,8 @@ const PAGES = [
         'Type 1,234, 1.2M, 850K, 80 L or 1.5 Cr. Show them as 1,234,567, as 1.2M, or in lakh and crore, with ₹, $ or % added.',
       ],
       [
-        'Paste from a spreadsheet',
-        'Copy cells from Google Sheets or Excel, or type a name and a number on each line.',
+        'Paste or import',
+        'Copy cells from a spreadsheet, open a CSV or Excel file, or paste a Google Sheets link and refresh it whenever the sheet changes. Or type a name and a number on each line.',
       ],
       [
         'Compare side by side',
@@ -775,15 +775,51 @@ const PAGES = [
       ],
       [
         'Ready-made starters',
-        'Start from day-wise box office, views per episode, poll results, a top ranking or a bar chart race, and keep as many charts as you like in this browser.',
+        'Start from day-wise box office, views per episode, poll results, a top ranking, a top 10 table, a head-to-head, a bar chart race, a progress ring or a milestone counter, and keep as many charts as you like in this browser. Save your colors, font and background as your style and put them on any chart in one tap.',
+      ],
+      [
+        'Stacked and compared',
+        'Stack India and Overseas into one worldwide bar, or put last week behind this week to compare. Undo any change.',
+      ],
+      [
+        'Target lines and counters',
+        'Draw a dashed line at a record or a club, like ₹100 Cr. Or make one big number count up to a milestone, with its poster, or a ring that fills up toward it.',
+      ],
+      [
+        'Hit or flop, and calendars',
+        'Place films by budget and collection with a break-even line and a Flop, Average, Hit or Blockbuster verdict on each. Or show a month of daily numbers as a calendar with the best day ringed.',
+      ],
+      [
+        'Bring your numbers in',
+        'Paste a table copied from any web page and pick the columns to chart, with long day names cut to "Day 1". Or paste a Wikipedia link and pick one of its tables. Save a chart as a file to open on another device.',
+      ],
+      [
+        'Ready to post',
+        'One tap pins notes like "Best day" and "Crossed ₹250 Cr". Copy a caption written from your numbers, with your hashtags. Play several charts one after another in one video.',
+      ],
+      [
+        'Rank charts, world maps and countdowns',
+        'Show places week by week as crossing lines, overseas collections on a world map shaded by country, or the days left to a release with the poster, flipping down like an airport board.',
+      ],
+      [
+        'Looks and alt text',
+        'Dark, light, gold, neon or paper, each with colors checked for color-blind readers. Counters roll like an odometer or flip on cards. Copy alt text that describes the chart for screen readers, and get a hint when another chart type fits your numbers better.',
+      ],
+      [
+        'Score cards and share blocks',
+        'Make a review card with a poster, an overall score and each score as a bar or stars. Show each film’s share of a month as blocks sized by its number. One tap colors every bar, line or block from its poster.',
+      ],
+      [
+        'Top 10 tables and head to head',
+        'A ranked list with posters and ▲2 or NEW place changes from last week, or two films facing each other day by day. Pin short notes like "Holiday" above any day.',
       ],
       [
         'Download or keep editing',
-        'Save as PNG or JPG up to 2048 pixels wide, or add the chart to a design.',
+        'Save as PNG or JPG up to 2048 pixels wide, as a transparent PNG to put over a video, or add the chart to a design.',
       ],
       [
         'Animated MP4 and GIF',
-        'Download any chart as a video of it growing in: bars rise, lines draw, pies sweep round and the numbers count up. Add your own music to the MP4, or save a GIF. Numbers over time can also become a bar chart race.',
+        'Download any chart as a video of it growing in: bars rise, lines draw, pies sweep round and the numbers count up. Grow all at once or one day after another, add an intro card and a caption for each day, tick and ding sound effects and your own music, with a blurred poster behind the chart, in 9:16 for Reels and Shorts. Or save a GIF. Numbers over time can also become a bar chart race or a line race.',
       ],
     ],
     steps: [
@@ -792,6 +828,10 @@ const PAGES = [
       'Pick a chart type and download.',
     ],
     faq: [
+      [
+        'Can I make a chart for Instagram Reels or YouTube Shorts?',
+        'Yes. Under Look, pick Story (9:16): the video is 1080 × 1920 with room at the top and bottom for the app’s buttons.',
+      ],
       [
         'How do I make a box office collection chart?',
         'Type each movie and its collection, tap ₹ Cr under Numbers, and choose Bars with High → low order. Numbers like 500 or 500 Cr are both read as ₹500 Cr.',

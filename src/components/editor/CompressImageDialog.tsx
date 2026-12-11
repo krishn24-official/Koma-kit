@@ -5,6 +5,7 @@ import { Field, TextInput } from '@/components/ui/Field';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { t as tNow, useT } from '@/i18n';
 import { useUiStore } from '@/store/useUiStore';
 import { downloadBlob } from '@/utils/download';
 import { canSaveWebp, encodeToFit, type LossyType } from '@/utils/fitBytes';
@@ -46,6 +47,7 @@ function outName(name: string, type: LossyType, kept: boolean, original: File) {
  */
 export function CompressImageDialog() {
   const open = useUiStore((s) => s.compressImage);
+  const t = useT();
   const [items, setItems] = useState<Item[]>([]);
   const [target, setTarget] = useState<number>(100);
   const [custom, setCustom] = useState('');
@@ -171,7 +173,7 @@ export function CompressImageDialog() {
   const add = (files: File[]) => {
     const pictures = files.filter((f) => f.type.startsWith('image/'));
     if (pictures.length < files.length) {
-      useUiStore.getState().showToast('Only pictures can be compressed here', 'info');
+      useUiStore.getState().showToast(tNow('Only pictures can be compressed here'), 'info');
     }
     setItems((list) => [
       ...list,
@@ -220,29 +222,29 @@ export function CompressImageDialog() {
         <div className="flex shrink-0 items-center justify-between border-b border-neutral-800 px-4 py-3">
           <h2 id="compress-image-title" className="flex items-center gap-2 font-semibold">
             <FileDown className="size-5 text-brand-400" aria-hidden />
-            Compress images
+            {t('Compress images')}
           </h2>
-          <IconButton label="Close" icon={<X />} onClick={close} />
+          <IconButton label={t('Close')} icon={<X />} onClick={close} />
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
           <div className="space-y-2">
-            <p className="text-sm font-medium text-neutral-200">Make each picture under</p>
+            <p className="text-sm font-medium text-neutral-200">{t('Make each picture under')}</p>
             <div
               role="radiogroup"
-              aria-label="Largest file size"
+              aria-label={t('Largest file size')}
               className="grid grid-cols-3 gap-2"
             >
-              {TARGETS.map((t) => {
-                const active = custom.trim() === '' && target === t;
+              {TARGETS.map((size) => {
+                const active = custom.trim() === '' && target === size;
                 return (
                   <button
-                    key={t}
+                    key={size}
                     type="button"
                     role="radio"
                     aria-checked={active}
                     onClick={() => {
-                      setTarget(t);
+                      setTarget(size);
                       setCustom('');
                     }}
                     className={
@@ -251,19 +253,19 @@ export function CompressImageDialog() {
                         : 'rounded-lg border border-neutral-800 py-2 text-sm text-neutral-300 hover:bg-neutral-800'
                     }
                   >
-                    {t >= 1024 ? `${t / 1024} MB` : `${t} KB`}
+                    {size >= 1024 ? `${size / 1024} MB` : `${size} KB`}
                   </button>
                 );
               })}
             </div>
-            <Field label="Or type a size (KB)">
+            <Field label={t('Or type a size (KB)')}>
               {(id) => (
                 <TextInput
                   id={id}
                   type="number"
                   inputMode="numeric"
                   min={1}
-                  placeholder="e.g. 30"
+                  placeholder={t('e.g. 30')}
                   value={custom}
                   onChange={(e) => setCustom(e.target.value)}
                 />
@@ -273,9 +275,9 @@ export function CompressImageDialog() {
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <p className="mb-1.5 text-sm text-neutral-300">Save as</p>
+              <p className="mb-1.5 text-sm text-neutral-300">{t('Save as')}</p>
               <SegmentedControl
-                ariaLabel="Save as"
+                ariaLabel={t('Save as')}
                 options={
                   webp
                     ? [
@@ -289,10 +291,10 @@ export function CompressImageDialog() {
               />
             </div>
             <div>
-              <p className="mb-1.5 text-sm text-neutral-300">Longest side (px)</p>
+              <p className="mb-1.5 text-sm text-neutral-300">{t('Longest side (px)')}</p>
               <SegmentedControl
-                ariaLabel="Longest side in pixels"
-                options={LONGEST}
+                ariaLabel={t('Longest side in pixels')}
+                options={LONGEST.map((o) => ({ ...o, label: t(o.label) }))}
                 value={longest}
                 onChange={setLongest}
               />
@@ -319,10 +321,10 @@ export function CompressImageDialog() {
                           </span>
                           {' · '}
                           {item.result.width} × {item.result.height}
-                          {item.result.kept && ' · already small'}
+                          {item.result.kept && ` · ${t('already small')}`}
                         </>
                       ) : item.error ? (
-                        <span className="text-red-400"> · {item.error}</span>
+                        <span className="text-red-400"> · {t(item.error)}</span>
                       ) : (
                         ' → …'
                       )}
@@ -330,7 +332,7 @@ export function CompressImageDialog() {
                   </div>
                   {item.result && (
                     <IconButton
-                      label={`Download ${item.file.name}`}
+                      label={t('Download {name}', { name: item.file.name })}
                       icon={<Download />}
                       onClick={() =>
                         downloadBlob(
@@ -341,7 +343,7 @@ export function CompressImageDialog() {
                     />
                   )}
                   <IconButton
-                    label={`Remove ${item.file.name}`}
+                    label={t('Remove {name}', { name: item.file.name })}
                     icon={<Trash2 />}
                     onClick={() => remove(item.id)}
                   />
@@ -355,11 +357,11 @@ export function CompressImageDialog() {
             icon={<ImagePlus />}
             onClick={() => inputRef.current?.click()}
           >
-            {items.length === 0 ? 'Choose pictures' : 'Add more'}
+            {items.length === 0 ? t('Choose pictures') : t('Add more')}
           </Button>
           <HiddenFileInput ref={inputRef} accept="image/*" multiple onFiles={(f) => add(f)} />
           <p className="text-center text-xs text-neutral-500">
-            Pictures are made smaller on your device. Nothing is uploaded.
+            {t('Pictures are made smaller on your device. Nothing is uploaded.')}
           </p>
         </div>
 
@@ -367,8 +369,12 @@ export function CompressImageDialog() {
           {items.length > 0 && (
             <p className="text-center text-sm text-neutral-400" aria-live="polite">
               {allDone && !working
-                ? `${kb(before)} → ${kb(after)} (${Math.max(0, Math.round((1 - after / Math.max(1, before)) * 100))}% smaller)`
-                : 'Compressing…'}
+                ? t('{before} → {after} ({n}% smaller)', {
+                    before: kb(before),
+                    after: kb(after),
+                    n: Math.max(0, Math.round((1 - after / Math.max(1, before)) * 100)),
+                  })
+                : t('Compressing…')}
             </p>
           )}
           <Button
@@ -379,7 +385,7 @@ export function CompressImageDialog() {
             disabled={files.length === 0 || working}
             onClick={saveAll}
           >
-            {files.length > 1 ? `Download ${files.length} pictures` : 'Download'}
+            {files.length > 1 ? t('Download {n} pictures', { n: files.length }) : t('Download')}
           </Button>
         </div>
       </div>

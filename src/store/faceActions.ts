@@ -1,9 +1,10 @@
 import { toDesignSize } from '@/constants/canvasSizes';
-import { FACE_MODEL_MB, isFaceModelSaved } from '@/constants/faceModel';
 import type { CellMedia } from '@/types';
 import { getCellRects } from '@/utils/layoutMath';
 import { resolveLayout } from '@/utils/layoutTree';
 import { loadImage } from '@/utils/media';
+import { isFaceModelSaved } from '@/constants/faceModel';
+import { askModel } from './modelAsk';
 import { useEditorStore } from './useEditorStore';
 import { useFaceAutoStore } from './useFaceAutoStore';
 import { useUiStore } from './useUiStore';
@@ -13,12 +14,7 @@ type Moves = Map<string, { from: CellMedia['transform']; to: CellMedia['transfor
 
 /** Asks before the first download of the face finder. False if the user says no. */
 export async function confirmFaceModel(): Promise<boolean> {
-  return (
-    (await isFaceModelSaved()) ||
-    window.confirm(
-      `This downloads the anime face finder (${FACE_MODEL_MB} MB) once and keeps it on this device. Continue?`,
-    )
-  );
+  return askModel('face');
 }
 
 /** Box sizes of the design as it is now (design units). */

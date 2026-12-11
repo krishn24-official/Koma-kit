@@ -16,7 +16,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { IconButton } from '@/components/ui/IconButton';
-import { GIF_VIDEO_ACCEPT } from '@/components/gif/GifWorkspace';
+import { GIF_VIDEO_ACCEPT } from '@/utils/media';
 import { useContainerSize } from '@/hooks/useContainerSize';
 import { canShareFiles } from '@/hooks/useExport';
 import { useMediaUpload } from '@/hooks/useMediaUpload';

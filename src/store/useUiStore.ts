@@ -26,6 +26,8 @@ interface Toast {
   id: number;
   message: string;
   tone: ToastTone;
+  /** A saved file the message offers to share (a tap on Share opens the share sheet). */
+  share?: File[];
 }
 
 export interface VideoExportProgress {
@@ -113,8 +115,22 @@ interface UiStore {
   formPhoto: boolean;
   /** Passport photo maker. */
   passportPhoto: boolean;
+  /** WhatsApp sticker maker (still, moving, or a clip with sound). */
+  stickerMaker: boolean;
+  /** A picture to start the sticker maker with (e.g. the design from the editor). */
+  stickerSource: Blob | null;
+  /** Photos of pages made into one PDF. */
+  photoPdf: boolean;
+  /** A UPI or link QR code on a poster to print. */
+  qrPoster: boolean;
+  /** A 9:16 WhatsApp Status from photos and music. */
+  statusMaker: boolean;
   /** Compress images to a file size. */
   compressImage: boolean;
+  /** What this app keeps on the device: models to delete, or erase everything. */
+  storage: boolean;
+  /** Earlier versions of the design, to open one. */
+  versions: boolean;
   /**
    * A finished file waiting for a tap to share it (the share sheet only opens right
    * after a tap, and long video exports outlast that).
@@ -148,14 +164,21 @@ interface UiStore {
   setScreenshotCaptions: (open: boolean) => void;
   setFormPhoto: (open: boolean) => void;
   setPassportPhoto: (open: boolean) => void;
+  setStickerMaker: (open: boolean, source?: Blob | null) => void;
+  setPhotoPdf: (open: boolean) => void;
+  setQrPoster: (open: boolean) => void;
+  setStatusMaker: (open: boolean) => void;
   setCompressImage: (open: boolean) => void;
+  setStorage: (open: boolean) => void;
+  setVersions: (open: boolean) => void;
   setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
   /** Ends the eyedropper, using `color` if one was picked. */
   endColorPick: (color: string | null) => void;
   toggleMobilePanel: (id: PanelId) => void;
   closeMobilePanel: () => void;
-  showToast: (message: string, tone?: ToastTone) => void;
+  /** `share`: the file just saved, for a Share button in the message. */
+  showToast: (message: string, tone?: ToastTone, share?: File | File[]) => void;
   dismissToast: () => void;
 }
 
@@ -205,7 +228,14 @@ export const useUiStore = create<UiStore>()((set) => ({
   screenshotCaptions: false,
   formPhoto: false,
   passportPhoto: false,
+  stickerMaker: false,
+  stickerSource: null,
+  photoPdf: false,
+  qrPoster: false,
+  statusMaker: false,
   compressImage: false,
+  storage: false,
+  versions: false,
   readyToShare: null,
 
   setHome: (home) => set({ home, mobilePanelOpen: false }),
@@ -235,7 +265,14 @@ export const useUiStore = create<UiStore>()((set) => ({
   setScreenshotCaptions: (screenshotCaptions) => set({ screenshotCaptions }),
   setFormPhoto: (formPhoto) => set({ formPhoto }),
   setPassportPhoto: (passportPhoto) => set({ passportPhoto }),
+  setStickerMaker: (stickerMaker, source = null) =>
+    set({ stickerMaker, stickerSource: stickerMaker ? source : null }),
+  setPhotoPdf: (photoPdf) => set({ photoPdf }),
+  setQrPoster: (qrPoster) => set({ qrPoster }),
+  setStatusMaker: (statusMaker) => set({ statusMaker }),
   setCompressImage: (compressImage) => set({ compressImage }),
+  setStorage: (storage) => set({ storage }),
+  setVersions: (versions) => set({ versions }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>
     // The phone panel covers part of the design: hide it while picking.
@@ -259,6 +296,14 @@ export const useUiStore = create<UiStore>()((set) => ({
 
   closeMobilePanel: () => set({ mobilePanelOpen: false }),
 
-  showToast: (message, tone = 'info') => set({ toast: { id: ++toastId, message, tone } }),
+  showToast: (message, tone = 'info', share) =>
+    set({
+      toast: {
+        id: ++toastId,
+        message,
+        tone,
+        share: share ? (Array.isArray(share) ? share : [share]) : undefined,
+      },
+    }),
   dismissToast: () => set({ toast: null }),
 }));

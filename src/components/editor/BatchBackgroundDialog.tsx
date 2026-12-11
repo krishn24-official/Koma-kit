@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { cutoutModelMb } from '@/constants/cutoutModel';
+import { askModel, cutoutModelId } from '@/store/modelAsk';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import { canvasToBlob } from '@/utils/download';
@@ -95,12 +96,7 @@ export function BatchBackgroundDialog() {
 
   const start = async () => {
     if (toRun.length === 0) return;
-    if (
-      !modelSaved &&
-      !window.confirm(
-        `This downloads the ${kind === 'anime' ? 'anime' : 'photo'} cut-out model (${modelMb} MB) once and keeps it on this device. Best on Wi-Fi. Continue?`,
-      )
-    ) {
+    if (!modelSaved && !(await askModel(cutoutModelId(kind)))) {
       return;
     }
     stop.current = false;

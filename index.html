@@ -72,14 +72,12 @@
     <link
       href="https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Bebas+Neue&family=Cinzel:wght@700&family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@900&family=Oswald:wght@700&family=Permanent+Marker&family=Playfair+Display:wght@700&family=Luckiest+Guy&family=Bungee&family=Black+Ops+One&family=Russo+One&family=Lilita+One&display=swap"
       rel="stylesheet"
-    />
-    <!-- Japanese fonts: a long list of character ranges, so it loads without holding up the page. -->
-    <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@900&family=Dela+Gothic+One&family=Reggae+One&family=RocknRoll+One&family=Mochiy+Pop+One&family=Potta+One&family=M+PLUS+Rounded+1c:wght@800&family=Shippori+Mincho+B1:wght@800&family=Yuji+Syuku&family=Rampart+One&display=swap"
-      rel="stylesheet"
+      crossorigin="anonymous"
       media="print"
-      onload="this.media='all'"
+      data-late-font
     />
+    <!-- The Japanese and Hindi fonts' stylesheet (a long list of character ranges, ~300 KB) is
+         added by main.tsx once the page has loaded, so it doesn't slow the start. -->
     <style>
       /* Before the app's own styles load: dark page, centred logo, no white flash. */
       html,

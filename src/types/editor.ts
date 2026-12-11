@@ -124,6 +124,8 @@ export interface FontOption {
   weight: number;
   /** Has Japanese characters (kana and kanji). */
   japanese?: boolean;
+  /** Has Hindi (Devanagari) letters. */
+  hindi?: boolean;
 }
 
 import type { CellRect } from './layout';

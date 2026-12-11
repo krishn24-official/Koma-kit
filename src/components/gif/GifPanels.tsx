@@ -13,7 +13,7 @@ import { useGifStore } from '@/store/useGifStore';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import { formatTime } from '@/utils/timeline';
-import { GIF_VIDEO_ACCEPT } from './GifWorkspace';
+import { GIF_VIDEO_ACCEPT } from '@/utils/media';
 
 const POSITIONS = [
   { value: 'top', label: 'Top' },

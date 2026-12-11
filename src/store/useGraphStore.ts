@@ -14,6 +14,7 @@ import {
   type GraphLook,
   type GraphRow,
 } from '@/utils/graph';
+import { cleanData, cleanLook } from '@/utils/graphLook';
 import { starterById } from '@/utils/graphStarters';
 import type { GraphMusic } from '@/utils/graphVideo';
 import { useEditorStore } from './useEditorStore';
@@ -25,6 +26,24 @@ const STORAGE_KEY = 'graph-charts';
 const OLD_KEY = 'koma-graph';
 /** Charts kept at most (the oldest go first). */
 const MAX_CHARTS = 50;
+const STYLE_KEY = 'graph-style';
+
+/** What "My style" keeps: how a chart looks, not what it says. */
+const STYLE_FIELDS = [
+  'shape',
+  'theme',
+  'color',
+  'colorEach',
+  'fontId',
+  'background',
+  'backgroundStrength',
+  'sounds',
+  'source',
+] as const satisfies ReadonlyArray<keyof GraphLook>;
+export type GraphStyle = Pick<GraphLook, (typeof STYLE_FIELDS)[number]>;
+
+const styleOf = (look: GraphLook): GraphStyle =>
+  Object.fromEntries(STYLE_FIELDS.map((k) => [k, look[k]])) as GraphStyle;
 
 export interface SavedChart {
   id: string;
@@ -59,7 +78,7 @@ function readOld(): SavedChart | null {
       return {
         id: createId(),
         data: old.data,
-        look: { ...DEFAULT_LOOK, ...old.look },
+        look: cleanLook(old.look),
         updated: Date.now(),
       };
     }
@@ -69,7 +88,18 @@ function readOld(): SavedChart | null {
   return null;
 }
 
+/** Steps undo goes back, at most. */
+const MAX_UNDO = 50;
+/** Changes closer together than this are one step (typing a word). */
+const UNDO_MERGE_MS = 800;
+
+interface Snapshot {
+  data: GraphData;
+  look: GraphLook;
+}
+
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let lastRecorded = 0;
 let loading: Promise<void> | null = null;
 
 interface GraphStore {
@@ -83,7 +113,18 @@ interface GraphStore {
   look: GraphLook;
   /** Music for the MP4 (this visit only: songs are too big to keep). */
   music: GraphMusic | null;
+  /** The look kept as "My style", to put on any chart in one tap. */
+  style: GraphStyle | null;
+  /** Earlier states of the open chart, for undo (newest last), and undone ones for redo. */
+  past: Snapshot[];
+  future: Snapshot[];
 
+  undo: () => void;
+  redo: () => void;
+  /** Keeps the open chart's look as "My style". */
+  saveStyle: () => void;
+  /** Puts "My style" on the open chart. */
+  applyStyle: () => void;
   setMusic: (music: GraphMusic | null) => void;
   /** Opens the chart maker; resolves once the kept charts are read. */
   open: () => Promise<void>;
@@ -92,6 +133,8 @@ interface GraphStore {
   newChart: (starterId: string) => void;
   switchChart: (id: string) => void;
   duplicateChart: () => void;
+  /** Adds a chart (opened from a file) and opens it. */
+  addChart: (data: GraphData, look: Partial<GraphLook>) => void;
   deleteChart: (id: string) => void;
   updateLook: (patch: Partial<GraphLook>) => void;
   setSeriesName: (index: number, name: string) => void;
@@ -135,30 +178,62 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(writeNow, 400);
   };
+  /** Keeps the state before a change, for undo (quick changes in a row make one step). */
+  const record = () => {
+    const now = Date.now();
+    const { data, look, past } = get();
+    if (now - lastRecorded > UNDO_MERGE_MS) {
+      set({ past: [...past.slice(-(MAX_UNDO - 1)), { data, look }], future: [] });
+    } else set({ future: [] });
+    lastRecorded = now;
+  };
   const changeData = (fn: (d: GraphData) => GraphData) => {
+    record();
     set((s) => ({ data: fn(s.data) }));
     save();
   };
   /** Opens `chart` (already in `charts`) and keeps the list. */
   const show = (charts: SavedChart[], chart: SavedChart) => {
-    set({ charts, currentId: chart.id, data: chart.data, look: chart.look });
+    set({ charts, currentId: chart.id, data: chart.data, look: chart.look, past: [], future: [] });
     writeNow();
   };
 
   const load = async () => {
     try {
+      const style = (await runDb('kv', 'readonly', (store) => store.get(STYLE_KEY))) as
+        Partial<GraphStyle> | undefined;
+      if (style) set({ style: styleOf(cleanLook({ ...styleOf(DEFAULT_LOOK), ...style })) });
+    } catch {
+      // No style kept.
+    }
+    try {
       const saved = (await runDb('kv', 'readonly', (store) => store.get(STORAGE_KEY))) as
         Saved | undefined;
       const charts = (saved?.charts ?? [])
         .filter(valid)
-        .map((c) => ({ ...c, look: { ...DEFAULT_LOOK, ...c.look } }));
+        .map((c) => ({ ...c, look: cleanLook(c.look) }));
       if (charts.length) {
         const current = charts.find((c) => c.id === saved!.currentId) ?? charts[0]!;
-        set({ charts, currentId: current.id, data: current.data, look: current.look });
+        set({
+          charts,
+          currentId: current.id,
+          data: current.data,
+          look: current.look,
+          past: [],
+          future: [],
+        });
       } else {
         // First visit since several charts: the one kept before (or the open sample) is first.
         const old = readOld();
-        if (old) set({ charts: [old], currentId: old.id, data: old.data, look: old.look });
+        if (old)
+          set({
+            charts: [old],
+            currentId: old.id,
+            data: old.data,
+            look: old.look,
+            past: [],
+            future: [],
+          });
       }
     } catch {
       // Storage unavailable: start with the sample.
@@ -179,8 +254,42 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
     data: first.data,
     look: first.look,
     music: null,
+    style: null,
+    past: [],
+    future: [],
+
+    undo: () => {
+      const { past, future, data, look } = get();
+      const prev = past[past.length - 1];
+      if (!prev) return;
+      set({ past: past.slice(0, -1), future: [...future, { data, look }], ...prev });
+      lastRecorded = 0;
+      save();
+    },
+
+    redo: () => {
+      const { past, future, data, look } = get();
+      const next = future[future.length - 1];
+      if (!next) return;
+      set({ future: future.slice(0, -1), past: [...past, { data, look }], ...next });
+      lastRecorded = 0;
+      save();
+    },
 
     setMusic: (music) => set({ music }),
+
+    saveStyle: () => {
+      const style = styleOf(get().look);
+      set({ style });
+      runDb('kv', 'readwrite', (store) => store.put(style, STYLE_KEY)).catch(() => {
+        useUiStore.getState().showToast("Couldn't keep the style in this browser", 'error');
+      });
+    },
+
+    applyStyle: () => {
+      const { style } = get();
+      if (style) get().updateLook(style);
+    },
 
     open: () => {
       useEditorStore.getState().clearSelection();
@@ -198,6 +307,19 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
 
     newChart: (starterId) => {
       const chart = chartFrom(starterId);
+      const charts = [chart, ...synced()]
+        .sort((a, b) => b.updated - a.updated)
+        .slice(0, MAX_CHARTS);
+      show(charts, chart);
+    },
+
+    addChart: (data, look) => {
+      const chart: SavedChart = {
+        id: createId(),
+        data: cleanData(data),
+        look: cleanLook(look),
+        updated: Date.now(),
+      };
       const charts = [chart, ...synced()]
         .sort((a, b) => b.updated - a.updated)
         .slice(0, MAX_CHARTS);
@@ -232,6 +354,7 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
     },
 
     updateLook: (patch) => {
+      record();
       set((s) => ({ look: { ...s.look, ...patch } }));
       save();
     },

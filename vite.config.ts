@@ -1,3 +1,6 @@
+/// <reference types="vitest/config" />
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -26,11 +29,83 @@ function apiRoutes(): Plugin {
   };
 }
 
+/** Files from public/ the app needs to open offline. */
+const SHELL_FILES = [
+  '/manifest.webmanifest',
+  '/favicon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/apple-touch-icon.png',
+];
+
+/**
+ * Writes dist/sw.js (the offline copy, see sw/sw.js) with this build's files: the main
+ * script and styles to save when installed, and every file of the build, so files of
+ * older builds can be let go.
+ */
+function serviceWorker(): Plugin {
+  return {
+    name: 'koma-service-worker',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      const files = Object.values(bundle).filter((f) => !f.fileName.endsWith('.map'));
+      const assets = files
+        .map((f) => `/${f.fileName}`)
+        .filter((p) => p.startsWith('/assets/'))
+        .sort();
+      const precache = new Set<string>();
+      for (const file of files) {
+        if (file.type !== 'chunk' || !file.isEntry) continue;
+        precache.add(`/${file.fileName}`);
+        for (const name of file.imports) precache.add(`/${name}`);
+        for (const css of file.viteMetadata?.importedCss ?? []) precache.add(`/${css}`);
+      }
+      // Screens and dialogs load when opened; they're also saved in the background after
+      // install, so every tool opens offline (big libraries still load on first use).
+      const byName = new Map(files.map((f) => [f.fileName, f]));
+      const warm = new Set<string>();
+      const addWithImports = (name: string) => {
+        const path = `/${name}`;
+        if (warm.has(path) || precache.has(path)) return;
+        const file = byName.get(name);
+        if (!file || file.type !== 'chunk') return;
+        warm.add(path);
+        for (const css of file.viteMetadata?.importedCss ?? []) warm.add(`/${css}`);
+        file.imports.forEach(addWithImports);
+      };
+      for (const file of files) {
+        if (file.type === 'chunk' && file.facadeModuleId?.includes('/src/components/')) {
+          addWithImports(file.fileName);
+        }
+      }
+      const version = createHash('sha256').update(assets.join('\n')).digest('hex').slice(0, 12);
+      const build = {
+        version,
+        precache: [...precache],
+        warm: [...warm].sort(),
+        shell: [...precache, ...SHELL_FILES],
+        assets,
+      };
+      const source = readFileSync(fileURLToPath(new URL('./sw/sw.js', import.meta.url)), 'utf8');
+      this.emitFile({
+        type: 'asset',
+        fileName: 'sw.js',
+        source: `self.__BUILD__ = ${JSON.stringify(build)};\n${source}`,
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), apiRoutes()],
+  plugins: [react(), tailwindcss(), apiRoutes(), serviceWorker()],
   build: {
     // The MP4 encoder (Mediabunny, ~600 kB) is a lazy chunk, only downloaded on video export.
     chunkSizeWarningLimit: 700,
+  },
+  test: {
+    // Tests that need a page (DOMParser, tables) say so with `@vitest-environment jsdom`.
+    include: ['tests/**/*.test.ts'],
+    environment: 'node',
   },
   resolve: {
     alias: {

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { cutoutModelMb, isCutoutModelSaved, type CutoutKind } from '@/constants/cutoutModel';
+import { isCutoutModelSaved, type CutoutKind } from '@/constants/cutoutModel';
+import { askModel, cutoutModelId } from './modelAsk';
 import { FULL_CROP } from '@/constants/elements';
 import type { CellRect } from '@/types';
 import { isQuotaError, requestPersistence, runDb } from '@/utils/db';
@@ -33,6 +34,7 @@ import {
 } from '@/utils/mosaic';
 import { useEditorStore } from './useEditorStore';
 import { useUiStore } from './useUiStore';
+import { stripMetadata } from '@/utils/stripMetadata';
 
 type Status =
   | { kind: 'idle' }
@@ -322,7 +324,7 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
         return;
       }
       try {
-        const { target, img } = await readTarget(file, { ...FULL_CROP });
+        const { target, img } = await readTarget(await stripMetadata(file), { ...FULL_CROP });
         const old = get().target;
         if (old) URL.revokeObjectURL(old.url);
         targetImage = img;
@@ -424,12 +426,7 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
         return true;
       }
       if (!target || !targetImage || status.kind === 'finding') return false;
-      if (
-        !(await isCutoutModelSaved(kind)) &&
-        !window.confirm(
-          `This downloads the ${kind === 'anime' ? 'anime' : 'photo'} cut-out model (${cutoutModelMb(kind)} MB) once and keeps it on this device, to find the character. Best on Wi-Fi. Continue?`,
-        )
-      ) {
+      if (!(await isCutoutModelSaved(kind)) && !(await askModel(cutoutModelId(kind)))) {
         return false;
       }
       const picture = targetImage;

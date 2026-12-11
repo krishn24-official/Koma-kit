@@ -1,3 +1,4 @@
+import { useT } from '@/i18n';
 import { Download, House, Redo2, Save, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
@@ -38,6 +39,7 @@ export function Header() {
   const atHome = useUiStore((s) => s.home) && !otherMode;
   const canUndo = useCanUndo();
   const canRedo = useCanRedo();
+  const t = useT();
   // Crops and frame drawing have their own Cancel/Undo; stepping the design under them would confuse them.
   const busy = useUiStore((s) =>
     Boolean(s.cropRect || s.stickerCrop || s.mediaCrop || s.frameDraw),
@@ -51,8 +53,8 @@ export function Header() {
         <button
           type="button"
           onClick={goHome}
-          aria-label="Home"
-          title="Home: all tools, new design"
+          aria-label={t('Home')}
+          title={t('Home: all tools, new design')}
           className="-ml-1.5 flex items-center gap-1.5 rounded-lg py-1.5 pr-2 pl-1.5 text-neutral-300 transition-colors hover:bg-neutral-800 hover:text-white"
         >
           <House className="size-5 sm:hidden" aria-hidden />
@@ -66,13 +68,13 @@ export function Header() {
           {!otherMode && (
             <>
               <IconButton
-                label="Undo (Ctrl+Z)"
+                label={t('Undo (Ctrl+Z)')}
                 icon={<Undo2 />}
                 disabled={!canUndo || busy}
                 onClick={() => undo()}
               />
               <IconButton
-                label="Redo (Ctrl+Shift+Z)"
+                label={t('Redo (Ctrl+Shift+Z)')}
                 icon={<Redo2 />}
                 disabled={!canRedo || busy}
                 onClick={() => redo()}
@@ -84,8 +86,8 @@ export function Header() {
                 aria-haspopup="dialog"
                 onClick={() => useTemplatesStore.getState().setSaveDialogOpen(true)}
               >
-                <span className="hidden sm:inline">Save</span>
-                <span className="sr-only sm:hidden">Save template</span>
+                <span className="hidden sm:inline">{t('Save')}</span>
+                <span className="sr-only sm:hidden">{t('Save template')}</span>
               </Button>
             </>
           )}
@@ -96,7 +98,7 @@ export function Header() {
             aria-haspopup="dialog"
             onClick={() => openDownload(true)}
           >
-            Download
+            {t('Download')}
           </Button>
         </div>
       )}

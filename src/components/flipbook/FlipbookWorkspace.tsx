@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
-import { GIF_VIDEO_ACCEPT } from '@/components/gif/GifWorkspace';
+import { GIF_VIDEO_ACCEPT } from '@/utils/media';
 import { useContainerSize } from '@/hooks/useContainerSize';
 import { maxSeconds, useFlipbookStore, type FlipVideo } from '@/store/useFlipbookStore';
 import { cn } from '@/utils/cn';

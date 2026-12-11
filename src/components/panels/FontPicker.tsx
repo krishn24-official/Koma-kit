@@ -29,6 +29,7 @@ export function FontPicker({ value, onChange }: FontPickerProps) {
           >
             {font.label}
             {font.japanese && <span className="ml-1.5 text-sm text-neutral-400">漫画</span>}
+            {font.hindi && <span className="ml-1.5 text-sm text-neutral-400">हिन्दी</span>}
           </button>
         );
       })}

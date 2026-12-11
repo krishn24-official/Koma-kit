@@ -5,8 +5,9 @@ import { TextInput } from '@/components/ui/Field';
 import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Toggle } from '@/components/ui/Toggle';
-import { UPSCALE_MODEL_BYTES, isUpscaleModelSaved } from '@/constants/upscaleModel';
+import { isUpscaleModelSaved } from '@/constants/upscaleModel';
 import { MAX_GRID, MAX_PICKS, makeTodayPoster, makeTodayPosts } from '@/store/todayPoster';
+import { askModel } from '@/store/modelAsk';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
 import {
@@ -177,12 +178,7 @@ export function TodayAnimeDialog() {
     // The sharpening model is a one-time download: ask first.
     let sharpen = sharp;
     if (sharpen && !(await isUpscaleModelSaved())) {
-      const mb = (UPSCALE_MODEL_BYTES / 1e6).toFixed(1);
-      sharpen = window.confirm(
-        `To make small pictures sharper, this downloads the anime upscaler (${mb} MB) once and keeps it on this device. Download it?
-
-Cancel makes the poster without sharpening.`,
-      );
+      sharpen = await askModel('upscale', { decline: 'Make it without sharpening' });
       if (!sharpen) {
         setSharp(false);
         saveSharp(false);

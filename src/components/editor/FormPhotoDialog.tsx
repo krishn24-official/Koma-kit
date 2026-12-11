@@ -7,6 +7,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
 import { Toggle } from '@/components/ui/Toggle';
+import { t as tNow, useT } from '@/i18n';
 import { useUiStore } from '@/store/useUiStore';
 import { downloadBlob } from '@/utils/download';
 import {
@@ -88,6 +89,7 @@ function NumberBox({
  */
 export function FormPhotoDialog() {
   const open = useUiStore((s) => s.formPhoto);
+  const t = useT();
   const [kind, setKind] = useState<FormKind>('photo');
   const [spec, setSpec] = useState<FormSpec>(FORM_PRESETS.photo);
   const [source, setSource] = useState<FormSource | null>(null);
@@ -143,7 +145,7 @@ export function FormPhotoDialog() {
         .catch((error: unknown) => {
           if (cancelled) return;
           setResult(null);
-          setProblem(error instanceof Error ? error.message : "Couldn't make the JPG");
+          setProblem(error instanceof Error ? error.message : tNow("Couldn't make the JPG"));
         })
         .finally(() => {
           if (!cancelled) setWorking(false);
@@ -176,7 +178,9 @@ export function FormPhotoDialog() {
       setFileName(file.name);
       setFraming(START_FRAMING);
     } catch {
-      useUiStore.getState().showToast("Couldn't open that picture. Try a JPG or PNG", 'error');
+      useUiStore
+        .getState()
+        .showToast(tNow("Couldn't open that picture. Try a JPG or PNG"), 'error');
     }
   };
 
@@ -240,15 +244,15 @@ export function FormPhotoDialog() {
         <div className="flex shrink-0 items-center justify-between border-b border-neutral-800 px-4 py-3">
           <h2 id="form-photo-title" className="flex items-center gap-2 font-semibold">
             <IdCard className="size-5 text-brand-400" aria-hidden />
-            Photo &amp; signature for forms
+            {t('Photo & signature for forms')}
           </h2>
-          <IconButton label="Close" icon={<X />} onClick={close} />
+          <IconButton label={t('Close')} icon={<X />} onClick={close} />
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
           <SegmentedControl
-            ariaLabel="What it is"
-            options={KINDS}
+            ariaLabel={t('What it is')}
+            options={KINDS.map((o) => ({ ...o, label: t(o.label) }))}
             value={kind}
             onChange={pickKind}
           />
@@ -258,7 +262,7 @@ export function FormPhotoDialog() {
               <div className="flex justify-center rounded-lg bg-neutral-950 p-3">
                 <canvas
                   ref={previewRef}
-                  aria-label="Preview. Drag to move the picture"
+                  aria-label={t('Preview. Drag to move the picture')}
                   onPointerDown={onPointerDown}
                   onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}
@@ -270,7 +274,7 @@ export function FormPhotoDialog() {
               <p className="text-center text-xs text-neutral-500">Drag the picture to move it.</p>
               <div className="flex items-end gap-2">
                 <Slider
-                  label="Zoom"
+                  label={t('Zoom')}
                   value={framing.zoom}
                   min={kind === 'signature' ? 0.5 : 1}
                   max={4}
@@ -279,14 +283,14 @@ export function FormPhotoDialog() {
                   onChange={(zoom) => setFraming((f) => clampMove({ ...f, zoom }))}
                 />
                 <IconButton
-                  label="Reset framing"
+                  label={t('Reset framing')}
                   icon={<RotateCcw />}
                   onClick={() => setFraming(START_FRAMING)}
                 />
               </div>
               {kind === 'signature' && (
                 <Toggle
-                  label="Clean the paper (white background, darker ink)"
+                  label={t('Clean the paper (white background, darker ink)')}
                   checked={clean}
                   onChange={setClean}
                 />
@@ -297,7 +301,7 @@ export function FormPhotoDialog() {
                 icon={<ImagePlus />}
                 onClick={() => inputRef.current?.click()}
               >
-                Use another picture
+                {t('Use another picture')}
               </Button>
               <p className="truncate text-center text-xs text-neutral-500">{fileName}</p>
             </div>
@@ -308,7 +312,7 @@ export function FormPhotoDialog() {
               icon={<ImagePlus />}
               onClick={() => inputRef.current?.click()}
             >
-              {kind === 'signature' ? 'Choose the signature picture' : 'Choose a photo'}
+              {kind === 'signature' ? t('Choose the signature picture') : t('Choose a photo')}
             </Button>
           )}
           <HiddenFileInput
@@ -324,8 +328,8 @@ export function FormPhotoDialog() {
               <span className="text-sm font-medium text-neutral-200">Size</span>
               <div className="w-40">
                 <SegmentedControl
-                  ariaLabel="Size in"
-                  options={UNITS}
+                  ariaLabel={t('Size in')}
+                  options={UNITS.map((o) => ({ ...o, label: t(o.label) }))}
                   value={spec.unit}
                   onChange={(unit) => {
                     if (unit === spec.unit) return;
@@ -345,13 +349,13 @@ export function FormPhotoDialog() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <NumberBox
-                label={`Width (${spec.unit})`}
+                label={t('Width ({unit})', { unit: t(spec.unit === 'px' ? 'pixels' : spec.unit) })}
                 value={spec.width}
                 step={spec.unit === 'px' ? 1 : 0.1}
                 onChange={(width) => change({ width })}
               />
               <NumberBox
-                label={`Height (${spec.unit})`}
+                label={t('Height ({unit})', { unit: t(spec.unit === 'px' ? 'pixels' : spec.unit) })}
                 value={spec.height}
                 step={spec.unit === 'px' ? 1 : 0.1}
                 onChange={(height) => change({ height })}
@@ -363,7 +367,7 @@ export function FormPhotoDialog() {
                   Sharpness (DPI): {size.width} × {size.height} pixels
                 </p>
                 <SegmentedControl
-                  ariaLabel="Sharpness in DPI"
+                  ariaLabel={t('Sharpness in DPI')}
                   options={DPIS}
                   value={spec.dpi}
                   onChange={(dpi) => change({ dpi })}
@@ -372,13 +376,13 @@ export function FormPhotoDialog() {
             )}
             <div className="grid grid-cols-2 gap-3">
               <NumberBox
-                label="Smallest file (KB)"
+                label={t('Smallest file (KB)')}
                 value={spec.minKb}
                 step={1}
                 onChange={(minKb) => change({ minKb })}
               />
               <NumberBox
-                label="Largest file (KB)"
+                label={t('Largest file (KB)')}
                 value={spec.maxKb}
                 step={1}
                 onChange={(maxKb) => change({ maxKb })}
@@ -391,7 +395,7 @@ export function FormPhotoDialog() {
           {source && (
             <p className="text-center text-sm" aria-live="polite">
               {problem ? (
-                <span className="text-red-400">{problem}</span>
+                <span className="text-red-400">{t(problem)}</span>
               ) : result ? (
                 <>
                   <span
@@ -408,12 +412,12 @@ export function FormPhotoDialog() {
                   </span>
                   {result.shrunk && (
                     <span className="block text-xs text-amber-400">
-                      Fewer pixels than asked, to stay under {spec.maxKb} KB.
+                      {t('Fewer pixels than asked, to stay under {kb} KB.', { kb: spec.maxKb })}
                     </span>
                   )}
                 </>
               ) : (
-                <span className="text-neutral-400">Making the JPG…</span>
+                <span className="text-neutral-400">{t('Making the JPG…')}</span>
               )}
             </p>
           )}
@@ -426,7 +430,7 @@ export function FormPhotoDialog() {
             loading={working && !!source}
             onClick={save}
           >
-            Download JPG
+            {t('Download JPG')}
           </Button>
         </div>
       </div>

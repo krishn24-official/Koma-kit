@@ -3,12 +3,14 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Toggle } from '@/components/ui/Toggle';
 import { canShareFiles } from '@/hooks/useExport';
 import { usePaste } from '@/hooks/usePaste';
 import { useGraphStore } from '@/store/useGraphStore';
 import { useUiStore } from '@/store/useUiStore';
 import { canvasToBlob, downloadBlob, sanitizeFileName } from '@/utils/download';
-import { GRAPH_WIDTH, renderGraph, SHAPE_HEIGHT } from '@/utils/graph';
+import { GRAPH_WIDTH, isTimeline, renderGraph, SHAPE_HEIGHT } from '@/utils/graph';
+import { GraphPostText } from './GraphPostText';
 import { VideoOptions } from './VideoOptions';
 
 type Format = 'png' | 'jpeg';
@@ -26,13 +28,19 @@ const KINDS = [
 
 /** The chart maker's Download: a picture or a video of it growing in; a race is a video. */
 export function GraphDownloadOptions({ onDone }: { onDone: () => void }) {
-  const race = useGraphStore((s) => s.look.type === 'race');
+  const race = useGraphStore((s) => isTimeline(s.look.type));
   const [kind, setKind] = useState<(typeof KINDS)[number]['value']>('picture');
-  if (race) return <VideoOptions onDone={onDone} />;
   return (
     <div className="space-y-4">
-      <SegmentedControl ariaLabel="Download as" options={KINDS} value={kind} onChange={setKind} />
-      {kind === 'video' ? <VideoOptions onDone={onDone} /> : <PictureOptions onDone={onDone} />}
+      {!race && (
+        <SegmentedControl ariaLabel="Download as" options={KINDS} value={kind} onChange={setKind} />
+      )}
+      {race || kind === 'video' ? (
+        <VideoOptions onDone={onDone} />
+      ) : (
+        <PictureOptions onDone={onDone} />
+      )}
+      <GraphPostText />
     </div>
   );
 }
@@ -45,6 +53,7 @@ function PictureOptions({ onDone }: { onDone: () => void }) {
   const { place } = usePaste();
   const [format, setFormat] = useState<Format>('png');
   const [width, setWidth] = useState<(typeof WIDTHS)[number]>(2048);
+  const [transparent, setTransparent] = useState(false);
   const [fileName, setFileName] = useState(() =>
     title.trim() ? sanitizeFileName(title) : 'chart',
   );
@@ -52,9 +61,9 @@ function PictureOptions({ onDone }: { onDone: () => void }) {
   const [canShare] = useState(canShareFiles);
   const heightFor = (w: number) => Math.round((w * SHAPE_HEIGHT[shape]) / GRAPH_WIDTH);
 
-  const create = async (type: Format, size: number) => {
+  const create = async (type: Format, size: number, clear = false) => {
     const { data, look } = useGraphStore.getState();
-    const canvas = await renderGraph(data, look, size);
+    const canvas = await renderGraph(data, look, size, clear && type === 'png');
     const blob = await canvasToBlob(canvas, `image/${type}`, 0.95);
     canvas.width = canvas.height = 0; // free the memory right away (phones)
     const name = fileName.trim() ? sanitizeFileName(fileName) : 'chart';
@@ -70,7 +79,7 @@ function PictureOptions({ onDone }: { onDone: () => void }) {
         await place([file]);
         showToast('Chart added to your design', 'success');
       } else {
-        const file = await create(format, width);
+        const file = await create(format, width, transparent);
         if (action === 'share') {
           try {
             await navigator.share({ files: [file] });
@@ -80,7 +89,7 @@ function PictureOptions({ onDone }: { onDone: () => void }) {
           }
         } else {
           downloadBlob(file, file.name);
-          showToast('Chart downloaded', 'success');
+          showToast('Chart downloaded', 'success', file);
         }
       }
       onDone();
@@ -101,6 +110,17 @@ function PictureOptions({ onDone }: { onDone: () => void }) {
         onChange={setWidth}
       />
       <SegmentedControl ariaLabel="Format" options={FORMATS} value={format} onChange={setFormat} />
+      {format === 'png' && (
+        <div>
+          <Toggle label="Transparent background" checked={transparent} onChange={setTransparent} />
+          {transparent && (
+            <p className="mt-1 text-xs text-neutral-500">
+              Only the chart, to put over a video in CapCut or another editor. Pick dark or light in
+              the Look tab to match what goes behind it.
+            </p>
+          )}
+        </div>
+      )}
       <Field label="File name">
         {(id) => (
           <TextInput id={id} value={fileName} onChange={(e) => setFileName(e.target.value)} />

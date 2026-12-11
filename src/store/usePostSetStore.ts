@@ -159,7 +159,7 @@ export const usePostSetStore = create<PostSetStore>()((set, get) => ({
       }
       if (files.length === 1) {
         downloadBlob(files[0]!, files[0]!.name);
-        ui.showToast('Post downloaded', 'success');
+        ui.showToast('Post downloaded', 'success', files[0]);
       } else {
         // Each file gets its own Save button: browsers block many downloads at once.
         ui.setReadyToShare(files);

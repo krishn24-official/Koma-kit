@@ -6,14 +6,21 @@ import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
+import { Toggle } from '@/components/ui/Toggle';
 import { canShareFiles } from '@/hooks/useExport';
 import { useGraphStore } from '@/store/useGraphStore';
 import { GrowControls } from './GrowControls';
 import { useUiStore } from '@/store/useUiStore';
 import { ACCEPTED_AUDIO, decodeAudioFile } from '@/utils/audio';
 import { downloadBlob, sanitizeFileName } from '@/utils/download';
-import { raceSteps, videoDuration } from '@/utils/graph';
-import { GIF_FPS, soundtrackFor, videoSize } from '@/utils/graphVideo';
+import { isTimeline, raceSteps, soundCues, videoDuration } from '@/utils/graph';
+import {
+  GIF_FPS,
+  playlistDuration,
+  soundtrackFor,
+  videoSize,
+  type VideoPart,
+} from '@/utils/graphVideo';
 import { formatBytes, X_GIF_LIMIT_BYTES } from '@/utils/gifSize';
 
 const RESOLUTIONS = [
@@ -35,9 +42,12 @@ const GIF_SIZES = [
 
 const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-/** Music under the MP4: pick a song, where it starts, and hear it. */
+/** Sound under the MP4: effects (tick, ding), a song and where it starts, and hearing it. */
 function MusicPicker({ duration }: { duration: number }) {
   const music = useGraphStore((s) => s.music);
+  const data = useGraphStore((s) => s.data);
+  const look = useGraphStore((s) => s.look);
+  const cues = look.sounds ? soundCues(data, look) : [];
   const inputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
@@ -72,10 +82,10 @@ function MusicPicker({ duration }: { duration: number }) {
   };
 
   const listen = () => {
-    if (listening || !music) return stop();
+    if (listening || (!music && cues.length === 0)) return stop();
     const context = new AudioContext();
     const node = context.createBufferSource();
-    node.buffer = soundtrackFor(music, duration);
+    node.buffer = soundtrackFor(music, duration, cues);
     node.connect(context.destination);
     node.onended = stop;
     node.start();
@@ -86,6 +96,25 @@ function MusicPicker({ duration }: { duration: number }) {
   const latest = music ? Math.max(0, Math.floor(music.buffer.duration - duration)) : 0;
   return (
     <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <Toggle
+            label="Sound effects (tick, ding)"
+            checked={look.sounds}
+            onChange={(sounds) => {
+              stop();
+              useGraphStore.getState().updateLook({ sounds });
+            }}
+          />
+        </div>
+        {look.sounds && !music && (
+          <IconButton
+            label={listening ? 'Stop' : 'Listen'}
+            icon={listening ? <Pause /> : <Play />}
+            onClick={listen}
+          />
+        )}
+      </div>
       <HiddenFileInput
         ref={inputRef}
         accept={ACCEPTED_AUDIO}
@@ -145,11 +174,55 @@ function MusicPicker({ duration }: { duration: number }) {
   );
 }
 
+/** Other saved charts to play after this one, in the order they're picked. */
+function PlaylistPicker({ ids, onChange }: { ids: string[]; onChange: (ids: string[]) => void }) {
+  const charts = useGraphStore((s) => s.charts);
+  const currentId = useGraphStore((s) => s.currentId);
+  const others = charts.filter((c) => c.id !== currentId).sort((a, b) => b.updated - a.updated);
+  if (others.length === 0) return null;
+  return (
+    <details className="rounded-lg border border-neutral-800 p-3" open={ids.length > 0}>
+      <summary className="cursor-pointer text-sm font-medium text-neutral-200">
+        Play more charts after this one{ids.length ? ` (${ids.length})` : ''}
+      </summary>
+      <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto">
+        {others.map((c) => {
+          const place = ids.indexOf(c.id);
+          return (
+            <li key={c.id}>
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-neutral-800">
+                <input
+                  type="checkbox"
+                  checked={place >= 0}
+                  onChange={(e) =>
+                    onChange(e.target.checked ? [...ids, c.id] : ids.filter((id) => id !== c.id))
+                  }
+                  className="size-4 accent-brand-500"
+                />
+                <span className="min-w-0 flex-1 truncate text-sm">
+                  {c.look.title.trim() || 'Untitled chart'}
+                </span>
+                {place >= 0 && (
+                  <span className="text-xs font-semibold text-brand-400">{place + 2}</span>
+                )}
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-2 text-xs text-neutral-500">
+        One video: this chart first, then the ones ticked, in the order ticked, each fading into the
+        next, all in this chart&apos;s size, with one song under them all.
+      </p>
+    </details>
+  );
+}
+
 /** The chart's video as an MP4 (a race, or the chart growing in), downloaded or shared. */
 export function VideoOptions({ onDone }: { onDone: () => void }) {
   const data = useGraphStore((s) => s.data);
   const look = useGraphStore((s) => s.look);
-  const race = look.type === 'race';
+  const race = isTimeline(look.type);
   const [format, setFormat] = useState<Format>('mp4');
   const [resolution, setResolution] = useState<(typeof RESOLUTIONS)[number]['value']>(1080);
   const [gifSize, setGifSize] = useState<(typeof GIF_SIZES)[number]['value']>(480);
@@ -160,7 +233,15 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState<'download' | 'share' | null>(null);
   const [canShare] = useState(canShareFiles);
   const size = videoSize(look, gif ? gifSize : resolution);
-  const duration = videoDuration(data, look);
+  const [playlist, setPlaylist] = useState<string[]>([]);
+  const charts = useGraphStore((s) => s.charts);
+  const more: VideoPart[] = playlist.flatMap((id) => {
+    const c = charts.find((x) => x.id === id);
+    return c ? [{ data: c.data, look: c.look }] : [];
+  });
+  const duration = more.length
+    ? playlistDuration([{ data, look }, ...more])
+    : videoDuration(data, look);
   const steps = raceSteps(data);
 
   if (race && steps < 2) {
@@ -185,7 +266,14 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
       let blob: Blob;
       let warning: string | null = null;
       if (gif) {
-        blob = await exportGif(state.data, state.look, gifSize, onProgress, controller.signal);
+        blob = await exportGif(
+          state.data,
+          state.look,
+          gifSize,
+          onProgress,
+          controller.signal,
+          more,
+        );
         if (blob.size > X_GIF_LIMIT_BYTES) {
           warning = `The GIF is ${formatBytes(blob.size)}: X takes up to 15 MB. Try a smaller size, or MP4.`;
         }
@@ -197,6 +285,7 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
           onProgress,
           controller.signal,
           state.music,
+          more,
         ));
       }
       setVideoExport(null);
@@ -207,7 +296,7 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
       if (warning) showToast(warning, 'info');
       if (action === 'download') {
         downloadBlob(file, file.name);
-        if (!warning) showToast(gif ? 'GIF downloaded' : 'Video downloaded', 'success');
+        if (!warning) showToast(gif ? 'GIF downloaded' : 'Video downloaded', 'success', file);
       } else {
         try {
           await navigator.share({ files: [file] });
@@ -239,7 +328,8 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
         {duration.toFixed(1)} s · {size.width}×{size.height}
         {gif ? ` · ${GIF_FPS} fps` : ''}
       </p>
-      {!race && <GrowControls />}
+      <GrowControls />
+      <PlaylistPicker ids={playlist} onChange={setPlaylist} />
       {gif ? (
         <SegmentedControl
           ariaLabel="GIF size"

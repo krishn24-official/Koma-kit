@@ -33,8 +33,8 @@ async function smallPicture(source: Blob): Promise<string> {
 }
 
 interface GraphPictureDialogProps {
-  /** The row's name: searched for to start with. */
-  name: string;
+  /** Shown at the top of the dialog. */
+  heading: string;
   hasPicture: boolean;
   onPick: (dataUrl: string) => void;
   onRemove: () => void;
@@ -43,14 +43,14 @@ interface GraphPictureDialogProps {
 
 /** A picture for one row: an AniList cover or character, or one of your own. */
 export function GraphPictureDialog({
-  name,
+  heading,
   hasPicture,
   onPick,
   onRemove,
   onClose,
 }: GraphPictureDialogProps) {
   const [kind, setKind] = useState<SearchKind>('anime');
-  const [text, setText] = useState(name);
+  const [text, setText] = useState('');
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle');
   const [busy, setBusy] = useState<string | null>(null);
@@ -123,7 +123,7 @@ export function GraphPictureDialog({
       >
         <div className="mb-3 flex items-center justify-between">
           <h2 id="graph-picture-title" className="truncate font-semibold">
-            Picture for {name.trim() || 'this row'}
+            {heading}
           </h2>
           <IconButton label="Close" icon={<X />} onClick={onClose} />
         </div>

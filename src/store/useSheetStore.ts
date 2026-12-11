@@ -16,6 +16,7 @@ import { useEditorStore, type TemplateDesign } from './useEditorStore';
 import { usePlaybackStore } from './usePlaybackStore';
 import { useTemplatesStore } from './useTemplatesStore';
 import { useUiStore } from './useUiStore';
+import { stripMetadata } from '@/utils/stripMetadata';
 
 /** Preview pictures are rendered this wide. */
 const PREVIEW_WIDTH = 720;
@@ -159,11 +160,12 @@ export const useSheetStore = create<SheetStore>()((set, get) => {
     },
 
     addImages: async (files) => {
-      for (const file of files) {
-        if (!file.type.startsWith('image/')) {
-          toastError(`"${file.name}" isn't a picture`);
+      for (const picked of files) {
+        if (!picked.type.startsWith('image/')) {
+          toastError(`"${picked.name}" isn't a picture`);
           continue;
         }
+        const file = await stripMetadata(picked);
         const url = URL.createObjectURL(file);
         try {
           const img = await loadImage(url);

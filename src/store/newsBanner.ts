@@ -22,6 +22,7 @@ import {
   type NewsArticle,
 } from '@/utils/animeNews';
 import { readMediaFile } from '@/utils/media';
+import { responseBlobCapped } from '@/utils/readCapped';
 import { afterPicturesAdded } from './faceActions';
 import { useEditorStore } from './useEditorStore';
 import { usePostSetStore } from './usePostSetStore';
@@ -37,14 +38,17 @@ export const BANNER_SIZES: Record<BannerShape, CanvasSize> = {
 
 const DARK = '#07080f';
 const ACCENT = '#e11d48';
+/** News pictures bigger than this aren't used. */
+const MAX_PICTURE_BYTES = 30 * 1024 * 1024;
 
 /** Downloads the first of `links` that loads, as a file. */
 async function download(links: string[], name: string): Promise<File | null> {
   for (const link of links) {
+    if (!/^https:\/\//i.test(link)) continue;
     try {
       const response = await fetch(link);
       if (!response.ok) continue;
-      const blob = await response.blob();
+      const blob = await responseBlobCapped(response, MAX_PICTURE_BYTES);
       if (!blob.type.startsWith('image/')) continue;
       // YouTube's "no picture" stand-in is a tiny gray image.
       if (blob.size < 2000) continue;

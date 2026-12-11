@@ -2,6 +2,7 @@ import { DEFAULT_TRANSFORM } from '@/constants/editor';
 import { FULL_CROP } from '@/constants/elements';
 import type { CellMedia } from '@/types';
 import { createId } from './id';
+import { stripMetadata } from './stripMetadata';
 
 export const ACCEPTED_MEDIA = 'image/*,video/*';
 
@@ -94,7 +95,9 @@ export async function loadVideoFrame(src: string, time: number): Promise<HTMLVid
 /** GIFs are checked before reading (animated ones become clips). */
 const isGifFile = (file: File): boolean => file.type === 'image/gif' || /\.gif$/i.test(file.name);
 
-export async function readMediaFile(file: File): Promise<CellMedia> {
+export async function readMediaFile(original: File): Promise<CellMedia> {
+  // Location and camera details are left out of what's kept (autosave, templates, files).
+  const file = isGifFile(original) ? original : await stripMetadata(original);
   // Animated GIFs become short looping clips (the converter is loaded only when needed).
   if (isGifFile(file)) {
     const { gifToVideo } = await import('./gifToVideo');
@@ -166,3 +169,6 @@ export function sourceSize(source: CanvasImageSource): { width: number; height: 
   }
   return { width: 0, height: 0 };
 }
+
+/** Video files the GIF maker, frame grabber and flipbook open. */
+export const GIF_VIDEO_ACCEPT = 'video/*,.mkv,.mov,.m4v';
