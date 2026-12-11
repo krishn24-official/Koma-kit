@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -31,6 +32,11 @@ export default defineConfig({
   build: {
     // The MP4 encoder (Mediabunny, ~600 kB) is a lazy chunk, only downloaded on video export.
     chunkSizeWarningLimit: 700,
+  },
+  test: {
+    // Tests that need a page (DOMParser, tables) say so with `@vitest-environment jsdom`.
+    include: ['tests/**/*.test.ts'],
+    environment: 'node',
   },
   resolve: {
     alias: {

@@ -14,7 +14,7 @@ import {
   type GraphLook,
   type GraphRow,
 } from '@/utils/graph';
-import { cleanLook } from '@/utils/graphLook';
+import { cleanData, cleanLook } from '@/utils/graphLook';
 import { starterById } from '@/utils/graphStarters';
 import type { GraphMusic } from '@/utils/graphVideo';
 import { useEditorStore } from './useEditorStore';
@@ -316,17 +316,7 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
     addChart: (data, look) => {
       const chart: SavedChart = {
         id: createId(),
-        data: {
-          series: data.series.slice(0, MAX_COLUMNS).map(String),
-          rows: data.rows.slice(0, MAX_ROWS).map((r) => ({
-            id: createId(),
-            label: String(r.label ?? ''),
-            values: (r.values ?? []).slice(0, MAX_COLUMNS).map(String),
-            ...(typeof r.picture === 'string' && r.picture.startsWith('data:image/')
-              ? { picture: r.picture }
-              : {}),
-          })),
-        },
+        data: cleanData(data),
         look: cleanLook(look),
         updated: Date.now(),
       };

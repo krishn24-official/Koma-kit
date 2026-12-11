@@ -314,13 +314,20 @@ export async function fetchWikipediaTables(
     throw new Error('Couldn’t reach Wikipedia. Check the connection and try again.');
   }
   if (!json.parse?.text) throw new Error('Couldn’t find that page on Wikipedia');
-  const doc = new DOMParser().parseFromString(json.parse.text, 'text/html');
+  const tables = wikiTablesIn(json.parse.text);
+  if (tables.length === 0) throw new Error('No tables on that page');
+  return tables;
+}
+
+/** The "wikitable" tables in a Wikipedia page's HTML (only their text is kept). */
+export function wikiTablesIn(html: string): WikiTable[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
   doc
     .querySelectorAll(
-      'sup.reference, style, .sortkey, .mw-editsection, .reference, [style*="display:none"]',
+      'sup.reference, style, script, .sortkey, .mw-editsection, .reference, [style*="display:none"]',
     )
     .forEach((el) => el.remove());
-  const tables = Array.from(doc.querySelectorAll<HTMLTableElement>('table.wikitable'))
+  return Array.from(doc.querySelectorAll<HTMLTableElement>('table.wikitable'))
     .map((table) => {
       const cells = gridOf(table);
       const caption = cellText(table.caption?.textContent ?? '');
@@ -328,6 +335,4 @@ export async function fetchWikipediaTables(
       return { name: caption || heads || 'Table', cells };
     })
     .filter((t) => t.cells.length >= 2 && Math.max(...t.cells.map((r) => r.length)) >= 2);
-  if (tables.length === 0) throw new Error('No tables on that page');
-  return tables;
 }

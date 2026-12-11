@@ -6,7 +6,8 @@ import { downloadBlob, sanitizeFileName } from '@/utils/download';
 import { Button } from '@/components/ui/Button';
 import { PanelSection } from '@/components/ui/PanelSection';
 import { useGraphStore, type SavedChart } from '@/store/useGraphStore';
-import type { GraphData, GraphLook, GraphType } from '@/utils/graph';
+import type { GraphType } from '@/utils/graph';
+import { readChartFile, type ChartFile } from '@/utils/graphLook';
 import { GRAPH_STARTERS } from '@/utils/graphStarters';
 import { cn } from '@/utils/cn';
 
@@ -32,14 +33,6 @@ const TYPE_NAME: Record<GraphType, string> = {
 };
 
 /** What a chart file holds: its rows and its look (pictures included). */
-interface ChartFile {
-  app: 'koma-kit';
-  kind: 'chart';
-  version: 1;
-  data: GraphData;
-  look: GraphLook;
-}
-
 const CHART_FILE_END = '.chart.json';
 
 /** Saves the open chart as a file, to open on another device or keep as a backup. */
@@ -58,14 +51,9 @@ async function openChartFile(file: File) {
   const { showToast } = useUiStore.getState();
   try {
     if (file.size > 30 * 1024 * 1024) throw new Error('too big');
-    const parsed = JSON.parse(await file.text()) as Partial<ChartFile>;
-    const ok =
-      parsed?.app === 'koma-kit' &&
-      parsed.kind === 'chart' &&
-      Array.isArray(parsed.data?.series) &&
-      Array.isArray(parsed.data?.rows);
-    if (!ok) throw new Error('not a chart');
-    useGraphStore.getState().addChart(parsed.data!, parsed.look ?? {});
+    const chart = readChartFile(JSON.parse(await file.text()));
+    if (!chart) throw new Error('not a chart');
+    useGraphStore.getState().addChart(chart.data, chart.look);
     showToast('Chart opened', 'success');
   } catch {
     showToast("That isn't a Koma Kit chart file", 'error');

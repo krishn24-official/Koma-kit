@@ -3,7 +3,16 @@
  * wrong types and numbers out of range fall back to the defaults, so a bad chart file
  * can't break the chart maker.
  */
-import { DEFAULT_LOOK, THEMES, type GraphLook, type GraphType } from './graph';
+import { createId } from './id';
+import {
+  DEFAULT_LOOK,
+  MAX_COLUMNS,
+  MAX_ROWS,
+  THEMES,
+  type GraphData,
+  type GraphLook,
+  type GraphType,
+} from './graph';
 
 /** Every chart type (a Record, so adding a type without listing it here won't compile). */
 const TYPES: Record<GraphType, true> = {
@@ -121,4 +130,41 @@ export function cleanLook(raw: unknown): GraphLook {
     if (value !== undefined) (look as unknown as Record<string, unknown>)[key] = value;
   }
   return look;
+}
+
+/** Rows and column names from anything: at most MAX_ROWS × MAX_COLUMNS, all text. */
+export function cleanData(raw: { series: unknown[]; rows: unknown[] }): GraphData {
+  return {
+    series: raw.series.slice(0, MAX_COLUMNS).map(String),
+    rows: raw.rows
+      .slice(0, MAX_ROWS)
+      .filter(isPlainObject)
+      .map((r) => ({
+        id: createId(),
+        label: String(r.label ?? ''),
+        values: (Array.isArray(r.values) ? r.values : []).slice(0, MAX_COLUMNS).map(String),
+        ...(typeof r.picture === 'string' && r.picture.startsWith('data:image/')
+          ? { picture: r.picture }
+          : {}),
+      })),
+  };
+}
+
+/** What a chart file holds (saved by the chart list's "Save as file"). */
+export interface ChartFile {
+  app: 'koma-kit';
+  kind: 'chart';
+  version: 1;
+  data: GraphData;
+  look: GraphLook;
+}
+
+/** A chart file's chart, cleaned (see cleanData, cleanLook); null if it isn't one. */
+export function readChartFile(json: unknown): { data: GraphData; look: GraphLook } | null {
+  if (!isPlainObject(json) || json.app !== 'koma-kit' || json.kind !== 'chart') return null;
+  const data = json.data;
+  if (!isPlainObject(data) || !Array.isArray(data.series) || !Array.isArray(data.rows)) {
+    return null;
+  }
+  return { data: cleanData({ series: data.series, rows: data.rows }), look: cleanLook(json.look) };
 }
