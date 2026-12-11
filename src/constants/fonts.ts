@@ -53,6 +53,8 @@ export const FONTS: FontOption[] = [
     japanese: true,
   },
   { id: 'yuji-syuku', label: 'Yuji Brush', family: 'Yuji Syuku', weight: 400, japanese: true },
+  // Hindi (Devanagari) as well as Latin letters.
+  { id: 'baloo', label: 'Baloo', family: 'Baloo 2', weight: 800, hindi: true },
 ];
 
 export const DEFAULT_FONT_ID = 'bangers';

@@ -7,6 +7,7 @@ import { canvasToBlob } from './download';
 import {
   CAPTION_FONT,
   drawStickerFrame,
+  HINDI_FONT,
   loudness,
   MOTION_SECONDS,
   wrapWords,
@@ -345,7 +346,7 @@ export function textArt(text: string, style: TextStyle): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = side;
   const ctx = canvas.getContext('2d')!;
-  const font = (size: number) => `${size}px ${CAPTION_FONT}, ${EMOJI_FONT}`;
+  const font = (size: number) => `${size}px ${CAPTION_FONT}, "${HINDI_FONT}", ${EMOJI_FONT}`;
   const room = side * 0.86;
   let size = side * 0.42;
   let lines: string[] = [];

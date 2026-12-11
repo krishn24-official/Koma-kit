@@ -30,6 +30,7 @@ import { loadImage } from '@/utils/media';
 import {
   CAPTION_FONT,
   CAPTION_STYLES,
+  HINDI_FONT,
   drawStickerFrame,
   loudness,
   MOTIONS,
@@ -41,7 +42,12 @@ import {
   type StickerLook,
 } from '@/utils/sticker';
 import type { StickerArt, TextStyle } from '@/utils/stickerExport';
+import { keepSticker } from '@/store/stickerHistory';
 import { StickerPack } from './StickerPack';
+import { StickerGreetings } from './StickerGreetings';
+import { StickerRecent } from './StickerRecent';
+import { greetingText, type Greeting } from '@/utils/stickerGreetings';
+import type { Lang } from '@/i18n';
 import { StickerSound, type StickerSoundPick } from './StickerSound';
 import { StickerTouchUp } from './StickerTouchUp';
 
@@ -126,6 +132,8 @@ export function StickerMakerDialog() {
   const [textStyle, setTextStyle] = useState<TextStyle>('bubble');
   /** More captions, one per line: one sticker each, as well as the main caption's. */
   const [moreCaptions, setMoreCaptions] = useState('');
+  /** Bumped when a sticker is kept, so the Recent list reads it again. */
+  const [keptCount, setKeptCount] = useState(0);
   const source = useUiStore((s) => s.stickerSource);
   const cut = useCutoutKind();
   const [canShare] = useState(canShareFiles);
@@ -140,8 +148,11 @@ export function StickerMakerDialog() {
   // The caption font, so the preview and the files use it from the first frame.
   useEffect(() => {
     if (!open) return;
-    void document.fonts
-      ?.load(`64px ${CAPTION_FONT}`)
+    void Promise.all([
+      document.fonts?.load(`64px ${CAPTION_FONT}`),
+      // Only the Hindi letters' part of the font is downloaded.
+      document.fonts?.load(`64px "${HINDI_FONT}"`, 'नमस्ते'),
+    ])
       .then(() => setFontReady((n) => n + 1))
       .catch(() => undefined);
   }, [open]);
@@ -268,6 +279,26 @@ export function StickerMakerDialog() {
       setWorking(copyCanvas(picture));
       setRemoved(true);
       setVideo(null);
+      setView('single');
+    });
+  };
+
+  /** A greeting: its words as the caption, its emoji as the picture until a photo is picked. */
+  const pickGreeting = (greeting: Greeting, lang: Lang) => {
+    void import('@/utils/stickerExport').then(({ textArt }) => {
+      const picture = textArt(greeting.emoji, 'bubble');
+      setBase(picture);
+      setWorking(copyCanvas(picture));
+      setRemoved(true);
+      setVideo(null);
+      setLook((l) => ({
+        ...l,
+        caption: greetingText(greeting, lang),
+        captionStyle: 'plain',
+        captionAt: 'bottom',
+        captionColor: greeting.color,
+        outline: l.outline || 0.025,
+      }));
       setView('single');
     });
   };
@@ -409,8 +440,11 @@ export function StickerMakerDialog() {
         setBusy(t('Making sticker {n} of {total}…', { n: i + 1, total: captions.length }));
         const blob = await exporter.stillSticker(art, { ...look, caption });
         const name = `sticker-${String(i + 1).padStart(2, '0')}.webp`;
-        files.push(new File([blob], name, { type: 'image/webp' }));
+        const file = new File([blob], name, { type: 'image/webp' });
+        files.push(file);
+        await keepSticker(file).catch(() => undefined);
       }
+      setKeptCount((n) => n + 1);
       if (action === 'share') {
         try {
           await navigator.share({ files });
@@ -442,6 +476,9 @@ export function StickerMakerDialog() {
     try {
       const { file, note } = await make(controller.signal);
       setVideoExport(null);
+      void keepSticker(file)
+        .then(() => setKeptCount((n) => n + 1))
+        .catch(() => undefined);
       if (note) showToast(note, 'info');
       if (action === 'download') {
         downloadBlob(file, file.name);
@@ -572,6 +609,8 @@ export function StickerMakerDialog() {
                   'Words or emoji in a sticker style, a few seconds of a video, or up to 30 stickers at once.',
                 )}
               </p>
+              <StickerGreetings onPick={pickGreeting} />
+              <StickerRecent refresh={keptCount} />
             </div>
           ) : (
             <>

@@ -69,6 +69,10 @@ export const START_LOOK: StickerLook = {
 };
 
 export const CAPTION_FONT = 'Bangers';
+/** Bangers has only Latin letters: Hindi (Devanagari) falls through to Baloo 2. */
+export const HINDI_FONT = 'Baloo 2';
+/** The caption font list for canvas text. */
+export const CAPTION_STACK = `${CAPTION_FONT}, "${HINDI_FONT}", Impact, sans-serif`;
 
 export interface Pose {
   dx: number;
@@ -348,10 +352,10 @@ function drawCaption(
   if (!text) return;
   const width = side * 0.9;
   let size = side * 0.15;
-  ctx.font = `${size}px ${CAPTION_FONT}, Impact, sans-serif`;
+  ctx.font = `${size}px ${CAPTION_STACK}`;
   const measured = ctx.measureText(text).width;
   if (measured > width) size = Math.max(side * 0.06, (size * width) / measured);
-  ctx.font = `${size}px ${CAPTION_FONT}, Impact, sans-serif`;
+  ctx.font = `${size}px ${CAPTION_STACK}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const y =
@@ -407,7 +411,7 @@ function drawBubble(
   let size = side * 0.11;
   let lines: string[] = [];
   for (; size > side * 0.04; size *= 0.92) {
-    ctx.font = `${size}px ${CAPTION_FONT}, Impact, sans-serif`;
+    ctx.font = `${size}px ${CAPTION_STACK}`;
     lines = wrapWords(text, room, (l) => ctx.measureText(l).width);
     const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
     if (lines.length * size * 1.05 <= height * 0.8 && widest <= room) break;
@@ -471,7 +475,7 @@ function drawBubble(
       ctx.stroke();
     }
   }
-  ctx.font = `${size}px ${CAPTION_FONT}, Impact, sans-serif`;
+  ctx.font = `${size}px ${CAPTION_STACK}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#111111';
