@@ -296,7 +296,7 @@ export function VideoOptions({ onDone }: { onDone: () => void }) {
       if (warning) showToast(warning, 'info');
       if (action === 'download') {
         downloadBlob(file, file.name);
-        if (!warning) showToast(gif ? 'GIF downloaded' : 'Video downloaded', 'success');
+        if (!warning) showToast(gif ? 'GIF downloaded' : 'Video downloaded', 'success', file);
       } else {
         try {
           await navigator.share({ files: [file] });

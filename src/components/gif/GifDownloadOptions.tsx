@@ -79,7 +79,7 @@ export function GifDownloadOptions({ onDone }: { onDone: () => void }) {
       const { file, warning } = await create();
       if (action === 'download') {
         downloadBlob(file, file.name);
-        if (!warning) showToast('GIF downloaded', 'success');
+        if (!warning) showToast('GIF downloaded', 'success', file);
       } else {
         try {
           await navigator.share({ files: [file] });

@@ -26,6 +26,8 @@ interface Toast {
   id: number;
   message: string;
   tone: ToastTone;
+  /** A saved file the message offers to share (a tap on Share opens the share sheet). */
+  share?: File[];
 }
 
 export interface VideoExportProgress {
@@ -164,7 +166,8 @@ interface UiStore {
   endColorPick: (color: string | null) => void;
   toggleMobilePanel: (id: PanelId) => void;
   closeMobilePanel: () => void;
-  showToast: (message: string, tone?: ToastTone) => void;
+  /** `share`: the file just saved, for a Share button in the message. */
+  showToast: (message: string, tone?: ToastTone, share?: File | File[]) => void;
   dismissToast: () => void;
 }
 
@@ -274,6 +277,14 @@ export const useUiStore = create<UiStore>()((set) => ({
 
   closeMobilePanel: () => set({ mobilePanelOpen: false }),
 
-  showToast: (message, tone = 'info') => set({ toast: { id: ++toastId, message, tone } }),
+  showToast: (message, tone = 'info', share) =>
+    set({
+      toast: {
+        id: ++toastId,
+        message,
+        tone,
+        share: share ? (Array.isArray(share) ? share : [share]) : undefined,
+      },
+    }),
   dismissToast: () => set({ toast: null }),
 }));

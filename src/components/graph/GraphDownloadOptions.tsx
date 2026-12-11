@@ -89,7 +89,7 @@ function PictureOptions({ onDone }: { onDone: () => void }) {
           }
         } else {
           downloadBlob(file, file.name);
-          showToast('Chart downloaded', 'success');
+          showToast('Chart downloaded', 'success', file);
         }
       }
       onDone();

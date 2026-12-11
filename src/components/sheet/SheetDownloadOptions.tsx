@@ -56,7 +56,7 @@ export function SheetDownloadOptions({ onDone }: { onDone: () => void }) {
         }
       } else {
         downloadBlob(file, file.name);
-        showToast('Sheet downloaded', 'success');
+        showToast('Sheet downloaded', 'success', file);
       }
       onDone();
     } catch (e) {

@@ -306,6 +306,7 @@ export function useExport() {
                 ? 'GIF downloaded'
                 : 'Image downloaded'),
           warning ? 'info' : 'success',
+          file,
         );
       }),
     [run, createFiles, showToast],
