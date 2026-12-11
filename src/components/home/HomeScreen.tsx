@@ -1,4 +1,5 @@
 import {
+  HardDrive,
   ArrowRight,
   BookOpen,
   BookOpenText,
@@ -223,6 +224,15 @@ export function HomeScreen() {
             </button>
           ))}
         </div>
+
+        <button
+          type="button"
+          onClick={() => useUiStore.getState().setStorage(true)}
+          className="mt-8 flex items-center gap-2 text-sm text-neutral-400 underline-offset-4 hover:text-white hover:underline"
+        >
+          <HardDrive className="size-4" aria-hidden />
+          Storage on this device
+        </button>
       </div>
       <HiddenFileInput
         ref={inputRef}

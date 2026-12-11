@@ -30,6 +30,7 @@ import { Workspace } from '@/components/editor/Workspace';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { Header } from '@/components/layout/Header';
 import { HomeScreen, useSkipHomeForLastDesign } from '@/components/home/HomeScreen';
+import { StorageDialog } from '@/components/home/StorageDialog';
 import { MobilePanel } from '@/components/layout/MobilePanel';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { ChartMobilePanel, ChartSidebar } from '@/components/chart/ChartPanels';
@@ -213,6 +214,7 @@ export default function App() {
       <BatchBackgroundDialog />
       <PictureToolStartDialog />
       <ShareReadyDialog />
+      <StorageDialog />
       <InstallBanner />
       <Toast />
       <ExportProgress />

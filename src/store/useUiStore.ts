@@ -115,6 +115,8 @@ interface UiStore {
   passportPhoto: boolean;
   /** Compress images to a file size. */
   compressImage: boolean;
+  /** What this app keeps on the device: models to delete, or erase everything. */
+  storage: boolean;
   /**
    * A finished file waiting for a tap to share it (the share sheet only opens right
    * after a tap, and long video exports outlast that).
@@ -149,6 +151,7 @@ interface UiStore {
   setFormPhoto: (open: boolean) => void;
   setPassportPhoto: (open: boolean) => void;
   setCompressImage: (open: boolean) => void;
+  setStorage: (open: boolean) => void;
   setReadyToShare: (file: File | File[] | null) => void;
   startColorPick: (label: string, onPick: (color: string) => void) => void;
   /** Ends the eyedropper, using `color` if one was picked. */
@@ -206,6 +209,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   formPhoto: false,
   passportPhoto: false,
   compressImage: false,
+  storage: false,
   readyToShare: null,
 
   setHome: (home) => set({ home, mobilePanelOpen: false }),
@@ -236,6 +240,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setFormPhoto: (formPhoto) => set({ formPhoto }),
   setPassportPhoto: (passportPhoto) => set({ passportPhoto }),
   setCompressImage: (compressImage) => set({ compressImage }),
+  setStorage: (storage) => set({ storage }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),
   startColorPick: (label, onPick) =>
     // The phone panel covers part of the design: hide it while picking.
