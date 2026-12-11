@@ -33,6 +33,7 @@ import {
 } from '@/utils/mosaic';
 import { useEditorStore } from './useEditorStore';
 import { useUiStore } from './useUiStore';
+import { stripMetadata } from '@/utils/stripMetadata';
 
 type Status =
   | { kind: 'idle' }
@@ -322,7 +323,7 @@ export const useMosaicStore = create<MosaicStore>()((set, get) => {
         return;
       }
       try {
-        const { target, img } = await readTarget(file, { ...FULL_CROP });
+        const { target, img } = await readTarget(await stripMetadata(file), { ...FULL_CROP });
         const old = get().target;
         if (old) URL.revokeObjectURL(old.url);
         targetImage = img;
