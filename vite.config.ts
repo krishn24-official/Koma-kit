@@ -60,10 +60,29 @@ function serviceWorker(): Plugin {
         for (const name of file.imports) precache.add(`/${name}`);
         for (const css of file.viteMetadata?.importedCss ?? []) precache.add(`/${css}`);
       }
+      // Screens and dialogs load when opened; they're also saved in the background after
+      // install, so every tool opens offline (big libraries still load on first use).
+      const byName = new Map(files.map((f) => [f.fileName, f]));
+      const warm = new Set<string>();
+      const addWithImports = (name: string) => {
+        const path = `/${name}`;
+        if (warm.has(path) || precache.has(path)) return;
+        const file = byName.get(name);
+        if (!file || file.type !== 'chunk') return;
+        warm.add(path);
+        for (const css of file.viteMetadata?.importedCss ?? []) warm.add(`/${css}`);
+        file.imports.forEach(addWithImports);
+      };
+      for (const file of files) {
+        if (file.type === 'chunk' && file.facadeModuleId?.includes('/src/components/')) {
+          addWithImports(file.fileName);
+        }
+      }
       const version = createHash('sha256').update(assets.join('\n')).digest('hex').slice(0, 12);
       const build = {
         version,
         precache: [...precache],
+        warm: [...warm].sort(),
         shell: [...precache, ...SHELL_FILES],
         assets,
       };

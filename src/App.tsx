@@ -1,30 +1,7 @@
-import { DownloadDialog } from '@/components/download/DownloadDialog';
-import { SaveTemplateDialog } from '@/components/templates/SaveTemplateDialog';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { CellToolbar } from '@/components/editor/CellToolbar';
-import { RemoveBackgroundDialog } from '@/components/editor/RemoveBackgroundDialog';
-import { RemoveObjectDialog } from '@/components/editor/RemoveObjectDialog';
-import { UpscaleDialog } from '@/components/editor/UpscaleDialog';
-import { BlurBackgroundDialog } from '@/components/editor/BlurBackgroundDialog';
-import { ScreentoneDialog } from '@/components/editor/ScreentoneDialog';
-import { LineArtDialog } from '@/components/editor/LineArtDialog';
-import { AnimeNewsDialog } from '@/components/editor/AnimeNewsDialog';
-import { ScreenshotCaptionsDialog } from '@/components/editor/ScreenshotCaptionsDialog';
-import { FormPhotoDialog } from '@/components/editor/FormPhotoDialog';
-import { PassportPhotoDialog } from '@/components/editor/PassportPhotoDialog';
-import { StickerMakerDialog } from '@/components/sticker/StickerMakerDialog';
-import { CompressImageDialog } from '@/components/editor/CompressImageDialog';
-import { PosterLooksDialog } from '@/components/editor/PosterLooksDialog';
-import { CharacterFrontDialog } from '@/components/editor/CharacterFrontDialog';
-import { BatchPostsDialog } from '@/components/editor/BatchPostsDialog';
-import { EmojiPicker } from '@/components/editor/EmojiPicker';
 import { PostSetBar } from '@/components/editor/PostSetBar';
-import { TodayAnimeDialog } from '@/components/editor/TodayAnimeDialog';
-import { BatchBackgroundDialog } from '@/components/editor/BatchBackgroundDialog';
-import { PictureToolStartDialog } from '@/components/editor/PictureToolStartDialog';
-import { FlipbookMobilePanel, FlipbookSidebar } from '@/components/flipbook/FlipbookPanels';
-import { FlipbookWorkspace } from '@/components/flipbook/FlipbookWorkspace';
 import { useFlipbookStore } from '@/store/useFlipbookStore';
-import { FrameGrabber } from '@/components/framegrab/FrameGrabber';
 import { ShareReadyDialog } from '@/components/download/ShareReadyDialog';
 import { InstallBanner } from '@/components/layout/InstallBanner';
 import { Workspace } from '@/components/editor/Workspace';
@@ -35,18 +12,6 @@ import { StorageDialog } from '@/components/home/StorageDialog';
 import { VersionsDialog } from '@/components/home/VersionsDialog';
 import { MobilePanel } from '@/components/layout/MobilePanel';
 import { Sidebar } from '@/components/layout/Sidebar';
-import { ChartMobilePanel, ChartSidebar } from '@/components/chart/ChartPanels';
-import { ChartWorkspace } from '@/components/chart/ChartWorkspace';
-import { MangaMobilePanel, MangaSidebar } from '@/components/manga/MangaPanels';
-import { MangaWorkspace } from '@/components/manga/MangaWorkspace';
-import { TierMobilePanel, TierSidebar } from '@/components/tier/TierPanels';
-import { TierWorkspace } from '@/components/tier/TierWorkspace';
-import { GraphMobilePanel, GraphSidebar } from '@/components/graph/GraphPanels';
-import { GraphWorkspace } from '@/components/graph/GraphWorkspace';
-import { GifMobilePanel, GifSidebar } from '@/components/gif/GifPanels';
-import { GifWorkspace } from '@/components/gif/GifWorkspace';
-import { MosaicMobilePanel, MosaicSidebar } from '@/components/mosaic/MosaicPanels';
-import { MosaicWorkspace } from '@/components/mosaic/MosaicWorkspace';
 import { EditingCardBar, SheetMobilePanel, SheetSidebar } from '@/components/sheet/SheetChrome';
 import { SheetToolbar } from '@/components/sheet/SheetToolbar';
 import { SheetWorkspace } from '@/components/sheet/SheetWorkspace';
@@ -67,7 +32,57 @@ import { useGifStore } from '@/store/useGifStore';
 import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
 import { useUiStore } from '@/store/useUiStore';
+import { useShallow } from 'zustand/react/shallow';
+import { useFrameGrabStore } from '@/store/useFrameGrabStore';
+import { useTemplatesStore } from '@/store/useTemplatesStore';
 import { goHome } from '@/store/navigation';
+
+/** Dialogs are loaded the first time they open, then stay (they keep what was picked). */
+const FrameGrabber = lazy(() => import('@/components/framegrab/FrameGrabber').then((mod) => ({ default: mod.FrameGrabber })));
+const DownloadDialog = lazy(() => import('@/components/download/DownloadDialog').then((mod) => ({ default: mod.DownloadDialog })));
+const SaveTemplateDialog = lazy(() => import('@/components/templates/SaveTemplateDialog').then((mod) => ({ default: mod.SaveTemplateDialog })));
+const RemoveBackgroundDialog = lazy(() => import('@/components/editor/RemoveBackgroundDialog').then((mod) => ({ default: mod.RemoveBackgroundDialog })));
+const RemoveObjectDialog = lazy(() => import('@/components/editor/RemoveObjectDialog').then((mod) => ({ default: mod.RemoveObjectDialog })));
+const UpscaleDialog = lazy(() => import('@/components/editor/UpscaleDialog').then((mod) => ({ default: mod.UpscaleDialog })));
+const BlurBackgroundDialog = lazy(() => import('@/components/editor/BlurBackgroundDialog').then((mod) => ({ default: mod.BlurBackgroundDialog })));
+const ScreentoneDialog = lazy(() => import('@/components/editor/ScreentoneDialog').then((mod) => ({ default: mod.ScreentoneDialog })));
+const LineArtDialog = lazy(() => import('@/components/editor/LineArtDialog').then((mod) => ({ default: mod.LineArtDialog })));
+const AnimeNewsDialog = lazy(() => import('@/components/editor/AnimeNewsDialog').then((mod) => ({ default: mod.AnimeNewsDialog })));
+const ScreenshotCaptionsDialog = lazy(() => import('@/components/editor/ScreenshotCaptionsDialog').then((mod) => ({ default: mod.ScreenshotCaptionsDialog })));
+const FormPhotoDialog = lazy(() => import('@/components/editor/FormPhotoDialog').then((mod) => ({ default: mod.FormPhotoDialog })));
+const PassportPhotoDialog = lazy(() => import('@/components/editor/PassportPhotoDialog').then((mod) => ({ default: mod.PassportPhotoDialog })));
+const StickerMakerDialog = lazy(() => import('@/components/sticker/StickerMakerDialog').then((mod) => ({ default: mod.StickerMakerDialog })));
+const CompressImageDialog = lazy(() => import('@/components/editor/CompressImageDialog').then((mod) => ({ default: mod.CompressImageDialog })));
+const PosterLooksDialog = lazy(() => import('@/components/editor/PosterLooksDialog').then((mod) => ({ default: mod.PosterLooksDialog })));
+const CharacterFrontDialog = lazy(() => import('@/components/editor/CharacterFrontDialog').then((mod) => ({ default: mod.CharacterFrontDialog })));
+const BatchPostsDialog = lazy(() => import('@/components/editor/BatchPostsDialog').then((mod) => ({ default: mod.BatchPostsDialog })));
+const EmojiPicker = lazy(() => import('@/components/editor/EmojiPicker').then((mod) => ({ default: mod.EmojiPicker })));
+const TodayAnimeDialog = lazy(() => import('@/components/editor/TodayAnimeDialog').then((mod) => ({ default: mod.TodayAnimeDialog })));
+const BatchBackgroundDialog = lazy(() => import('@/components/editor/BatchBackgroundDialog').then((mod) => ({ default: mod.BatchBackgroundDialog })));
+const PictureToolStartDialog = lazy(() => import('@/components/editor/PictureToolStartDialog').then((mod) => ({ default: mod.PictureToolStartDialog })));
+
+/** Each tool's screen is loaded when it's opened (and kept for offline by the service worker). */
+const FlipbookMobilePanel = lazy(() => import('@/components/flipbook/FlipbookPanels').then((m) => ({ default: m.FlipbookMobilePanel })));
+const FlipbookSidebar = lazy(() => import('@/components/flipbook/FlipbookPanels').then((m) => ({ default: m.FlipbookSidebar })));
+const FlipbookWorkspace = lazy(() => import('@/components/flipbook/FlipbookWorkspace').then((m) => ({ default: m.FlipbookWorkspace })));
+const ChartMobilePanel = lazy(() => import('@/components/chart/ChartPanels').then((m) => ({ default: m.ChartMobilePanel })));
+const ChartSidebar = lazy(() => import('@/components/chart/ChartPanels').then((m) => ({ default: m.ChartSidebar })));
+const ChartWorkspace = lazy(() => import('@/components/chart/ChartWorkspace').then((m) => ({ default: m.ChartWorkspace })));
+const MangaMobilePanel = lazy(() => import('@/components/manga/MangaPanels').then((m) => ({ default: m.MangaMobilePanel })));
+const MangaSidebar = lazy(() => import('@/components/manga/MangaPanels').then((m) => ({ default: m.MangaSidebar })));
+const MangaWorkspace = lazy(() => import('@/components/manga/MangaWorkspace').then((m) => ({ default: m.MangaWorkspace })));
+const TierMobilePanel = lazy(() => import('@/components/tier/TierPanels').then((m) => ({ default: m.TierMobilePanel })));
+const TierSidebar = lazy(() => import('@/components/tier/TierPanels').then((m) => ({ default: m.TierSidebar })));
+const TierWorkspace = lazy(() => import('@/components/tier/TierWorkspace').then((m) => ({ default: m.TierWorkspace })));
+const GraphMobilePanel = lazy(() => import('@/components/graph/GraphPanels').then((m) => ({ default: m.GraphMobilePanel })));
+const GraphSidebar = lazy(() => import('@/components/graph/GraphPanels').then((m) => ({ default: m.GraphSidebar })));
+const GraphWorkspace = lazy(() => import('@/components/graph/GraphWorkspace').then((m) => ({ default: m.GraphWorkspace })));
+const GifMobilePanel = lazy(() => import('@/components/gif/GifPanels').then((m) => ({ default: m.GifMobilePanel })));
+const GifSidebar = lazy(() => import('@/components/gif/GifPanels').then((m) => ({ default: m.GifSidebar })));
+const GifWorkspace = lazy(() => import('@/components/gif/GifWorkspace').then((m) => ({ default: m.GifWorkspace })));
+const MosaicMobilePanel = lazy(() => import('@/components/mosaic/MosaicPanels').then((m) => ({ default: m.MosaicMobilePanel })));
+const MosaicSidebar = lazy(() => import('@/components/mosaic/MosaicPanels').then((m) => ({ default: m.MosaicSidebar })));
+const MosaicWorkspace = lazy(() => import('@/components/mosaic/MosaicWorkspace').then((m) => ({ default: m.MosaicWorkspace })));
 
 export default function App() {
   useKeyboardShortcuts();
@@ -77,6 +92,32 @@ export default function App() {
   useVideoFormatDefault();
   useSkipHomeForLastDesign();
   const home = useUiStore((s) => s.home);
+  const ui = useUiStore(
+    useShallow((s) => ({
+      animeNews: Boolean(s.animeNews),
+      batchCutout: Boolean(s.batchCutout),
+      batchPosts: Boolean(s.batchPosts),
+      bgBlur: Boolean(s.bgBlur),
+      bgRemove: Boolean(s.bgRemove),
+      charFront: Boolean(s.charFront),
+      compressImage: Boolean(s.compressImage),
+      downloadDialogOpen: Boolean(s.downloadDialogOpen),
+      emojiPicker: Boolean(s.emojiPicker),
+      formPhoto: Boolean(s.formPhoto),
+      lineArt: Boolean(s.lineArt),
+      objectRemove: Boolean(s.objectRemove),
+      passportPhoto: Boolean(s.passportPhoto),
+      pictureToolStart: Boolean(s.pictureToolStart),
+      posterLook: Boolean(s.posterLook),
+      screenshotCaptions: Boolean(s.screenshotCaptions),
+      screentone: Boolean(s.screentone),
+      stickerMaker: Boolean(s.stickerMaker),
+      todayAnime: Boolean(s.todayAnime),
+      upscale: Boolean(s.upscale),
+    })),
+  );
+  const frameGrabOpen = useFrameGrabStore((s) => s.open);
+  const saveTemplateOpen = useTemplatesStore((s) => s.saveDialogOpen);
   const sheetOpen = useSheetStore((s) => s.active);
   const mosaicOpen = useMosaicStore((s) => s.active);
   const gifOpen = useGifStore((s) => s.active);
@@ -111,6 +152,7 @@ export default function App() {
       <Header />
       <div className="flex min-h-0 flex-1">
         <ErrorBoundary actionLabel="Back to Home" onRecover={goHome} resetKey={screen}>
+          <Suspense fallback={<ScreenLoading />}>
           {flipbookOpen ? (
             <>
               <FlipbookSidebar />
@@ -192,30 +234,75 @@ export default function App() {
               </main>
             </>
           )}
+          </Suspense>
         </ErrorBoundary>
       </div>
-      <FrameGrabber />
-      <DownloadDialog />
-      <SaveTemplateDialog />
-      <RemoveBackgroundDialog />
-      <RemoveObjectDialog />
-      <UpscaleDialog />
-      <BlurBackgroundDialog />
-      <ScreentoneDialog />
-      <LineArtDialog />
-      <AnimeNewsDialog />
-      <ScreenshotCaptionsDialog />
-      <FormPhotoDialog />
-      <PassportPhotoDialog />
-      <StickerMakerDialog />
-      <CompressImageDialog />
-      <PosterLooksDialog />
-      <CharacterFrontDialog />
-      <BatchPostsDialog />
-      <EmojiPicker />
-      <TodayAnimeDialog />
-      <BatchBackgroundDialog />
-      <PictureToolStartDialog />
+      <Deferred when={frameGrabOpen}>
+        <FrameGrabber />
+      </Deferred>
+      <Deferred when={ui.downloadDialogOpen}>
+        <DownloadDialog />
+      </Deferred>
+      <Deferred when={saveTemplateOpen}>
+        <SaveTemplateDialog />
+      </Deferred>
+      <Deferred when={ui.bgRemove}>
+        <RemoveBackgroundDialog />
+      </Deferred>
+      <Deferred when={ui.objectRemove}>
+        <RemoveObjectDialog />
+      </Deferred>
+      <Deferred when={ui.upscale}>
+        <UpscaleDialog />
+      </Deferred>
+      <Deferred when={ui.bgBlur}>
+        <BlurBackgroundDialog />
+      </Deferred>
+      <Deferred when={ui.screentone}>
+        <ScreentoneDialog />
+      </Deferred>
+      <Deferred when={ui.lineArt}>
+        <LineArtDialog />
+      </Deferred>
+      <Deferred when={ui.animeNews}>
+        <AnimeNewsDialog />
+      </Deferred>
+      <Deferred when={ui.screenshotCaptions}>
+        <ScreenshotCaptionsDialog />
+      </Deferred>
+      <Deferred when={ui.formPhoto}>
+        <FormPhotoDialog />
+      </Deferred>
+      <Deferred when={ui.passportPhoto}>
+        <PassportPhotoDialog />
+      </Deferred>
+      <Deferred when={ui.stickerMaker}>
+        <StickerMakerDialog />
+      </Deferred>
+      <Deferred when={ui.compressImage}>
+        <CompressImageDialog />
+      </Deferred>
+      <Deferred when={ui.posterLook}>
+        <PosterLooksDialog />
+      </Deferred>
+      <Deferred when={ui.charFront}>
+        <CharacterFrontDialog />
+      </Deferred>
+      <Deferred when={ui.batchPosts}>
+        <BatchPostsDialog />
+      </Deferred>
+      <Deferred when={ui.emojiPicker}>
+        <EmojiPicker />
+      </Deferred>
+      <Deferred when={ui.todayAnime}>
+        <TodayAnimeDialog />
+      </Deferred>
+      <Deferred when={ui.batchCutout}>
+        <BatchBackgroundDialog />
+      </Deferred>
+      <Deferred when={ui.pictureToolStart}>
+        <PictureToolStartDialog />
+      </Deferred>
       <ShareReadyDialog />
       <StorageDialog />
       <VersionsDialog />
@@ -224,4 +311,21 @@ export default function App() {
       <ExportProgress />
     </div>
   );
+}
+
+/** Shown for the moment a tool's screen is loading. */
+function ScreenLoading() {
+  return (
+    <div className="flex flex-1 items-center justify-center" role="status" aria-label="Loading">
+      <span className="size-8 animate-spin rounded-full border-2 border-neutral-700 border-t-brand-500" />
+    </div>
+  );
+}
+
+/** Renders `children` (a lazy dialog) from the first time `when` is true, and keeps it. */
+function Deferred({ when, children }: { when: boolean; children: ReactNode }) {
+  const [seen, setSeen] = useState(when);
+  if (when && !seen) setSeen(true);
+  if (!seen && !when) return null;
+  return <Suspense fallback={null}>{children}</Suspense>;
 }

@@ -37,6 +37,20 @@ self.addEventListener('install', (event) => {
   );
 });
 
+/** Saves the screens and dialogs (loaded when opened) so they open offline too. */
+async function warmUp() {
+  const assets = await caches.open(ASSETS);
+  for (const path of BUILD.warm ?? []) {
+    try {
+      if (await assets.match(path)) continue;
+      const response = await fetch(path);
+      if (response.ok) await assets.put(path, response);
+    } catch {
+      // Offline or a hiccup: it's saved when it's first opened instead.
+    }
+  }
+}
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
@@ -50,6 +64,8 @@ self.addEventListener('activate', (event) => {
         if (!current.has(new URL(request.url).pathname)) await assets.delete(request);
       }
       await self.clients.claim();
+      // After taking over, not before: an install never waits on these.
+      void warmUp();
     })(),
   );
 });

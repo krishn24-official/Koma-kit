@@ -169,3 +169,6 @@ export function sourceSize(source: CanvasImageSource): { width: number; height: 
   }
   return { width: 0, height: 0 };
 }
+
+/** Video files the GIF maker, frame grabber and flipbook open. */
+export const GIF_VIDEO_ACCEPT = 'video/*,.mkv,.mov,.m4v';
