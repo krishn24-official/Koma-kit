@@ -32,6 +32,7 @@ import type { ExportFormat, SlideSplit } from '@/types';
 import { describeSplit, splitPieces } from '@/utils/slideSplit';
 import { formatTime } from '@/utils/timeline';
 import { videoSize } from '@/utils/videoSize';
+import { OtherSizes } from './OtherSizes';
 
 /** "each 1080×1350" for the slides of a split. */
 function slideHint(split: SlideSplit, size: { width: number; height: number }): string {
@@ -378,6 +379,8 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
           </div>
         )}
       </div>
+
+      {!isVideo && pieces === 0 && <OtherSizes format={format === 'jpeg' ? 'jpeg' : 'png'} />}
     </div>
   );
 }
