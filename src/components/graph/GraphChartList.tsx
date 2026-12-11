@@ -1,13 +1,13 @@
 import { Copy, FileDown, FileUp, Plus, Trash2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
-import { useUiStore } from '@/store/useUiStore';
 import { downloadBlob, sanitizeFileName } from '@/utils/download';
 import { Button } from '@/components/ui/Button';
 import { PanelSection } from '@/components/ui/PanelSection';
 import { useGraphStore, type SavedChart } from '@/store/useGraphStore';
 import type { GraphType } from '@/utils/graph';
-import { readChartFile, type ChartFile } from '@/utils/graphLook';
+import { CHART_FILE_END, openChartFile } from '@/store/fileOpening';
+import type { ChartFile } from '@/utils/graphLook';
 import { GRAPH_STARTERS } from '@/utils/graphStarters';
 import { cn } from '@/utils/cn';
 
@@ -32,9 +32,6 @@ const TYPE_NAME: Record<GraphType, string> = {
   countdown: 'Countdown',
 };
 
-/** What a chart file holds: its rows and its look (pictures included). */
-const CHART_FILE_END = '.chart.json';
-
 /** Saves the open chart as a file, to open on another device or keep as a backup. */
 function saveChartFile() {
   const { data, look } = useGraphStore.getState();
@@ -44,20 +41,6 @@ function saveChartFile() {
     new Blob([JSON.stringify(file)], { type: 'application/json' }),
     `${name}${CHART_FILE_END}`,
   );
-}
-
-/** Opens a chart file as a new chart. */
-async function openChartFile(file: File) {
-  const { showToast } = useUiStore.getState();
-  try {
-    if (file.size > 30 * 1024 * 1024) throw new Error('too big');
-    const chart = readChartFile(JSON.parse(await file.text()));
-    if (!chart) throw new Error('not a chart');
-    useGraphStore.getState().addChart(chart.data, chart.look);
-    showToast('Chart opened', 'success');
-  } catch {
-    showToast("That isn't a Koma Kit chart file", 'error');
-  }
 }
 
 const nameOf = (c: Pick<SavedChart, 'look'>) =>

@@ -17,11 +17,12 @@ import {
   Sparkles,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { lastDesignRestored } from '@/store/autosave';
 import { restorePostSet } from '@/store/usePostSetStore';
+import { droppedKind, openChartFile } from '@/store/fileOpening';
 import { openEditor } from '@/store/navigation';
 import { useChartStore } from '@/store/useChartStore';
 import { useEditorStore } from '@/store/useEditorStore';
@@ -157,8 +158,61 @@ export function HomeScreen() {
     tool.open();
   };
 
+  // Files dropped on Home: a template file, a chart file, or pictures and clips.
+  const [dragging, setDragging] = useState(false);
+  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
+  const onDrop = async (e: DragEvent) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    setDragging(false);
+    const files = Array.from(e.dataTransfer.files);
+    const of = (kind: ReturnType<typeof droppedKind>) =>
+      files.filter((f) => droppedKind(f) === kind);
+    const [templates, charts, media] = [of('template'), of('chart'), of('media')];
+    if (templates.length > 0) {
+      for (const file of templates) await useTemplatesStore.getState().importFile(file);
+      openEditor('templates');
+    } else if (charts.length > 0) {
+      useUiStore.getState().setHome(false);
+      // The kept charts are read first, so the opened one goes on top of them.
+      await useGraphStore.getState().open();
+      for (const file of charts) await openChartFile(file);
+    } else if (media.length > 0) {
+      newDesign(() => {
+        openEditor('layout');
+        void uploadMany(media);
+      });
+    } else {
+      useUiStore
+        .getState()
+        .showToast('Drop pictures, clips, a .komakit template or a chart file', 'info');
+    }
+  };
+
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+    <main
+      className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      onDragOver={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        // Only when leaving Home itself, not when moving between its parts.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={(e) => void onDrop(e)}
+    >
+      {dragging && (
+        <div className="pointer-events-none fixed inset-0 z-30 m-3 flex items-center justify-center rounded-3xl border-2 border-dashed border-brand-500 bg-neutral-950/85">
+          <p className="max-w-xs text-center text-sm text-white">
+            <span className="block text-base font-semibold">Drop to open</span>
+            Pictures and clips start a design; .komakit templates and chart files open where they
+            belong.
+          </p>
+        </div>
+      )}
       <div className="mx-auto w-full max-w-3xl px-4 pt-6 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-10">
         <h1 className="text-2xl leading-tight font-bold text-white sm:text-3xl">
           What are you making?
