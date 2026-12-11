@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { googleSheetOf, parseCsv, toPastedText, wikipediaPageOf } from '@/utils/tableImport';
+import { googleSheetOf, parseCsv, toCsv, toPastedText, wikipediaPageOf } from '@/utils/tableImport';
 
 describe('parseCsv', () => {
   it('splits plain comma-separated lines', () => {
@@ -86,5 +86,28 @@ describe('wikipediaPageOf', () => {
   it('refuses other sites', () => {
     expect(wikipediaPageOf('https://en.wikipedia.org.evil.com/wiki/X')).toBeNull();
     expect(wikipediaPageOf('https://example.com/wiki/X')).toBeNull();
+  });
+});
+
+describe('toCsv', () => {
+  it('reads back the same cells through parseCsv', () => {
+    const cells = [
+      ['Name', 'Day 1', 'Day 2'],
+      ['Film, the sequel', '₹500 Cr', '-3.5'],
+      ['Say "hi"', '1,234', ''],
+      ['Two\nlines', '+12%', '45%'],
+    ];
+    expect(parseCsv(toCsv(cells))).toEqual(cells);
+  });
+
+  it('starts with a byte order mark and ends lines the Windows way', () => {
+    const csv = toCsv([['a', 'b']]);
+    expect(csv.startsWith('﻿')).toBe(true);
+    expect(csv.endsWith('\r\n')).toBe(true);
+  });
+
+  it('keeps spreadsheets from running text as a formula', () => {
+    const csv = toCsv([['=HYPERLINK("http://evil")', '@SUM(A1)', '+cmd', '-x']]);
+    expect(parseCsv(csv)[0]).toEqual([`'=HYPERLINK("http://evil")`, "'@SUM(A1)", "'+cmd", "'-x"]);
   });
 });

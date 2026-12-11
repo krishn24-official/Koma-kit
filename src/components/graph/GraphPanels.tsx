@@ -18,6 +18,7 @@ import {
   ClipboardPaste,
   Sparkles,
   Download,
+  FileDown,
   FileSpreadsheet,
   RefreshCw,
   TrendingUp,
@@ -84,6 +85,7 @@ import {
   type GraphType,
   type NumberStyle,
 } from '@/utils/graph';
+import { downloadBlob, sanitizeFileName } from '@/utils/download';
 
 const TYPES: ReadonlyArray<{ value: GraphType; label: string; icon: LucideIcon }> = [
   { value: 'bar', label: 'Bars', icon: ChartBar },
@@ -360,6 +362,15 @@ export function GraphDataPanel() {
         }
       },
     });
+  };
+
+  /** The rows as a CSV file (opens in Excel or Sheets; Open a file reads it back). */
+  const saveCsv = async () => {
+    const { toCsv } = await import('@/utils/tableImport');
+    const { data: d, look: l } = useGraphStore.getState();
+    const cells = [['Name', ...d.series], ...d.rows.map((r) => [r.label, ...r.values])];
+    const name = l.title.trim() ? sanitizeFileName(l.title) : 'chart';
+    downloadBlob(new Blob([toCsv(cells)], { type: 'text/csv;charset=utf-8' }), `${name}.csv`);
   };
 
   /** The same sheet again, after it changed (no question: it's where the rows came from). */
@@ -730,6 +741,14 @@ export function GraphDataPanel() {
                 </p>
               </div>
             )}
+            <Button
+              size="sm"
+              icon={<FileDown />}
+              disabled={data.rows.length === 0}
+              onClick={() => void saveCsv()}
+            >
+              Save as CSV
+            </Button>
             <Button
               size="sm"
               icon={<ArrowLeftRight />}

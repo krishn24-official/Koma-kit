@@ -54,6 +54,21 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
+/**
+ * A cell as CSV: quoted when it holds commas, quotes or line breaks. Text a spreadsheet
+ * would run as a formula ("=…", "@…", "+cmd") starts with ' instead; numbers such as
+ * "-3.5" and "+12%" stay as they are.
+ */
+function csvCell(value: string): string {
+  let text = value;
+  if (/^[=@\t\r]/.test(text) || /^[+-](?![\d.,\s₹$€£¥%])/.test(text)) text = `'${text}`;
+  return /[",\r\n]|^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** Cells as a CSV file's text (with a byte order mark, so Excel reads ₹, € and accents). */
+export const toCsv = (cells: string[][]): string =>
+  '\uFEFF' + cells.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+
 // ── Excel (.xlsx: a zip of XML files) ──────────────────────────────────────
 
 /** Table files bigger than this aren't read. */
