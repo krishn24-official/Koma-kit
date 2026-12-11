@@ -6,7 +6,7 @@ import { AUDIO_SAMPLE_RATE } from './audio';
 import { canvasToBlob } from './download';
 import {
   drawStickerFrame,
-  loopFrames,
+  MOTION_SECONDS,
   MOVING_MAX_BYTES,
   outlinedPicture,
   pictureBox,
@@ -17,9 +17,11 @@ import {
 import { animatedWebp } from './webpAnim';
 
 export interface StickerArt {
-  /** The (trimmed) picture. */
-  picture: HTMLCanvasElement;
+  /** The (trimmed) picture, or the frames of a video moment. */
+  pictures: HTMLCanvasElement[];
   ratio: number;
+  /** Frames per second of `pictures` when there are several. */
+  fps: number;
 }
 
 export interface StickerSound {
@@ -34,11 +36,22 @@ const throwIfAborted = (signal?: AbortSignal) => {
   if (signal?.aborted) throw new DOMException('Canceled', 'AbortError');
 };
 
-/** The outlined picture at the size it's drawn on a square of `side`. */
-export function artFor(art: StickerArt, look: StickerLook, side: number): HTMLCanvasElement {
+/** The outlined pictures at the size they're drawn on a square of `side`. */
+export function artFor(art: StickerArt, look: StickerLook, side: number): HTMLCanvasElement[] {
   const box = pictureBox(art.ratio, side, look);
-  return outlinedPicture(art.picture, box.w, box.h, look.outline * side, look.outlineColor);
+  return art.pictures.map((picture) =>
+    outlinedPicture(picture, box.w, box.h, look.outline * side, look.outlineColor),
+  );
 }
+
+/** Length of one round of the moving sticker: the video moment, or the movement. */
+export function roundSeconds(art: StickerArt, look: StickerLook): number {
+  return art.pictures.length > 1 ? art.pictures.length / art.fps : MOTION_SECONDS[look.motion];
+}
+
+/** Which of the outlined pictures shows `t` seconds in. */
+export const pictureAt = <T>(pictures: T[], fps: number, t: number): T =>
+  pictures[Math.max(0, Math.floor(t * fps + 1e-6)) % pictures.length]!;
 
 function squareCanvas(side = STICKER_SIDE) {
   const canvas = document.createElement('canvas');
@@ -68,7 +81,8 @@ const QUALITIES = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2];
 export async function stillSticker(art: StickerArt, look: StickerLook): Promise<Blob> {
   const still = { ...look, motion: 'none' as const };
   const { canvas, ctx } = squareCanvas();
-  drawStickerFrame(ctx, STICKER_SIDE, artFor(art, still, STICKER_SIDE), art.ratio, still, 0, null);
+  const outlined = artFor({ ...art, pictures: art.pictures.slice(0, 1) }, still, STICKER_SIDE);
+  drawStickerFrame(ctx, STICKER_SIDE, outlined[0]!, art.ratio, still, 0, null);
   const bytes = await bestUnder(QUALITIES, STILL_MAX_BYTES, (q) => bytesOf(canvas, q));
   canvas.width = canvas.height = 0;
   if (!bytes) throw new Error("Couldn't make the sticker small enough");
@@ -84,18 +98,22 @@ export async function movingSticker(
 ): Promise<Blob> {
   const { canvas, ctx } = squareCanvas();
   const outlined = artFor(art, look, STICKER_SIDE);
+  const seconds = roundSeconds(art, look);
   // Fewer frames per second only when even a low quality is too big.
-  const tries = [15, 10, 8];
+  const tries = art.pictures.length > 1 ? [art.fps, art.fps / 1.5, art.fps / 2] : [15, 10, 8];
   let step = 0;
   const total = tries.length * QUALITIES.length;
   try {
     for (const fps of tries) {
-      const { count, ms } = loopFrames(look.motion, fps);
+      const count = Math.max(1, Math.round(seconds * fps));
+      const ms = (seconds * 1000) / count;
       const frames: HTMLCanvasElement[] = [];
       for (let i = 0; i < count; i++) {
+        const t = (i * ms) / 1000;
         const frame = document.createElement('canvas');
         frame.width = frame.height = STICKER_SIDE;
-        drawStickerFrame(ctx, STICKER_SIDE, outlined, art.ratio, look, (i * ms) / 1000, null);
+        const picture = pictureAt(outlined, art.fps, t);
+        drawStickerFrame(ctx, STICKER_SIDE, picture, art.ratio, look, t, null);
         frame.getContext('2d')!.drawImage(canvas, 0, 0);
         frames.push(frame);
       }
@@ -184,7 +202,8 @@ export async function soundStickerVideo(
     const writeFrames = async () => {
       for (let f = 0; f < frames; f++) {
         throwIfAborted(signal);
-        drawStickerFrame(ctx, STICKER_SIDE, outlined, art.ratio, look, f / FPS, background);
+        const t = f / FPS;
+        drawStickerFrame(ctx, STICKER_SIDE, pictureAt(outlined, art.fps, t), art.ratio, look, t, background);
         await video.add(f / FPS, 1 / FPS);
         onProgress((f + 1) / frames);
       }
@@ -229,4 +248,66 @@ export async function readSoundFile(file: File): Promise<AudioBuffer> {
   }
   const { readVideoSound } = await import('./flipbookVideo');
   return readVideoSound(file, 0, Math.min(duration, READ_SECONDS));
+}
+
+/** Longest video moment for a moving sticker, and its frames per second. */
+export const MOMENT_MAX_SECONDS = 4;
+export const MOMENT_FPS = 12;
+/** Longest side of a video moment's frames (they're drawn at most about 440 px). */
+const MOMENT_SIDE = 480;
+
+/** A video's length in seconds. */
+export async function videoLength(file: File): Promise<number> {
+  const { ALL_FORMATS, BlobSource, Input } = await import('mediabunny');
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    return await input.computeDuration();
+  } finally {
+    input.dispose();
+  }
+}
+
+/** The frames of `length` seconds of a video from `from`, as sticker art. */
+export async function videoMoment(
+  file: File,
+  from: number,
+  length: number,
+  onProgress: (p: number) => void,
+  signal: AbortSignal,
+): Promise<StickerArt> {
+  const { cutVideo } = await import('./flipbookVideo');
+  const shots = await cutVideo(
+    file,
+    from,
+    from + length,
+    MOMENT_FPS,
+    (done, total) => onProgress(done / total),
+    signal,
+  );
+  if (shots.length === 0) throw new Error("Couldn't read that part of the video");
+  const pictures: HTMLCanvasElement[] = [];
+  for (const shot of shots) {
+    const bitmap = await createImageBitmap(shot.blob);
+    const k = Math.min(1, MOMENT_SIDE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * k));
+    canvas.height = Math.max(1, Math.round(bitmap.height * k));
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    pictures.push(canvas);
+  }
+  return { pictures, ratio: pictures[0]!.width / pictures[0]!.height, fps: MOMENT_FPS };
+}
+
+/** A sticker pack's 96 × 96 tray icon (PNG), from its first sticker. */
+export async function trayIcon(art: StickerArt, look: StickerLook): Promise<Blob> {
+  const plain = { ...look, motion: 'none' as const, caption: '' };
+  const big = squareCanvas();
+  const outlined = artFor({ ...art, pictures: art.pictures.slice(0, 1) }, plain, STICKER_SIDE);
+  drawStickerFrame(big.ctx, STICKER_SIDE, outlined[0]!, art.ratio, plain, 0, null);
+  const icon = squareCanvas(96);
+  icon.ctx.imageSmoothingQuality = 'high';
+  icon.ctx.drawImage(big.canvas, 0, 0, 96, 96);
+  big.canvas.width = big.canvas.height = 0;
+  return canvasToBlob(icon.canvas, 'image/png');
 }

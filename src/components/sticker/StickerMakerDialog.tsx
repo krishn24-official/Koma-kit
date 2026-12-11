@@ -1,15 +1,12 @@
 import {
+  Brush,
+  Clapperboard,
   Download,
-  FileAudio,
   ImagePlus,
-  Mic,
-  Pause,
-  Play,
+  Layers,
   Scissors,
   Share2,
   Smile,
-  Square,
-  Trash2,
   Undo2,
   X,
 } from 'lucide-react';
@@ -25,7 +22,6 @@ import { CUTOUT_MODELS, cutoutModelMb, type CutoutKind } from '@/constants/cutou
 import { canShareFiles } from '@/hooks/useExport';
 import { useCutoutKind } from '@/hooks/useCutoutKind';
 import { useUiStore } from '@/store/useUiStore';
-import { ACCEPTED_AUDIO } from '@/utils/audio';
 import { cn } from '@/utils/cn';
 import { downloadBlob } from '@/utils/download';
 import { loadImage } from '@/utils/media';
@@ -34,17 +30,18 @@ import {
   drawStickerFrame,
   MOTIONS,
   MOTION_SECONDS,
-  SOUND_MAX_SECONDS,
-  SOUND_START_SECONDS,
   START_LOOK,
   STICKER_SIDE,
   trimPicture,
   type StickerLook,
 } from '@/utils/sticker';
 import type { StickerArt } from '@/utils/stickerExport';
-import { formatTime } from '@/utils/timeline';
+import { StickerPack } from './StickerPack';
+import { StickerSound, type StickerSoundPick } from './StickerSound';
+import { StickerTouchUp } from './StickerTouchUp';
 
 type Kind = 'still' | 'moving' | 'sound';
+type View = 'single' | 'pack' | 'touchup';
 
 const KINDS: ReadonlyArray<{ value: Kind; label: string }> = [
   { value: 'still', label: 'Still' },
@@ -66,41 +63,52 @@ const CUT_KINDS: ReadonlyArray<{ value: CutoutKind; label: string }> = [
 
 const SWATCHES = ['#ffffff', '#111111', '#facc15', '#22c55e', '#38bdf8', '#f472b6', '#ef4444'];
 
-/** Recording formats to try, best first (WebM on Android Chrome, MP4 on Safari). */
-const RECORD_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
-const canRecord = () =>
-  typeof MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
+/** Longest side of the picture worked on (cut-out, touch up). */
+const WORK_SIDE = 1600;
 
-interface Sound {
-  buffer: AudioBuffer;
-  name: string;
+/** A video a moment is taken from. `art` is null until that part is read. */
+interface VideoPick {
+  file: File;
+  duration: number;
+  from: number;
+  length: number;
+  art: StickerArt | null;
 }
 
 const isAbort = (error: unknown) => error instanceof DOMException && error.name === 'AbortError';
 
-/** Makes WhatsApp stickers: still or moving WebP, or a short clip with sound. */
+const copyCanvas = (source: HTMLCanvasElement | HTMLImageElement, k = 1) => {
+  const width = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
+  const height = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+  const out = document.createElement('canvas');
+  out.width = Math.max(1, Math.round(width * k));
+  out.height = Math.max(1, Math.round(height * k));
+  out.getContext('2d')!.drawImage(source, 0, 0, out.width, out.height);
+  return out;
+};
+
+/** Makes WhatsApp stickers: still or moving WebP, a clip with sound, or a whole pack. */
 export function StickerMakerDialog() {
   const open = useUiStore((s) => s.stickerMaker);
-  const [picture, setPicture] = useState<HTMLImageElement | null>(null);
-  const [cutout, setCutout] = useState<HTMLCanvasElement | null>(null);
+  const [view, setView] = useState<View>('single');
+  /** The picture as chosen, at the working size. */
+  const [base, setBase] = useState<HTMLCanvasElement | null>(null);
+  /** The picture being made into a sticker (background removed, touched up). */
+  const [working, setWorking] = useState<HTMLCanvasElement | null>(null);
+  const [removed, setRemoved] = useState(false);
+  const [video, setVideo] = useState<VideoPick | null>(null);
   const [look, setLook] = useState<StickerLook>(START_LOOK);
   const [kind, setKind] = useState<Kind>('still');
-  const [sound, setSound] = useState<Sound | null>(null);
-  const [from, setFrom] = useState(0);
-  const [length, setLength] = useState(SOUND_START_SECONDS);
+  const [sound, setSound] = useState<StickerSoundPick | null>(null);
   const [background, setBackground] = useState('#ffffff');
-  const [recording, setRecording] = useState<{ recorder: MediaRecorder; at: number } | null>(null);
-  const [elapsed, setElapsed] = useState(0);
-  const [playing, setPlaying] = useState(false);
   const [busy, setBusy] = useState('');
   const [fontReady, setFontReady] = useState(0);
   const cut = useCutoutKind();
   const [canShare] = useState(canShareFiles);
   const pictureRef = useRef<HTMLInputElement>(null);
-  const soundRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef<HTMLCanvasElement>(null);
   const controllerRef = useRef(new AbortController());
-  const audioRef = useRef<{ context: AudioContext; node: AudioBufferSourceNode } | null>(null);
 
   const update = (change: Partial<StickerLook>) => setLook((l) => ({ ...l, ...change }));
 
@@ -114,14 +122,15 @@ export function StickerMakerDialog() {
   }, [open]);
 
   const art = useMemo<StickerArt | null>(() => {
-    const source = cutout ?? picture;
-    if (!source) return null;
-    const trimmed = cutout ? trimPicture(cutout) : trimPicture(source);
-    return { picture: trimmed, ratio: trimmed.width / trimmed.height };
-  }, [picture, cutout]);
+    if (video) return video.art;
+    if (!working) return null;
+    const trimmed = trimPicture(working);
+    return { pictures: [trimmed], ratio: trimmed.width / trimmed.height, fps: 1 };
+  }, [video, working]);
 
-  // Outlined picture for the preview (redone only when the look of the picture changes).
-  const [outlined, setOutlined] = useState<HTMLCanvasElement | null>(null);
+  // Outlined pictures for the preview (redone only when the picture's look changes).
+  const [outlined, setOutlined] = useState<HTMLCanvasElement[] | null>(null);
+  const hasCaption = look.caption.trim() !== '';
   useEffect(() => {
     if (!art) {
       setOutlined(null);
@@ -134,12 +143,13 @@ export function StickerMakerDialog() {
     return () => {
       cancelled = true;
     };
-    // Only what changes the outlined picture's size or colour.
+    // Only what changes the outlined pictures' size or colour.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [art, look.outline, look.outlineColor, look.caption.trim() === '', look.captionAt]);
+  }, [art, look.outline, look.outlineColor, hasCaption, look.captionAt]);
 
-  // The preview plays the movement (and, with sound, as long as the clip).
-  const moving = kind !== 'still' && look.motion !== 'none';
+  // The preview plays the movement or the video moment.
+  const isVideo = (art?.pictures.length ?? 0) > 1;
+  const moving = kind !== 'still' && (look.motion !== 'none' || isVideo);
   useEffect(() => {
     const canvas = previewRef.current;
     if (!canvas || !outlined || !art) return;
@@ -147,52 +157,22 @@ export function StickerMakerDialog() {
     const ctx = canvas.getContext('2d')!;
     const fill = kind === 'sound' ? background : null;
     const shown = kind === 'still' ? { ...look, motion: 'none' as const } : look;
+    const at = (t: number) =>
+      outlined[Math.floor(t * art.fps + 1e-6) % outlined.length] ?? outlined[0]!;
     if (!moving) {
-      drawStickerFrame(ctx, STICKER_SIDE, outlined, art.ratio, shown, 0, fill);
+      drawStickerFrame(ctx, STICKER_SIDE, outlined[0]!, art.ratio, shown, 0, fill);
       return;
     }
     let frame = 0;
     const start = performance.now();
     const tick = (now: number) => {
-      drawStickerFrame(ctx, STICKER_SIDE, outlined, art.ratio, shown, (now - start) / 1000, fill);
+      const t = (now - start) / 1000;
+      drawStickerFrame(ctx, STICKER_SIDE, at(t), art.ratio, shown, t, fill);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [outlined, art, look, kind, background, moving, fontReady]);
-
-  // Recording clock; stops by itself at the longest clip.
-  useEffect(() => {
-    if (!recording) return;
-    const timer = window.setInterval(() => {
-      const seconds = (performance.now() - recording.at) / 1000;
-      setElapsed(seconds);
-      if (seconds >= SOUND_MAX_SECONDS && recording.recorder.state === 'recording') {
-        recording.recorder.stop();
-      }
-    }, 200);
-    return () => window.clearInterval(timer);
-  }, [recording]);
-
-  const stopSound = () => {
-    const playingNow = audioRef.current;
-    audioRef.current = null;
-    setPlaying(false);
-    if (!playingNow) return;
-    try {
-      playingNow.node.stop();
-    } catch {
-      // Already ended.
-    }
-    void playingNow.context.close().catch(() => undefined);
-  };
-
-  // Closing stops the microphone and the sound.
-  useEffect(() => {
-    if (open) return;
-    if (recording?.recorder.state === 'recording') recording.recorder.stop();
-    stopSound();
-  }, [open, recording]);
+  }, [outlined, art, look, kind, background, moving, fontReady, view]);
 
   useEffect(() => {
     if (!open) return;
@@ -214,15 +194,68 @@ export function StickerMakerDialog() {
     const url = URL.createObjectURL(file);
     try {
       const image = await loadImage(url).finally(() => URL.revokeObjectURL(url));
-      setPicture(image);
-      setCutout(null);
+      const k = Math.min(1, WORK_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
+      const picture = copyCanvas(image, k);
+      setBase(picture);
+      setWorking(copyCanvas(picture));
+      setRemoved(false);
+      setVideo(null);
+      setView('single');
     } catch {
       showToast("Couldn't open that picture. Try a JPG or PNG", 'error');
     }
   };
 
+  const loadVideo = async (file: File) => {
+    setBusy('Opening the video…');
+    try {
+      const { videoLength } = await import('@/utils/stickerExport');
+      const duration = await videoLength(file);
+      if (!(duration > 0.2)) throw new Error('too short');
+      setVideo({ file, duration, from: 0, length: Math.min(2, duration), art: null });
+      setBase(null);
+      setWorking(null);
+      setView('single');
+      if (kind === 'still') setKind('moving');
+      if (look.motion !== 'none') update({ motion: 'none' });
+    } catch (error) {
+      console.error(error);
+      showToast("Couldn't open that video. Try an MP4", 'error');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const takeMoment = async () => {
+    if (!video) return;
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    const cancel = () => controller.abort();
+    setBusy('Reading that part of the video…');
+    setVideoExport({ progress: 0, cancel });
+    try {
+      const { videoMoment } = await import('@/utils/stickerExport');
+      const moment = await videoMoment(
+        video.file,
+        video.from,
+        video.length,
+        (progress) => setVideoExport({ progress, cancel }),
+        controller.signal,
+      );
+      setVideo((v) => (v ? { ...v, art: moment } : v));
+    } catch (error) {
+      if (!isAbort(error)) {
+        console.error(error);
+        showToast(error instanceof Error ? error.message : "Couldn't read the video", 'error');
+      }
+    } finally {
+      setVideoExport(null);
+      setBusy('');
+    }
+  };
+
   const removeBackground = async () => {
-    if (!picture) return;
+    if (!base) return;
     if (
       !cut.saved &&
       !window.confirm(
@@ -234,7 +267,8 @@ export function StickerMakerDialog() {
     setBusy('Removing the background…');
     try {
       const { cutOut, keptShare } = await import('@/utils/autoCutout');
-      const result = await cutOut(cut.kind, picture, 1600, (f) =>
+      const image = await loadImage(base.toDataURL('image/png'));
+      const result = await cutOut(cut.kind, image, WORK_SIDE, (f) =>
         setBusy(`Downloading the background remover… ${Math.round(f * 100)}%`),
       );
       void cut.recheck();
@@ -247,7 +281,8 @@ export function StickerMakerDialog() {
         );
         return;
       }
-      setCutout(result);
+      setWorking(copyCanvas(result, base.width / result.width));
+      setRemoved(true);
     } catch (error) {
       console.error(error);
       showToast("Couldn't remove the background", 'error');
@@ -256,90 +291,16 @@ export function StickerMakerDialog() {
     }
   };
 
-  const takeSound = (buffer: AudioBuffer, name: string) => {
-    if (buffer.duration < 0.2) {
-      showToast('That sound is too short', 'error');
-      return;
-    }
-    stopSound();
-    setSound({ buffer, name });
-    setFrom(0);
-    setLength(Math.min(SOUND_START_SECONDS, buffer.duration));
-  };
-
-  const loadSound = async (file: File) => {
-    setBusy('Reading the sound…');
-    try {
-      const { readSoundFile } = await import('@/utils/stickerExport');
-      takeSound(await readSoundFile(file), file.name);
-    } catch (error) {
-      console.error(error);
-      showToast(
-        error instanceof Error && error.message === 'This video has no sound'
-          ? error.message
-          : "Couldn't read that sound. Try MP3, M4A, WAV or an MP4 video",
-        'error',
-      );
-    } finally {
-      setBusy('');
-    }
-  };
-
-  const startRecording = async () => {
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      showToast('Microphone blocked. Allow it in the browser settings', 'error');
-      return;
-    }
-    stopSound();
-    const mimeType = RECORD_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
-    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-    const chunks: Blob[] = [];
-    recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) chunks.push(event.data);
-    };
-    recorder.onstop = () => {
-      stream.getTracks().forEach((track) => track.stop());
-      setRecording(null);
-      const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' });
-      if (blob.size === 0) return;
-      void import('@/utils/audio')
-        .then(({ decodeAudioFile }) => decodeAudioFile(blob))
-        .then((buffer) => takeSound(buffer, 'My voice'))
-        .catch(() => showToast("Couldn't read the recording", 'error'));
-    };
-    recorder.start();
-    setElapsed(0);
-    setRecording({ recorder, at: performance.now() });
-  };
-
-  const clipLength = sound ? Math.min(length, sound.buffer.duration - from) : 0;
-
-  const playSound = () => {
-    if (!sound) return;
-    stopSound();
-    const context = new AudioContext();
-    const node = context.createBufferSource();
-    node.buffer = sound.buffer;
-    node.connect(context.destination);
-    node.onended = () => {
-      if (audioRef.current?.node === node) stopSound();
-    };
-    node.start(0, from, clipLength);
-    audioRef.current = { context, node };
-    setPlaying(true);
-  };
+  const clipLength = sound ? Math.min(sound.length, sound.buffer.duration - sound.from) : 0;
 
   /** Makes the file for the chosen kind. */
   const make = async (signal: AbortSignal): Promise<{ file: File; note: string | null }> => {
     const exporter = await import('@/utils/stickerExport');
+    const cancel = () => controllerRef.current.abort();
     if (kind === 'still') {
       const blob = await exporter.stillSticker(art!, look);
       return { file: new File([blob], 'sticker.webp', { type: 'image/webp' }), note: null };
     }
-    const cancel = () => controllerRef.current.abort();
     if (kind === 'moving') {
       const blob = await exporter.movingSticker(
         art!,
@@ -352,7 +313,7 @@ export function StickerMakerDialog() {
     const { blob, warning } = await exporter.soundStickerVideo(
       art!,
       look,
-      { buffer: sound!.buffer, from, length: clipLength },
+      { buffer: sound!.buffer, from: sound!.from, length: clipLength },
       background,
       (progress) => setVideoExport({ progress, cancel }),
       signal,
@@ -364,7 +325,6 @@ export function StickerMakerDialog() {
     if (!art) return;
     const controller = new AbortController();
     controllerRef.current = controller;
-    stopSound();
     setBusy(kind === 'still' ? 'Making the sticker…' : 'Making it… this can take a moment');
     try {
       const { file, note } = await make(controller.signal);
@@ -377,6 +337,7 @@ export function StickerMakerDialog() {
             ? 'Clip saved. In WhatsApp: Stickers → Create sticker → pick this video'
             : `Sticker saved (${Math.ceil(file.size / 1024)} KB)`,
           'success',
+          file,
         );
       } else {
         try {
@@ -399,9 +360,10 @@ export function StickerMakerDialog() {
     }
   };
 
-  const needsMotion = kind === 'moving' && look.motion === 'none';
+  const needsMotion = kind === 'moving' && look.motion === 'none' && !isVideo;
   const needsSound = kind === 'sound' && !sound;
-  const ready = !!art && !busy && !recording && !needsMotion && !needsSound;
+  const ready = !!art && !busy && !needsMotion && !needsSound && view === 'single';
+  const started = !!base || !!video;
 
   return (
     <div
@@ -419,13 +381,25 @@ export function StickerMakerDialog() {
         <div className="flex shrink-0 items-center justify-between border-b border-neutral-800 px-4 py-3">
           <h2 id="sticker-maker-title" className="flex items-center gap-2 font-semibold">
             <Smile className="size-5 text-brand-400" aria-hidden />
-            Sticker maker
+            {view === 'pack' ? 'Sticker pack' : 'Sticker maker'}
           </h2>
           <IconButton label="Close" icon={<X />} onClick={close} disabled={!!busy} />
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
-          {!picture ? (
+          {view === 'pack' ? (
+            <StickerPack look={look} canShare={canShare} onBack={() => setView('single')} />
+          ) : view === 'touchup' && working && base ? (
+            <StickerTouchUp
+              working={working}
+              base={base}
+              onCancel={() => setView('single')}
+              onDone={(edited) => {
+                setWorking(edited);
+                setView('single');
+              }}
+            />
+          ) : !started ? (
             <div className="space-y-2">
               <Button
                 fullWidth
@@ -435,8 +409,24 @@ export function StickerMakerDialog() {
               >
                 Choose a picture
               </Button>
-              <p className="text-center text-xs text-neutral-500">
+              <p className="pb-2 text-center text-xs text-neutral-500">
                 A character, a face, a pet… The background can be removed next.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  icon={<Clapperboard />}
+                  disabled={!!busy}
+                  onClick={() => videoRef.current?.click()}
+                >
+                  From a video
+                </Button>
+                <Button icon={<Layers />} disabled={!!busy} onClick={() => setView('pack')}>
+                  Make a pack
+                </Button>
+              </div>
+              <p className="text-center text-xs text-neutral-500">
+                A video gives a moving sticker from a few seconds of it. A pack makes up to 30
+                stickers at once.
               </p>
             </div>
           ) : (
@@ -447,60 +437,88 @@ export function StickerMakerDialog() {
                 value={kind}
                 onChange={(next) => {
                   setKind(next);
-                  if (next === 'moving' && look.motion === 'none') update({ motion: 'bounce' });
+                  if (next === 'moving' && look.motion === 'none' && !video) {
+                    update({ motion: 'bounce' });
+                  }
                 }}
               />
-              <div
-                className={cn(
-                  'mx-auto w-full max-w-64 overflow-hidden rounded-xl border border-neutral-800',
-                  kind !== 'sound' &&
-                    'bg-[repeating-conic-gradient(#3f3f46_0_25%,#27272a_0_50%)] bg-[length:24px_24px]',
-                )}
-              >
-                <canvas
-                  ref={previewRef}
-                  aria-label="Sticker preview"
-                  className="block aspect-square w-full"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  size="sm"
-                  icon={<ImagePlus />}
-                  disabled={!!busy}
-                  onClick={() => pictureRef.current?.click()}
+              {art ? (
+                <div
+                  className={cn(
+                    'mx-auto w-full max-w-64 overflow-hidden rounded-xl border border-neutral-800',
+                    kind !== 'sound' &&
+                      'bg-[repeating-conic-gradient(#3f3f46_0_25%,#27272a_0_50%)] bg-[length:24px_24px]',
+                  )}
                 >
-                  Another picture
-                </Button>
-                {cutout ? (
-                  <Button
-                    size="sm"
-                    icon={<Undo2 />}
-                    disabled={!!busy}
-                    onClick={() => setCutout(null)}
-                  >
-                    Keep background
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    icon={<Scissors />}
-                    disabled={!!busy}
-                    onClick={() => void removeBackground()}
-                  >
-                    Remove background
-                  </Button>
-                )}
-              </div>
-              {!cutout && (
-                <SegmentedControl
-                  ariaLabel="Kind of picture"
-                  options={CUT_KINDS}
-                  value={cut.kind}
-                  onChange={cut.setKind}
+                  <canvas
+                    ref={previewRef}
+                    aria-label="Sticker preview"
+                    className="block aspect-square w-full"
+                  />
+                </div>
+              ) : null}
+
+              {video ? (
+                <VideoMoment
+                  video={video}
+                  busy={!!busy}
+                  onChange={(change) => setVideo((v) => (v ? { ...v, ...change, art: null } : v))}
+                  onTake={() => void takeMoment()}
+                  onOther={() => videoRef.current?.click()}
                 />
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      size="sm"
+                      icon={<ImagePlus />}
+                      disabled={!!busy}
+                      onClick={() => pictureRef.current?.click()}
+                    >
+                      Another picture
+                    </Button>
+                    {removed ? (
+                      <Button
+                        size="sm"
+                        icon={<Undo2 />}
+                        disabled={!!busy}
+                        onClick={() => {
+                          setWorking(copyCanvas(base!));
+                          setRemoved(false);
+                        }}
+                      >
+                        Keep background
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        icon={<Scissors />}
+                        disabled={!!busy}
+                        onClick={() => void removeBackground()}
+                      >
+                        Remove background
+                      </Button>
+                    )}
+                  </div>
+                  {!removed && (
+                    <SegmentedControl
+                      ariaLabel="Kind of picture"
+                      options={CUT_KINDS}
+                      value={cut.kind}
+                      onChange={cut.setKind}
+                    />
+                  )}
+                  <Button
+                    size="sm"
+                    fullWidth
+                    icon={<Brush />}
+                    disabled={!!busy}
+                    onClick={() => setView('touchup')}
+                  >
+                    Touch up by hand (erase or bring back)
+                  </Button>
+                </>
               )}
 
               <div className="space-y-3 rounded-lg border border-neutral-800 p-3">
@@ -533,7 +551,7 @@ export function StickerMakerDialog() {
                     />
                   )}
                 </Field>
-                {look.caption.trim() && (
+                {hasCaption && (
                   <>
                     <SegmentedControl
                       ariaLabel="Caption place"
@@ -575,7 +593,7 @@ export function StickerMakerDialog() {
                       </button>
                     ))}
                   </div>
-                  {kind === 'moving' && look.motion !== 'none' && (
+                  {kind === 'moving' && look.motion !== 'none' && !isVideo && (
                     <p className="text-xs text-neutral-500">
                       Plays every {MOTION_SECONDS[look.motion]} s, over and over.
                     </p>
@@ -584,110 +602,16 @@ export function StickerMakerDialog() {
               )}
 
               {kind === 'sound' && (
-                <div className="space-y-3 rounded-lg border border-neutral-800 p-3">
-                  <p className="text-sm font-medium text-neutral-200">Sound</p>
-                  {recording ? (
-                    <div className="space-y-2">
-                      <p className="flex items-center gap-2 text-sm text-neutral-200">
-                        <span
-                          className="size-2.5 animate-pulse rounded-full bg-red-500"
-                          aria-hidden
-                        />
-                        Recording {formatTime(elapsed)} (up to {SOUND_MAX_SECONDS} s)
-                      </p>
-                      <Button
-                        variant="primary"
-                        fullWidth
-                        icon={<Square />}
-                        onClick={() => recording.recorder.stop()}
-                      >
-                        Stop
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2">
-                      {canRecord() && (
-                        <Button
-                          size="sm"
-                          icon={<Mic />}
-                          disabled={!!busy}
-                          onClick={() => void startRecording()}
-                        >
-                          Record my voice
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        icon={<FileAudio />}
-                        disabled={!!busy}
-                        onClick={() => soundRef.current?.click()}
-                      >
-                        Sound or video
-                      </Button>
-                    </div>
-                  )}
-                  {sound && !recording && (
-                    <>
-                      <div className="flex items-center gap-2">
-                        <IconButton
-                          label={playing ? 'Stop the sound' : 'Play the sound'}
-                          icon={playing ? <Pause /> : <Play />}
-                          onClick={playing ? stopSound : playSound}
-                        />
-                        <span className="min-w-0 flex-1 truncate text-sm text-neutral-300">
-                          {sound.name} · {formatTime(sound.buffer.duration)}
-                        </span>
-                        <IconButton
-                          label="Remove the sound"
-                          icon={<Trash2 />}
-                          onClick={() => {
-                            stopSound();
-                            setSound(null);
-                          }}
-                        />
-                      </div>
-                      {sound.buffer.duration > 0.6 && (
-                        <Slider
-                          label="Starts at"
-                          value={from}
-                          min={0}
-                          max={Math.max(0, sound.buffer.duration - 0.5)}
-                          step={0.1}
-                          formatValue={(v) => `${v.toFixed(1)} s`}
-                          onChange={(v) => {
-                            stopSound();
-                            setFrom(v);
-                          }}
-                        />
-                      )}
-                      <Slider
-                        label="Length"
-                        value={Math.min(length, Math.max(0.5, sound.buffer.duration - from))}
-                        min={0.5}
-                        max={Math.max(0.5, Math.min(SOUND_MAX_SECONDS, sound.buffer.duration - from))}
-                        step={0.1}
-                        formatValue={(v) => `${v.toFixed(1)} s`}
-                        onChange={(v) => {
-                          stopSound();
-                          setLength(v);
-                        }}
-                      />
-                    </>
-                  )}
-                  <ColorPicker
-                    label="Background"
-                    value={background}
-                    onChange={setBackground}
-                    swatches={SWATCHES}
-                  />
-                  <div className="rounded-lg bg-neutral-950 p-3 text-xs leading-relaxed text-neutral-400">
-                    <p className="mb-1 font-medium text-neutral-200">Making it a sound sticker</p>
-                    WhatsApp makes sound stickers in its own sticker editor, from a video. Save or
-                    share this clip, then in WhatsApp open a chat → emoji → Stickers →{' '}
-                    <b>Create sticker</b> → pick the clip → keep its sound. Sound stickers are
-                    still reaching phones, so your WhatsApp may not have them yet.
-                  </div>
-                </div>
+                <StickerSound
+                  sound={sound}
+                  onChange={setSound}
+                  background={background}
+                  onBackground={setBackground}
+                  video={video ? { file: video.file, from: video.from, length: video.length } : null}
+                  busy={!!busy}
+                  setBusy={setBusy}
+                  swatches={SWATCHES}
+                />
               )}
             </>
           )}
@@ -699,24 +623,24 @@ export function StickerMakerDialog() {
             }}
           />
           <HiddenFileInput
-            ref={soundRef}
-            accept={`${ACCEPTED_AUDIO},video/*`}
+            ref={videoRef}
+            accept="video/*"
             onFiles={(files) => {
-              if (files[0]) void loadSound(files[0]);
+              if (files[0]) void loadVideo(files[0]);
             }}
           />
         </div>
 
-        {picture && (
+        {started && view === 'single' && (
           <div className="shrink-0 space-y-2 border-t border-neutral-800 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {busy && (
               <p className="text-center text-sm text-neutral-400" aria-live="polite">
                 {busy}
               </p>
             )}
-            {(needsMotion || needsSound) && !busy && (
+            {!busy && (needsMotion || needsSound || !art) && (
               <p className="text-center text-sm text-neutral-400">
-                {needsMotion ? 'Pick a movement' : 'Add a sound'}
+                {!art ? 'Pick the part of the video' : needsMotion ? 'Pick a movement' : 'Add a sound'}
               </p>
             )}
             <div className="flex gap-2">
@@ -750,6 +674,65 @@ export function StickerMakerDialog() {
             </p>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** Which few seconds of the video become the sticker. */
+function VideoMoment({
+  video,
+  busy,
+  onChange,
+  onTake,
+  onOther,
+}: {
+  video: VideoPick;
+  busy: boolean;
+  onChange: (change: Partial<Pick<VideoPick, 'from' | 'length'>>) => void;
+  onTake: () => void;
+  onOther: () => void;
+}) {
+  const maxLength = Math.min(4, video.duration - video.from);
+  return (
+    <div className="space-y-3 rounded-lg border border-neutral-800 p-3">
+      <p className="text-sm font-medium text-neutral-200">Part of the video</p>
+      {video.duration > 0.6 && (
+        <Slider
+          label="Starts at"
+          value={video.from}
+          min={0}
+          max={Math.max(0, video.duration - 0.3)}
+          step={0.1}
+          formatValue={(v) => `${v.toFixed(1)} s`}
+          onChange={(from) =>
+            onChange({ from, length: Math.max(0.3, Math.min(video.length, video.duration - from)) })
+          }
+        />
+      )}
+      {maxLength > 0.3 && (
+        <Slider
+          label="Length"
+          value={Math.min(video.length, maxLength)}
+          min={0.3}
+          max={maxLength}
+          step={0.1}
+          formatValue={(v) => `${v.toFixed(1)} s`}
+          onChange={(length) => onChange({ length })}
+        />
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <Button size="sm" icon={<Clapperboard />} disabled={busy} onClick={onOther}>
+          Another video
+        </Button>
+        <Button
+          size="sm"
+          variant={video.art ? 'secondary' : 'primary'}
+          disabled={busy || !!video.art}
+          onClick={onTake}
+        >
+          {video.art ? 'Using this part' : 'Use this part'}
+        </Button>
       </div>
     </div>
   );

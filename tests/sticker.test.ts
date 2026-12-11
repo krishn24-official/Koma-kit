@@ -10,6 +10,7 @@ import {
   START_LOOK,
   STICKER_SIDE,
 } from '@/utils/sticker';
+import { pictureAt, roundSeconds } from '@/utils/stickerExport';
 import { animatedWebp, webpFrameData } from '@/utils/webpAnim';
 
 const fixture = (name: string) =>
@@ -162,5 +163,27 @@ describe('sticker layout', () => {
     const solid = (x: number, y: number) => (x >= 3 && x <= 5 && y >= 2 && y <= 7 ? 255 : 0);
     expect(solidBounds(solid, 10, 10)).toEqual({ x: 3, y: 2, w: 3, h: 6 });
     expect(solidBounds(() => 0, 10, 10)).toBeNull();
+  });
+});
+
+describe('video moment stickers', () => {
+  const frames = ['a', 'b', 'c', 'd'];
+  it('shows each frame for its share of a second, then starts over', () => {
+    expect([0, 0.24, 0.25, 0.5, 0.99, 1, 1.3].map((t) => pictureAt(frames, 4, t))).toEqual([
+      'a',
+      'a',
+      'b',
+      'c',
+      'd',
+      'a',
+      'b',
+    ]);
+  });
+
+  it('plays the whole moment as one round, or one round of the movement', () => {
+    const fake = {} as HTMLCanvasElement;
+    const look = { ...START_LOOK, motion: 'bounce' as const };
+    expect(roundSeconds({ pictures: [fake, fake, fake], ratio: 1, fps: 12 }, look)).toBe(0.25);
+    expect(roundSeconds({ pictures: [fake], ratio: 1, fps: 1 }, look)).toBe(0.8);
   });
 });
