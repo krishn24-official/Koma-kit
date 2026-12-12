@@ -34,6 +34,7 @@ const SHAPES = [
   { value: 'fit', label: 'Fit' },
   { value: '9:16', label: '9:16' },
   { value: '1:1', label: '1:1' },
+  { value: '4:5', label: '4:5' },
   { value: '16:9', label: '16:9' },
 ] as const;
 

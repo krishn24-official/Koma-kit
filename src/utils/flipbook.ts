@@ -7,7 +7,7 @@
  * the MP4 and the GIF.
  */
 
-export type FlipShape = 'fit' | '9:16' | '1:1' | '16:9';
+export type FlipShape = 'fit' | '9:16' | '4:5' | '1:1' | '16:9';
 export type FlipPaper = 'white' | 'cream';
 
 export interface FlipLook {
@@ -42,6 +42,7 @@ const PAPER: Record<FlipPaper, { face: string; edge: string; line: string }> = {
 
 export const SHAPE_RATIO: Record<Exclude<FlipShape, 'fit'>, number> = {
   '9:16': 9 / 16,
+  '4:5': 4 / 5,
   '1:1': 1,
   '16:9': 16 / 9,
 };

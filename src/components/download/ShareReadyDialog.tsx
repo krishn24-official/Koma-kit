@@ -43,8 +43,11 @@ export function ShareReadyDialog() {
 
   if (!file) return null;
   const close = () => setFile(null);
+  // Several videos are the same video in several sizes; several pictures are slides.
+  const videos = many && files.every((f) => f.type.startsWith('video/') || f.type === 'image/gif');
+  const item = videos ? 'video' : 'picture';
   const kind = many
-    ? `${files.length} pictures`
+    ? `${files.length} ${videos ? (files.every((f) => f.type === 'image/gif') ? 'GIFs' : 'videos') : 'pictures'}`
     : file.type.startsWith('video/')
       ? 'video'
       : file.type === 'image/gif'
@@ -95,29 +98,46 @@ export function ShareReadyDialog() {
         </div>
         <p className="mb-4 text-sm text-neutral-400">
           {many
-            ? 'Save each one, then post them in this order. Or share them all at once.'
+            ? videos
+              ? 'One for each size. Save the ones you need, or share them all at once.'
+              : 'Save each one, then post them in this order. Or share them all at once.'
             : 'Tap Share to send it to X, Instagram or any app.'}
         </p>
 
         {many ? (
           <>
-            <ul className="mb-3 min-h-0 space-y-2 overflow-y-auto" aria-label="Pictures">
+            <ul
+              className="mb-3 min-h-0 space-y-2 overflow-y-auto"
+              aria-label={videos ? 'Videos' : 'Pictures'}
+            >
               {files.map((f, i) => (
                 <li key={f.name} className="flex items-center gap-3">
                   <span className="w-5 shrink-0 text-center text-sm font-semibold text-neutral-400 tabular-nums">
                     {i + 1}
                   </span>
-                  <img
-                    src={previews[i]}
-                    alt=""
-                    className="h-12 w-16 shrink-0 rounded border border-neutral-700 bg-neutral-800 object-contain"
-                  />
-                  <span className="min-w-0 flex-1 truncate text-sm text-neutral-300">{f.name}</span>
+                  {f.type.startsWith('video/') ? (
+                    <video
+                      src={previews[i]}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      className="h-12 w-16 shrink-0 rounded border border-neutral-700 bg-neutral-800 object-contain"
+                    />
+                  ) : (
+                    <img
+                      src={previews[i]}
+                      alt=""
+                      className="h-12 w-16 shrink-0 rounded border border-neutral-700 bg-neutral-800 object-contain"
+                    />
+                  )}
+                  <span className="line-clamp-2 min-w-0 flex-1 text-sm break-all text-neutral-300">
+                    {f.name}
+                  </span>
                   <Button
                     size="sm"
                     icon={saved.has(i) ? <RotateCw /> : <Download />}
                     onClick={() => save(i)}
-                    aria-label={`Save picture ${i + 1}`}
+                    aria-label={`Save ${item} ${i + 1}`}
                   >
                     {saved.has(i) ? 'Again' : 'Save'}
                   </Button>

@@ -23,6 +23,7 @@ export function ExportProgress() {
             Creating video… <span className="tabular-nums">{percent}%</span>
           </h2>
         </div>
+        {videoExport.label && <p className="text-sm text-neutral-300">{videoExport.label}</p>}
         <div
           className="h-2 overflow-hidden rounded-full bg-neutral-800"
           role="progressbar"

@@ -3,13 +3,16 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { VideoSizePicker } from '@/components/ui/VideoSizePicker';
 import { canShareFiles } from '@/hooks/useExport';
 import { useFlipbookStore } from '@/store/useFlipbookStore';
 import { useUiStore } from '@/store/useUiStore';
-import { downloadBlob, sanitizeFileName } from '@/utils/download';
-import { flipDuration, flipVideoSize, frameRatio } from '@/utils/flipbook';
+import { sanitizeFileName } from '@/utils/download';
+import { flipDuration, flipVideoSize, frameRatio, type FlipShape } from '@/utils/flipbook';
 import { formatBytes, X_GIF_LIMIT_BYTES } from '@/utils/gifSize';
+import { saveVideos } from '@/utils/saveVideos';
 import { formatTime } from '@/utils/timeline';
+import { orderedShapes, overallProgress, shapeFileName, type SizeChoice } from '@/utils/videoSizes';
 
 const FORMATS = [
   { value: 'mp4', label: 'MP4', hint: 'Video' },
@@ -41,59 +44,68 @@ export function FlipbookDownloadOptions({ onDone }: { onDone: () => void }) {
   const update = useFlipbookStore((s) => s.updateOptions);
   const [busy, setBusy] = useState<'download' | 'share' | null>(null);
   const [canShare] = useState(canShareFiles);
+  // "As designed" is the book's own shape (Fit).
+  const [shapes, setShapes] = useState<SizeChoice[]>(() =>
+    options.shape === 'fit' ? ['as-is'] : [options.shape],
+  );
 
   if (pages.length === 0) {
     return <p className="text-sm text-neutral-400">Add pages first.</p>;
   }
   const gif = options.format === 'gif';
-  const ratio = frameRatio(options.shape, pages[0]!.width / pages[0]!.height);
-  const size = flipVideoSize(ratio, gif ? options.gifSize : options.resolution);
+  const pictureRatio = pages[0]!.width / pages[0]!.height;
+  const chosen = orderedShapes(shapes, 'as-is');
+  const flipShape = (c: SizeChoice): FlipShape => (c === 'as-is' ? 'fit' : c);
+  const sizes = chosen.map((c) =>
+    flipVideoSize(
+      frameRatio(flipShape(c), pictureRatio),
+      gif ? options.gifSize : options.resolution,
+    ),
+  );
   const duration = flipDuration(pages.length, options.speed);
   const withSound = sound !== null || options.rustle;
 
   const run = async (action: 'download' | 'share') => {
-    const { setVideoExport, showToast, setReadyToShare } = useUiStore.getState();
+    const { setVideoExport, showToast } = useUiStore.getState();
     const controller = new AbortController();
     const cancel = () => controller.abort();
     setBusy(action);
     setVideoExport({ progress: 0, cancel });
     try {
       const { exportFlipbook } = await import('@/utils/flipbookVideo');
-      const { blob, warning } = await exportFlipbook(
-        pages,
-        options,
-        useFlipbookStore.getState().sound,
-        (progress) => setVideoExport({ progress, cancel }),
-        controller.signal,
-      );
-      setVideoExport(null);
-      if (warning) showToast(warning, 'info');
-      const file = new File(
-        [blob],
-        `${sanitizeFileName(options.fileName)}.${gif ? 'gif' : 'mp4'}`,
-        {
-          type: gif ? 'image/gif' : 'video/mp4',
-        },
-      );
-      const tooBig = gif && blob.size > X_GIF_LIMIT_BYTES;
-      if (tooBig) {
-        showToast(
-          `The GIF is ${formatBytes(blob.size)}, over X's 15 MB limit. Try a smaller size or fewer pages`,
-          'info',
+      const name = sanitizeFileName(options.fileName);
+      const ext = gif ? 'gif' : 'mp4';
+      const files: File[] = [];
+      let warning: string | null = null;
+      // One video per size: the book is placed in each shape.
+      for (const [i, shape] of chosen.entries()) {
+        const label =
+          chosen.length > 1 ? `Video ${i + 1} of ${chosen.length} · ${shape}` : undefined;
+        const made = await exportFlipbook(
+          pages,
+          { ...options, shape: flipShape(shape) },
+          useFlipbookStore.getState().sound,
+          (p) => setVideoExport({ progress: overallProgress(i, p, chosen.length), cancel, label }),
+          controller.signal,
         );
-      }
-      if (action === 'download') {
-        downloadBlob(file, file.name);
-        if (!tooBig) showToast(gif ? 'GIF downloaded' : 'Video downloaded', 'success', file);
-      } else {
-        try {
-          await navigator.share({ files: [file] });
-        } catch (error) {
-          if (error instanceof DOMException && error.name === 'AbortError') return;
-          // Making it outlasted the tap's permission to open the share sheet.
-          setReadyToShare(file);
+        warning ??= made.warning;
+        if (gif && made.blob.size > X_GIF_LIMIT_BYTES) {
+          warning = `The GIF is ${formatBytes(made.blob.size)}, over X's 15 MB limit. Try a smaller size or fewer pages`;
         }
+        const fileName =
+          chosen.length > 1 && shape !== 'as-is'
+            ? shapeFileName(name, shape, ext)
+            : `${name}.${ext}`;
+        files.push(new File([made.blob], fileName, { type: gif ? 'image/gif' : 'video/mp4' }));
       }
+      setVideoExport(null);
+      const saved = await saveVideos(
+        files,
+        action,
+        gif ? 'GIF downloaded' : 'Video downloaded',
+        warning,
+      );
+      if (!saved) return;
       onDone();
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
@@ -118,8 +130,17 @@ export function FlipbookDownloadOptions({ onDone }: { onDone: () => void }) {
       />
       <p className="text-sm text-neutral-300">
         {pages.length} {pages.length === 1 ? 'page' : 'pages'} · {formatTime(duration)} ·{' '}
-        {size.width}×{size.height}
+        {sizes.map((s) => `${s.width}×${s.height}`).join(', ')}
       </p>
+      <VideoSizePicker
+        value={chosen}
+        onChange={setShapes}
+        asIs={{
+          label: 'Book shape',
+          places: 'The book with a little room around it',
+          ratio: frameRatio('fit', pictureRatio),
+        }}
+      />
       {gif ? (
         <>
           <SegmentedControl
@@ -162,7 +183,11 @@ export function FlipbookDownloadOptions({ onDone }: { onDone: () => void }) {
           disabled={busy !== null}
           onClick={() => void run('download')}
         >
-          {gif ? 'Create & download GIF' : 'Create & download MP4'}
+          {chosen.length > 1
+            ? `Create & download ${chosen.length} ${gif ? 'GIFs' : 'MP4s'}`
+            : gif
+              ? 'Create & download GIF'
+              : 'Create & download MP4'}
         </Button>
         {canShare && (
           <Button
