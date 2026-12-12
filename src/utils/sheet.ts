@@ -110,7 +110,9 @@ function revokeUrls(design: TemplateDesign): void {
   Object.values(design.cells ?? {}).forEach((items) =>
     items.forEach((item) => URL.revokeObjectURL(item.src)),
   );
-  if (design.voiceNote?.src.startsWith('blob:')) URL.revokeObjectURL(design.voiceNote.src);
+  design.sounds?.forEach(
+    (sound) => sound.src.startsWith('blob:') && URL.revokeObjectURL(sound.src),
+  );
 }
 
 /** Renders a saved design `width` pixels wide (the first frame, for clips). */

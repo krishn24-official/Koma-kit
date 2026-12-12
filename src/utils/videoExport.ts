@@ -4,9 +4,10 @@
  * exports a video.
  *
  * Every frame is drawn with the same `drawTemplate` used for still images. MP4 and WebM
- * frames are encoded with WebCodecs; the original sound of every unmuted video and the
- * voice note are mixed into one soundtrack, re-encoded (AAC in MP4 when available, Opus
- * in WebM) and muxed alongside. GIFs have no sound.
+ * frames are encoded with WebCodecs; the original sound of every unmuted video and every
+ * sound (voice notes, music), each at its own volume, are mixed into one soundtrack,
+ * re-encoded (AAC in MP4 when available, Opus in WebM) and muxed alongside. GIFs have
+ * no sound.
  */
 import {
   ALL_FORMATS,
@@ -27,12 +28,13 @@ import {
   type InputAudioTrack,
   type WrappedCanvas,
 } from 'mediabunny';
-import type { PostElement } from '@/types';
+import type { PostElement, Sound } from '@/types';
 import { postImageKey } from './drawElements';
 import { AUDIO_SAMPLE_RATE, decodeAudioFile } from './audio';
 import { GifEncoder } from './gifEncoder';
 import { loadImage } from './media';
 import { getAppearance } from './elementTiming';
+import { clipVolume, fitFades, soundEnd } from './sound';
 import { drawTemplate, loadDrawAssets, type TemplateSnapshot } from './renderToCanvas';
 import {
   getActiveItem,
@@ -82,13 +84,8 @@ export async function exportVideo(
   const { fps, signal } = options;
   const cellCount = layout.cells.length;
 
-  const duration = getTimelineDuration(
-    cells,
-    cellCount,
-    snapshot.elements,
-    snapshot.voiceNote?.duration,
-  );
-  if (duration <= 0) throw new Error('Add a video or a voice note to export a video');
+  const duration = getTimelineDuration(cells, cellCount, snapshot.elements, snapshot.sounds);
+  if (duration <= 0) throw new Error('Add a video or a sound to export a video');
 
   const { container } = options;
   const gif = container === 'gif';
@@ -247,7 +244,12 @@ export async function exportVideo(
         }
         // Its sound stops when the next item replaces it in its box.
         const next = items[items.indexOf(item) + 1];
-        audioClips.push({ timing: item, track, until: next?.start ?? null });
+        audioClips.push({
+          timing: item,
+          track,
+          until: next?.start ?? null,
+          volume: clipVolume(item),
+        });
       }
     }
     for (const post of gif ? [] : clipPosts) {
@@ -259,18 +261,24 @@ export async function exportVideo(
         continue;
       }
       // Its sound stops when the card disappears.
-      audioClips.push({ timing: postClipTiming(post)!, track, until: post.timing?.until ?? null });
+      audioClips.push({
+        timing: postClipTiming(post)!,
+        track,
+        until: post.timing?.until ?? null,
+        volume: clipVolume(post.clip),
+      });
     }
-    // The voice note plays from the start, over everything else.
-    let voice: AudioBuffer | null = null;
-    if (snapshot.voiceNote && !gif) {
+    // Voice notes and music, each where it starts on the timeline.
+    const sounds: DecodedSound[] = [];
+    for (const sound of gif ? [] : (snapshot.sounds ?? [])) {
+      if (sound.volume <= 0 || soundEnd(sound, duration) <= sound.start) continue;
       try {
-        voice = await decodeAudioFile(snapshot.voiceNote.file);
+        sounds.push({ sound, buffer: await decodeAudioFile(sound.file) });
       } catch {
-        warning = "This browser can't read the voice note, so it is left out";
+        warning = `This browser can't read the sound "${sound.name}", so it is left out`;
       }
     }
-    if (audioClips.length > 0 || voice) {
+    if (audioClips.length > 0 || sounds.length > 0) {
       const codec = await getFirstEncodableAudioCodec(
         container === 'webm' ? ['opus'] : ['aac', 'opus'],
         {
@@ -288,7 +296,7 @@ export async function exportVideo(
         const audioSource = new AudioBufferSource({ codec, bitrate: QUALITY_MEDIUM });
         output.addAudioTrack(audioSource);
         writeAudio = () =>
-          writeMixedAudio(audioSource, audioClips, voice, duration, { from, to }, signal);
+          writeMixedAudio(audioSource, audioClips, sounds, duration, { from, to }, signal);
       }
     }
 
@@ -394,6 +402,14 @@ interface AudioClip {
   track: InputAudioTrack;
   /** Timeline time when it's replaced or hidden (its sound stops), or null. */
   until: number | null;
+  /** 0 to 1. */
+  volume: number;
+}
+
+/** A sound with its whole file decoded. */
+interface DecodedSound {
+  sound: Sound;
+  buffer: AudioBuffer;
 }
 
 /** The mixed soundtrack is stereo at 48 kHz, whatever the clips use. */
@@ -452,14 +468,14 @@ async function readAudioRange(
 }
 
 /**
- * Mixes every clip's sound and the voice note into one soundtrack and writes the part
- * `range` covers. The browser's offline audio engine places each clip at its start time
- * and converts sample rates and mono/stereo as needed.
+ * Mixes every clip's sound and every sound into one soundtrack and writes the part
+ * `range` covers. The browser's offline audio engine places each at its start time,
+ * applies volumes and fades, and converts sample rates and mono/stereo as needed.
  */
 async function writeMixedAudio(
   source: AudioBufferSource,
   clips: AudioClip[],
-  voice: AudioBuffer | null,
+  sounds: DecodedSound[],
   duration: number,
   range: { from: number; to: number },
   signal: AbortSignal,
@@ -475,7 +491,7 @@ async function writeMixedAudio(
     if (!buffer) continue;
     const node = mixer.createBufferSource();
     node.buffer = buffer;
-    node.connect(mixer.destination);
+    node.connect(volumeNode(mixer, clip.volume));
     if (clip.timing.loop) {
       // One pass of the trimmed sound, repeated until the clip's end.
       node.loop = true;
@@ -487,12 +503,7 @@ async function writeMixedAudio(
       node.start(playStart);
     }
   }
-  if (voice) {
-    const node = mixer.createBufferSource();
-    node.buffer = voice;
-    node.connect(mixer.destination);
-    node.start(0);
-  }
+  for (const { sound, buffer } of sounds) placeSound(mixer, sound, buffer, duration);
   throwIfAborted(signal);
 
   const mixed = await mixer.startRendering();
@@ -506,6 +517,55 @@ async function writeMixedAudio(
     throwIfAborted(signal);
     await source.add(sliceAudioBuffer(mixed, offset, Math.min(MIX_CHUNK, mixed.length - offset)));
   }
+}
+
+/** A gain node at a fixed volume, connected to the mix. */
+function volumeNode(mixer: BaseAudioContext, volume: number): AudioNode {
+  if (volume >= 1) return mixer.destination;
+  const gain = mixer.createGain();
+  gain.gain.value = Math.max(0, volume);
+  gain.connect(mixer.destination);
+  return gain;
+}
+
+/**
+ * Plays `sound` in the mix: its part of the file from its start time, repeated to the
+ * end of the video if it loops, at its volume, with its fades in and out.
+ */
+function placeSound(
+  mixer: BaseAudioContext,
+  sound: Sound,
+  buffer: AudioBuffer,
+  duration: number,
+): void {
+  const start = sound.start;
+  const end = soundEnd(sound, duration);
+  const trimEnd = Math.min(sound.trimEnd, buffer.duration);
+  const trimStart = Math.min(sound.trimStart, trimEnd);
+  if (end <= start || trimEnd - trimStart <= 0) return;
+
+  const gain = mixer.createGain();
+  const volume = Math.max(0, Math.min(1, sound.volume));
+  const { fadeIn, fadeOut } = fitFades(sound, end - start);
+  const level = gain.gain;
+  level.setValueAtTime(fadeIn > 0 ? 0 : volume, start);
+  if (fadeIn > 0) level.linearRampToValueAtTime(volume, start + fadeIn);
+  if (fadeOut > 0) {
+    level.setValueAtTime(volume, end - fadeOut);
+    level.linearRampToValueAtTime(0, end);
+  }
+  gain.connect(mixer.destination);
+
+  const node = mixer.createBufferSource();
+  node.buffer = buffer;
+  node.connect(gain);
+  if (sound.loop) {
+    node.loop = true;
+    node.loopStart = trimStart;
+    node.loopEnd = trimEnd;
+  }
+  node.start(start, trimStart, sound.loop ? undefined : trimEnd - trimStart);
+  node.stop(end);
 }
 
 /** Two loud clips at once can add up past full volume; scale down so nothing distorts. */

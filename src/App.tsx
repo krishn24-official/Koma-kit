@@ -16,7 +16,7 @@ import { EditingCardBar, SheetMobilePanel, SheetSidebar } from '@/components/she
 import { SheetToolbar } from '@/components/sheet/SheetToolbar';
 import { SheetWorkspace } from '@/components/sheet/SheetWorkspace';
 import { TimelineBar } from '@/components/timeline/TimelineBar';
-import { VoiceNotePlayer } from '@/components/timeline/VoiceNotePlayer';
+import { SoundsPlayer } from '@/components/timeline/SoundsPlayer';
 import { ExportProgress } from '@/components/ui/ExportProgress';
 import { Toast } from '@/components/ui/Toast';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
@@ -361,7 +361,7 @@ export default function App() {
                   <PostSetBar />
                   <Workspace />
                   <TimelineBar />
-                  <VoiceNotePlayer />
+                  <SoundsPlayer />
                   <CellToolbar />
                   <MobilePanel />
                 </main>

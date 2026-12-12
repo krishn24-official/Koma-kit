@@ -68,6 +68,7 @@ function PostClipView({
     ...timing,
     id: `post:${post.id}`,
     muted: clip.muted,
+    volume: clip.volume,
     duration: clip.duration,
   });
   const box = {

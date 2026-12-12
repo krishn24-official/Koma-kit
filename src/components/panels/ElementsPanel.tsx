@@ -42,7 +42,7 @@ import { TimedImageDialog } from './TimedImageDialog';
 import { MangaAddButtons } from './MangaSection';
 import { PostAddButton } from './PostSection';
 import { ShapeAddButtons } from './ShapeSection';
-import { VoiceNoteSection } from './VoiceNoteSection';
+import { SoundSection } from './SoundSection';
 import { kitBadgePatch, kitTextPatch } from '@/store/styleKitActions';
 import { useUiStore } from '@/store/useUiStore';
 
@@ -234,7 +234,7 @@ export function ElementsPanel() {
       />
       <HiddenFileInput ref={picturesRef} accept="image/*" multiple onFiles={addPictures} />
 
-      <VoiceNoteSection />
+      <SoundSection />
 
       {elements.length > 0 && (
         <PanelSection title={`On the canvas (${elements.length})`}>

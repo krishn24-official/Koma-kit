@@ -307,7 +307,7 @@ export async function makeTodayPosts(
   const posts = loaded.map((l) => ({
     name: manyDays(picks) ? `${shortDay(l.item.date)} · ${l.item.name}` : l.item.name,
     design: captureDesign(
-      { ...s, ...posterParts([l], s.canvasSize, s.style), voiceNote: null },
+      { ...s, ...posterParts([l], s.canvasSize, s.style), sounds: [] },
       true,
     ),
   }));

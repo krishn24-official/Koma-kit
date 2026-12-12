@@ -33,7 +33,10 @@ interface SavedEditor {
   savedAt: number;
   /** TemplateDesign with every file replaced by a FileRef. */
   design: unknown;
-  /** VoiceNote without its URL, files replaced by FileRefs; or null. */
+  /**
+   * The voice note older versions kept beside the design (files as FileRefs), or null.
+   * Sounds are now part of the design; this is only read.
+   */
   voiceNote: unknown;
 }
 
@@ -109,13 +112,13 @@ function collectRefs(value: unknown, into: Set<string>): Set<string> {
   return into;
 }
 
-async function writeDesign(design: TemplateDesign, voiceNote: VoiceNote | null): Promise<void> {
+async function writeDesign(design: TemplateDesign): Promise<void> {
   const used = new Map<string, Blob>();
   const record: SavedEditor = {
     version: VERSION,
     savedAt: Date.now(),
     design: encode(design, used),
-    voiceNote: voiceNote ? encode({ ...voiceNote, src: '' }, used) : null,
+    voiceNote: null,
   };
   const removed: string[] = [];
   await runTx('kv', 'readwrite', (store) => {
@@ -144,10 +147,7 @@ async function writeDesign(design: TemplateDesign, voiceNote: VoiceNote | null):
   for (const key of used.keys()) written.add(key);
 }
 
-async function readDesign(): Promise<{
-  design: TemplateDesign;
-  voiceNote: VoiceNote | null;
-} | null> {
+async function readDesign(): Promise<TemplateDesign | null> {
   let record: SavedEditor | undefined;
   let keys: IDBValidKey[] = [];
   let blobs: Blob[] = [];
@@ -171,16 +171,22 @@ async function readDesign(): Promise<{
     fileKeys.set(blob, key);
     written.add(key);
   });
-  const decoded = decode(record.design, files) as TemplateDesign;
-  // Older saves keep the note only on the record. Newer ones also keep it on the
-  // design. One page URL is enough; loadTemplate would make a second from the design.
-  const embedded = decoded.voiceNote?.file ? decoded.voiceNote : null;
-  const stored = record.voiceNote ? (decode(record.voiceNote, files) as VoiceNote) : null;
-  const note = stored ?? embedded;
-  return {
-    design: restoreDesign({ ...decoded, voiceNote: null }),
-    voiceNote: note?.file ? { ...note, src: URL.createObjectURL(note.file) } : null,
-  };
+  return restoreDesign(
+    withOldVoiceNote(decode(record.design, files) as TemplateDesign, record, files),
+  );
+}
+
+/**
+ * Older saves kept one voice note on the record (and some also on the design) instead
+ * of sounds in the design: put it on the design, where restoreDesign turns it into a sound.
+ */
+function withOldVoiceNote(
+  design: TemplateDesign,
+  saved: { voiceNote: unknown },
+  files: Map<string, Blob>,
+): TemplateDesign {
+  if (design.sounds || !saved.voiceNote) return design;
+  return { ...design, voiceNote: decode(saved.voiceNote, files) as VoiceNote };
 }
 
 // ─── Earlier versions ────────────────────────────────────────────────────────
@@ -190,17 +196,13 @@ async function readDesign(): Promise<{
 let lastVersionAt = Date.now();
 
 /** Keeps `design` as an earlier version (the oldest go past MAX_VERSIONS). */
-async function keepVersion(
-  design: TemplateDesign,
-  voiceNote: VoiceNote | null,
-  thumbnail: Blob | null,
-): Promise<void> {
+async function keepVersion(design: TemplateDesign, thumbnail: Blob | null): Promise<void> {
   const used = new Map<string, Blob>();
   const version: StoredVersion = {
     id: createId(),
     savedAt: Date.now(),
     design: encode(design, used),
-    voiceNote: voiceNote ? encode({ ...voiceNote, src: '' }, used) : null,
+    voiceNote: null,
     thumbnail,
   };
   lastVersionAt = version.savedAt;
@@ -230,7 +232,7 @@ async function thumbnailOf(state: EditorState): Promise<Blob | null> {
 async function keepEditorVersion(state: EditorState): Promise<void> {
   if (!hasWork(state)) return;
   const design = captureDesign(state, true);
-  await keepVersion(design, state.voiceNote, await thumbnailOf(state));
+  await keepVersion(design, await thumbnailOf(state));
 }
 
 /** Earlier versions, newest first. */
@@ -263,16 +265,14 @@ export async function openVersion(id: string): Promise<void> {
   });
   const version = list.find((v) => v.id === id);
   if (!version) throw new Error('That version is gone');
-  const design = decode(version.design, files) as TemplateDesign;
-  const note = version.voiceNote ? (decode(version.voiceNote, files) as VoiceNote) : null;
+  const design = withOldVoiceNote(decode(version.design, files) as TemplateDesign, version, files);
   for (const [key, file] of files) fileKeys.set(file, key);
 
   await keepEditorVersion(useEditorStore.getState()).catch(() => undefined);
   const editor = useEditorStore.getState();
   replacing = true;
   try {
-    editor.loadTemplate(restoreDesign({ ...design, voiceNote: null }));
-    editor.setVoiceNote(note?.file ? { ...note, src: URL.createObjectURL(note.file) } : null);
+    editor.loadTemplate(restoreDesign(design));
   } finally {
     replacing = false;
   }
@@ -316,14 +316,11 @@ let persistenceAsked = false;
  * the editor is not the user's design: that design is the sheet's stash. Writing the
  * editor then would replace the saved design with the card.
  */
-function snapshotToSave(): { design: TemplateDesign; voiceNote: VoiceNote | null } | null {
+function snapshotToSave(): TemplateDesign | null {
   const editor = useEditorStore.getState();
   const sheet = useSheetStore.getState();
-  if (sheet.active || sheet.editingId !== null) {
-    if (!sheet.stash) return null;
-    return { design: sheet.stash, voiceNote: sheet.stash.voiceNote ?? null };
-  }
-  return { design: captureDesign(editor, true), voiceNote: editor.voiceNote };
+  if (sheet.active || sheet.editingId !== null) return sheet.stash;
+  return captureDesign(editor, true);
 }
 
 async function save(): Promise<void> {
@@ -333,8 +330,8 @@ async function save(): Promise<void> {
     again = true;
     return;
   }
-  const snapshot = snapshotToSave();
-  if (!snapshot) {
+  const design = snapshotToSave();
+  if (!design) {
     // A card is open and the design was never stashed. Keep the save pending so it
     // still runs once there is a design to write (and when the page is hidden).
     pending = true;
@@ -342,10 +339,10 @@ async function save(): Promise<void> {
   }
   saving = true;
   try {
-    await writeDesign(snapshot.design, snapshot.voiceNote);
+    await writeDesign(design);
     // Now and then while editing, the design is also kept as an earlier version.
     const editor = useEditorStore.getState();
-    const own = snapshot.design !== useSheetStore.getState().stash;
+    const own = design !== useSheetStore.getState().stash;
     if (own && Date.now() - lastVersionAt >= VERSION_EVERY && hasWork(editor)) {
       void keepEditorVersion(editor).catch(() => undefined);
     }
@@ -399,7 +396,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 const hasWork = (s: EditorState) =>
-  Object.keys(s.cells).length > 0 || s.elements.length > 0 || s.voiceNote !== null;
+  Object.keys(s.cells).length > 0 || s.elements.length > 0 || s.sounds.length > 0;
 
 /** Resolves once the last design is back in the editor (or there was none to restore). */
 export const lastDesignRestored: Promise<void> = (async () => {
@@ -407,8 +404,7 @@ export const lastDesignRestored: Promise<void> = (async () => {
     const saved = await readDesign();
     if (saved && !touched) {
       const editor = useEditorStore.getState();
-      editor.loadTemplate(saved.design);
-      editor.setVoiceNote(saved.voiceNote);
+      editor.loadTemplate(saved);
       // Undo starts here: it shouldn't step back into the empty start screen.
       clearHistory();
       if (hasWork(useEditorStore.getState())) {

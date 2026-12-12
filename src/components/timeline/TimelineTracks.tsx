@@ -1,10 +1,11 @@
-import { Film, Image, Mic, Type } from 'lucide-react';
+import { Film, Image, Mic, Music, Type } from 'lucide-react';
 import { useCurrentLayout } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import type { CanvasElement } from '@/types';
 import { cn } from '@/utils/cn';
 import { describeElement } from '@/utils/elements';
+import { soundEnd } from '@/utils/sound';
 import { formatTime } from '@/utils/timeline';
 
 const pct = (value: number) => `${value * 100}%`;
@@ -24,7 +25,7 @@ export function TimelineTracks({ duration }: { duration: number }) {
   const seek = usePlaybackStore((s) => s.seek);
 
   const elements = useEditorStore((s) => s.elements);
-  const voiceNote = useEditorStore((s) => s.voiceNote);
+  const sounds = useEditorStore((s) => s.sounds);
   const selectedElement = useEditorStore((s) =>
     s.selection?.kind === 'element' ? s.selection.id : null,
   );
@@ -90,32 +91,50 @@ export function TimelineTracks({ duration }: { duration: number }) {
           </div>
         </div>
       ))}
-      {voiceNote && (
-        <div className="flex items-center gap-2">
-          <span
-            className="w-4 shrink-0 text-right text-[10px] text-emerald-300/80"
-            title="Voice note"
-          >
-            V
-          </span>
-          <div className="relative h-6 flex-1 rounded bg-neutral-800/60">
-            <button
-              type="button"
-              title={`${voiceNote.name} · ${formatTime(voiceNote.duration)}`}
-              onClick={() => seek(0)}
-              className="absolute inset-y-0.5 left-0 flex items-center gap-1 overflow-hidden rounded-sm border-l-2 border-emerald-300 bg-emerald-500/25 px-1 text-[10px] whitespace-nowrap text-emerald-100"
-              style={{ width: pct(Math.min(1, voiceNote.duration / duration)) }}
+      {sounds.map((sound) => {
+        const music = sound.kind === 'music';
+        const Icon = music ? Music : Mic;
+        const start = Math.min(sound.start, duration);
+        const end = soundEnd(sound, duration);
+        return (
+          <div key={sound.id} className="flex items-center gap-2">
+            <span
+              className={cn(
+                'w-4 shrink-0 text-right text-[10px]',
+                music ? 'text-violet-300/80' : 'text-emerald-300/80',
+              )}
+              title={music ? 'Music' : 'Sound'}
             >
-              <Mic className="size-3 shrink-0" aria-hidden />
-              <span className="truncate">{voiceNote.name}</span>
-            </button>
-            <div
-              className="pointer-events-none absolute -inset-y-0.5 w-0.5 bg-white"
-              style={{ left: pct(Math.min(1, currentTime / duration)) }}
-            />
+              {music ? 'M' : 'S'}
+            </span>
+            <div className="relative h-6 flex-1 rounded bg-neutral-800/60">
+              <button
+                type="button"
+                title={`${sound.name} · ${formatTime(sound.start)}–${formatTime(end)}`}
+                onClick={() => seek(start)}
+                className={cn(
+                  'absolute inset-y-0.5 flex items-center gap-1 overflow-hidden rounded-sm border-l-2 px-1 text-[10px] whitespace-nowrap',
+                  music
+                    ? 'border-violet-300 bg-violet-500/25 text-violet-100'
+                    : 'border-emerald-300 bg-emerald-500/25 text-emerald-100',
+                  sound.volume <= 0 && 'opacity-40',
+                )}
+                style={{
+                  left: pct(start / duration),
+                  width: pct(Math.max(0, end - start) / duration),
+                }}
+              >
+                <Icon className="size-3 shrink-0" aria-hidden />
+                <span className="truncate">{sound.name}</span>
+              </button>
+              <div
+                className="pointer-events-none absolute -inset-y-0.5 w-0.5 bg-white"
+                style={{ left: pct(Math.min(1, currentTime / duration)) }}
+              />
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })}
       {lines.map((line) => (
         <div key={line.key} className="flex items-center gap-2">
           <span

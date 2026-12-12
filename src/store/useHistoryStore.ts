@@ -1,5 +1,5 @@
 /**
- * Undo / redo for the design (layout, canvas, style, pictures, elements, voice note).
+ * Undo / redo for the design (layout, canvas, style, pictures, elements, sounds).
  *
  * Every change to the design saves the design as it was before, so it can be brought
  * back. Changes that come quickly one after another (a drag, a slider) count as one
@@ -22,7 +22,7 @@ const DOC_KEYS = [
   'boxFades',
   'boxEffects',
   'elements',
-  'voiceNote',
+  'sounds',
 ] as const satisfies readonly (keyof EditorState)[];
 
 /** The parts of the editor state that undo brings back. */
@@ -42,7 +42,7 @@ export const pickDoc = (s: EditorState): EditorDoc => ({
   boxFades: s.boxFades,
   boxEffects: s.boxEffects,
   elements: s.elements,
-  voiceNote: s.voiceNote,
+  sounds: s.sounds,
 });
 
 /** True if the design itself changed (the store never edits in place). */
@@ -142,7 +142,7 @@ function addUrls(doc: EditorDoc, into: Set<string>): void {
       if (el.clip) into.add(el.clip.src);
     }
   }
-  if (doc.voiceNote) into.add(doc.voiceNote.src);
+  for (const sound of doc.sounds) into.add(sound.src);
 }
 
 /** Frees the URLs that neither the design nor any undo/redo step uses. */

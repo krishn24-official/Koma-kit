@@ -71,6 +71,8 @@ export interface CellMedia {
   delay: number;
   /** True to leave this video's sound out of the preview and the export. */
   muted: boolean;
+  /** Videos only: how loud its sound is, 0 to 1 (missing = 1). */
+  volume?: number;
   /**
    * Videos only: repeat the (trimmed) clip until the next item in the box or the end of
    * the timeline, instead of holding its last frame. On by default for GIFs.
@@ -435,6 +437,8 @@ export interface PostClip {
   duration: number;
   /** True to leave its sound out of the preview and the export. */
   muted: boolean;
+  /** How loud its sound is, 0 to 1 (missing = 1). */
+  volume?: number;
   /** Repeat until the end of the timeline instead of holding the last frame. */
   loop: boolean;
 }
@@ -554,8 +558,8 @@ export interface ExportOptions {
 }
 
 /**
- * A voice note (or any sound) for the whole video. It plays from the start, and the
- * video lasts at least as long as it, so a single picture plus a voice note is an MP4.
+ * A voice note as older versions saved it: one sound that played from the start.
+ * Read only to bring old designs back (see `soundFromNote`).
  */
 export interface VoiceNote {
   id: string;
@@ -565,4 +569,28 @@ export interface VoiceNote {
   name: string;
   /** Length in seconds. */
   duration: number;
+}
+
+/**
+ * A sound on the timeline: a recorded voice note, music or any sound file. Several can
+ * play at once; each has its own start, part of the file, volume and fades.
+ */
+export interface Sound extends VoiceNote {
+  /** Timeline time (seconds) when it starts playing. */
+  start: number;
+  /** Part of the file that plays, in seconds into the file. */
+  trimStart: number;
+  trimEnd: number;
+  /** 0 to 1. */
+  volume: number;
+  /** Seconds to rise from silence at its start, and to fall to silence at its end. */
+  fadeIn: number;
+  fadeOut: number;
+  /**
+   * Repeat until the end of the video, like background music. A repeating sound doesn't
+   * make the video longer; one that plays once does (a voice note sets the length).
+   */
+  loop: boolean;
+  /** How it was added: only changes its icon. */
+  kind: 'voice' | 'music';
 }

@@ -37,7 +37,7 @@ export const useFilledCellCount = (): number => {
 export const useTimelineDuration = (): number => {
   const cellCount = useCurrentLayout().cells.length;
   return useEditorStore((s) =>
-    getTimelineDuration(s.cells, cellCount, s.elements, s.voiceNote?.duration),
+    getTimelineDuration(s.cells, cellCount, s.elements, s.sounds),
   );
 };
 
@@ -80,7 +80,7 @@ export function getTemplateSnapshot(): TemplateSnapshot {
     elements: s.elements,
     boxFades: s.boxFades,
     boxEffects: s.boxEffects,
-    voiceNote: s.voiceNote,
+    sounds: s.sounds,
   };
 }
 
