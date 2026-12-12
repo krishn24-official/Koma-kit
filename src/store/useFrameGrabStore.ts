@@ -1,6 +1,7 @@
 /**
  * Frame grabber: step through a clip or an episode and grab exact frames as pictures, to
- * fill the design's boxes or to save and share. Opens over the editor.
+ * fill the design's boxes or to save and share. Or see every frame of a part at once and
+ * save only the ones picked. Opens over the editor.
  */
 import { create } from 'zustand';
 import { readVideoInfo } from '@/utils/media';
@@ -30,8 +31,12 @@ export interface GrabbedFrame {
   time: number;
 }
 
+/** One frame at a time, or every frame of a part as a sheet to pick from. */
+export type GrabMode = 'grab' | 'all';
+
 interface FrameGrabStore {
   open: boolean;
+  mode: GrabMode;
   source: GrabSource | null;
   loading: boolean;
   /** Frames per second of the video (for one-frame steps). */
@@ -40,8 +45,9 @@ interface FrameGrabStore {
   startAt: number;
   frames: GrabbedFrame[];
 
-  show: (file?: File, at?: number) => Promise<void>;
+  show: (file?: File, at?: number, mode?: GrabMode) => Promise<void>;
   hide: () => void;
+  setMode: (mode: GrabMode) => void;
   setSource: (file: File, at?: number) => Promise<void>;
   addFrame: (file: File, time: number) => void;
   removeFrame: (id: string) => void;
@@ -69,20 +75,22 @@ async function readFps(file: File): Promise<number> {
 
 export const useFrameGrabStore = create<FrameGrabStore>()((set, get) => ({
   open: false,
+  mode: 'grab',
   source: null,
   loading: false,
   fps: DEFAULT_FPS,
   startAt: 0,
   frames: [],
 
-  show: async (file, at) => {
+  show: async (file, at, mode = 'grab') => {
     usePlaybackStore.getState().pause();
     useUiStore.getState().closeMobilePanel();
-    set({ open: true });
+    set({ open: true, mode });
     if (file) await get().setSource(file, at);
   },
 
   hide: () => set({ open: false }),
+  setMode: (mode) => set({ mode }),
 
   setSource: async (file, at = 0) => {
     set({ loading: true });

@@ -41,6 +41,9 @@ export const HINDI: Readonly<Record<string, string>> = {
   'Cut out a picture, add a caption, make it move or give it a sound':
     'फ़ोटो काटें, कैप्शन लगाएँ, उसे हिलाएँ या आवाज़ दें',
   'Make a GIF': 'GIF बनाएँ',
+  'Video to frames': 'वीडियो से फ़्रेम',
+  'Every frame of a clip as photos: pick and save only the ones you want':
+    'क्लिप का हर फ़्रेम फ़ोटो के रूप में: बस वही चुनकर सेव करें जो आपको चाहिए',
   'A moment from a clip or episode, with a caption': 'किसी क्लिप या एपिसोड का पल, कैप्शन के साथ',
   'Photo mosaic': 'फ़ोटो मोज़ेक',
   'One big picture made of many small ones': 'कई छोटी फ़ोटो से बनी एक बड़ी फ़ोटो',
