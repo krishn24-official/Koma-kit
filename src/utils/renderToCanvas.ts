@@ -12,6 +12,8 @@ import type {
 } from '@/types';
 import { drawBackground, drawBoxFade } from './background';
 import { drawElements, postImageKey } from './drawElements';
+import { AT_REST, boxAppearance } from './elementTiming';
+import { buildEnd } from './buildUp';
 import { drawFinish } from './finish';
 import { elementFonts } from './elements';
 import { getImageRect, getImageSize } from './imageTransform';
@@ -177,37 +179,50 @@ export function drawTemplate(
     const effects = boxEffects[i];
     // The box's outline: its slanted shape, or the rectangle with rounded corners.
     const outline = cellOutlinePath(rect, style.radius * unit);
+    // While its picture comes in (build-up animation), the whole box moves with it.
+    const look = boxAppearance(item, time);
+    const moving = look !== AT_REST;
+    if (moving) {
+      ctx.save();
+      ctx.globalAlpha *= look.opacity;
+      const cx = rect.x + rect.width / 2 + look.dx * size.width;
+      const cy = rect.y + rect.height / 2 + look.dy * size.height;
+      ctx.translate(cx, cy);
+      ctx.scale(look.scale, look.scale);
+      ctx.translate(-(rect.x + rect.width / 2), -(rect.y + rect.height / 2));
+      if (look.blur > 0) ctx.filter = `blur(${look.blur * unit}px)`;
+    }
     if (item && source && effects && hasEffects(effects)) {
       drawBoxWithEffects(ctx, rect, outline, item, source, fade, effects, unit);
-      return;
+    } else {
+      ctx.save();
+      ctx.translate(rect.x, rect.y);
+      ctx.clip(new Path2D(outline));
+      ctx.translate(-rect.x, -rect.y);
+      if (item && source) drawMedia(ctx, rect, item, source);
+      if (fade) drawBoxFade(ctx, rect, fade);
+      ctx.restore();
     }
-
-    ctx.save();
-    ctx.translate(rect.x, rect.y);
-    ctx.clip(new Path2D(outline));
-    ctx.translate(-rect.x, -rect.y);
-    if (item && source) drawMedia(ctx, rect, item, source);
-    if (fade) drawBoxFade(ctx, rect, fade);
-    ctx.restore();
+    if (moving) ctx.restore();
   });
 
-  const end = getTimelineDuration(
-    cells,
-    layout.cells.length,
-    elements,
-    snapshot.sounds,
-  );
+  const end = getTimelineDuration(cells, layout.cells.length, elements, snapshot.sounds);
   drawElements(ctx, elements, size, unit, assets.stickers, time, end, motion);
   drawFinish(ctx, style, size);
 }
 
-/** Renders a still image of the template at timeline `time` and resolution `scale`. */
+/**
+ * Renders a still image of the template at timeline `time` and resolution `scale`. At
+ * the very start of a build-up animation the poster is still empty: a still asked for
+ * then shows the finished poster instead.
+ */
 export async function renderStill(
   snapshot: TemplateSnapshot,
   scale: number,
-  time: number,
+  at: number,
   motion = false,
 ): Promise<HTMLCanvasElement> {
+  const time = at <= 0 ? buildEnd(snapshot) : at;
   const width = Math.round(snapshot.aspectRatio.width * scale);
   const height = Math.round(snapshot.aspectRatio.height * scale);
 

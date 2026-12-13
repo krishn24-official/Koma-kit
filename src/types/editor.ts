@@ -85,6 +85,8 @@ export interface CellMedia {
   trimEnd: number;
   /** Timeline time in seconds when this item appears in its cell. */
   start: number;
+  /** How it comes in when it appears; missing = it just shows. */
+  enter?: BoxEnter;
   transform: ImageTransform;
 }
 
@@ -166,7 +168,16 @@ export type ElementTransition =
   | 'slide-right'
   | 'zoom'
   | 'pop'
-  | 'blur';
+  | 'blur'
+  | 'drop'
+  | 'stamp';
+
+/** How a picture comes into its box when it appears (e.g. in a build-up animation). */
+export interface BoxEnter {
+  kind: ElementTransition;
+  /** Seconds it takes. */
+  duration: number;
+}
 
 export interface ElementTiming {
   /** Seconds on the timeline when it appears. */
@@ -179,6 +190,8 @@ export interface ElementTiming {
   duration: number;
   /** Slowly zooms in while shown (keeps still pictures alive). */
   slowZoom: boolean;
+  /** Set by "Animate the poster", so removing that animation takes only its own timings away. */
+  build?: boolean;
 }
 
 export interface TextElement extends ElementBase {

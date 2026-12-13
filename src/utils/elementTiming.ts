@@ -4,7 +4,7 @@
  * works out the look at any moment; the preview (CSS) and the downloads (canvas) both
  * use it, so they match frame for frame.
  */
-import type { CanvasElement, ElementTiming, ElementTransition } from '@/types';
+import type { CanvasElement, CellMedia, ElementTiming, ElementTransition } from '@/types';
 import { clamp } from './math';
 
 export const TRANSITIONS: ReadonlyArray<{ id: ElementTransition; label: string }> = [
@@ -17,6 +17,8 @@ export const TRANSITIONS: ReadonlyArray<{ id: ElementTransition; label: string }
   { id: 'zoom', label: 'Zoom' },
   { id: 'pop', label: 'Pop' },
   { id: 'blur', label: 'Blur' },
+  { id: 'drop', label: 'Drop' },
+  { id: 'stamp', label: 'Stamp' },
 ];
 
 export const DEFAULT_TIMING: ElementTiming = {
@@ -49,6 +51,14 @@ const SLIDE = 0.08;
 const SLOW_ZOOM = 0.08;
 
 const easeOut = (p: number) => 1 - (1 - p) ** 3;
+/** How far "drop" falls from (fraction of the canvas). */
+const DROP = 0.22;
+/** Falls, lands with a small bounce (0 → 1). */
+const easeOutBounce = (p: number) => {
+  if (p < 0.72) return (p / 0.72) ** 2;
+  const q = (p - 0.86) / 0.14;
+  return 1 - 0.06 * (1 - q * q);
+};
 /** Overshoots a little, then settles (for "pop"). */
 const easeOutBack = (p: number) => {
   const c = 1.7;
@@ -81,6 +91,17 @@ function transitionLook(kind: ElementTransition, p: number): Omit<Appearance, 'v
       };
     case 'blur':
       return { opacity: e, dx: 0, dy: 0, scale: 1, blur: (1 - e) * 24 };
+    case 'drop':
+      return {
+        opacity: Math.min(1, p * 3),
+        dx: 0,
+        dy: -(1 - easeOutBounce(p)) * DROP,
+        scale: 1,
+        blur: 0,
+      };
+    case 'stamp':
+      // Comes down big and lands with a thump.
+      return { opacity: Math.min(1, p * 2.5), dx: 0, dy: 0, scale: 1 + 0.6 * (1 - e), blur: 0 };
     default:
       return { opacity: 1, dx: 0, dy: 0, scale: 1, blur: 0 };
   }
@@ -126,3 +147,32 @@ export const elementsEnd = (elements: readonly CanvasElement[]): number =>
 /** True if any element is shown only part of the time. */
 export const hasTimedElements = (elements: readonly CanvasElement[]): boolean =>
   elements.some((el) => el.timing && !el.hidden);
+
+/** No change: how a box's picture looks once it has come in. */
+export const AT_REST: Appearance = SHOWN;
+
+/**
+ * How far a box's picture has come in at timeline time `t`: 0 to 1 while it comes in,
+ * 1 once it's in (or if it has no entrance). A plain number, so the preview can follow
+ * it without redrawing the box on every frame.
+ */
+export function boxEnterProgress(item: CellMedia | null, t: number): number {
+  if (!item?.enter || item.enter.kind === 'none' || item.enter.duration <= 0) return 1;
+  const since = t - item.start;
+  if (since < 0 || since >= item.enter.duration) return 1;
+  return since / item.enter.duration;
+}
+
+/** How a box's picture looks at progress `p` (see boxEnterProgress), or AT_REST. */
+export function boxLookAt(item: CellMedia | null, p: number): Appearance {
+  if (p >= 1 || !item?.enter) return SHOWN;
+  return { visible: true, ...transitionLook(item.enter.kind, p) };
+}
+
+/**
+ * How a box's picture looks at timeline time `t`, while it comes in (its `enter`), or
+ * AT_REST. Offsets are fractions of the canvas, like elements'.
+ */
+export function boxAppearance(item: CellMedia | null, t: number): Appearance {
+  return boxLookAt(item, boxEnterProgress(item, t));
+}
