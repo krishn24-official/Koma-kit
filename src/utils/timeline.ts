@@ -147,6 +147,14 @@ export function formatTime(seconds: number): string {
   return `${minutes}:${rest}`;
 }
 
+/** 1.375 → "0:01.38": hundredths, so frames next to each other read differently. */
+export function formatFrameTime(seconds: number): string {
+  const cs = Math.round(Math.max(0, seconds) * 100);
+  const m = Math.floor(cs / 6000);
+  const rest = ((cs % 6000) / 100).toFixed(2).padStart(5, '0');
+  return `${m}:${rest}`;
+}
+
 /**
  * Reads a typed time: "5", "5.5", "1:05", "1:05.3" (minutes:seconds) or "1:02:03"
  * (hours:minutes:seconds). Returns seconds, or null if it isn't a time.
