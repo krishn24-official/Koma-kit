@@ -111,7 +111,7 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
   const options = useEditorStore((s) => s.exportOptions);
   const updateOptions = useEditorStore((s) => s.updateExportOptions);
   const hasClipSound = useHasAudibleVideo();
-  const hasVoice = useEditorStore((s) => s.voiceNote !== null);
+  const hasVoice = useEditorStore((s) => s.sounds.some((sound) => sound.volume > 0));
   const hasVideo = useHasVideo();
   const hasAudio = hasClipSound || hasVoice;
   const aspectRatio = useCurrentAspectRatio();
@@ -327,9 +327,9 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
           <Note>
             {formatTime(length)} · {VIDEO_FPS} fps · {format === 'webm' ? 'VP9' : 'H.264'}
             {hasVoice && hasClipSound
-              ? ' with voice note and clip sound'
+              ? ' with your sounds and clip sound'
               : hasVoice
-                ? ' with voice note'
+                ? ' with your sounds'
                 : hasClipSound
                   ? ' with original sound'
                   : ' · no sound'}

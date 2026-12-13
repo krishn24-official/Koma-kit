@@ -18,13 +18,21 @@ import {
 } from './flipbook';
 import { renderSoundtrack, sliceAudio, type FlipSound } from './flipbookSound';
 import { GifEncoder } from './gifEncoder';
+import { collectPieces } from './filePieces';
 import { gifDelay, gifFrameCount } from './gifSize';
 
 /**
  * Longest side of a page cut from a video: sharp enough for 1080p, and smaller when
- * there are many pages so a whole video still fits in a phone's memory.
+ * there are many pages so a whole video still fits in a phone's memory. (In the video
+ * a page is drawn well under half the frame wide, so even the smallest stays sharp.)
  */
-const pageSide = (count: number) => (count > 600 ? 800 : count > 250 ? 1024 : 1280);
+const pageSide = (count: number) =>
+  count > 2400 ? 560 : count > 1200 ? 720 : count > 600 ? 800 : count > 250 ? 1024 : 1280;
+/**
+ * Flipbook videos longer than this (seconds) are written in pieces, not into one big
+ * block of memory, which a phone may not be able to set aside for a long video.
+ */
+const LONG_VIDEO = 60;
 export const VIDEO_FPS = 30;
 
 const throwIfAborted = (signal: AbortSignal) => {
@@ -144,7 +152,7 @@ export async function exportFlipbook(
         volume: options.rustleVolume,
       });
   if (!gif) {
-    video = await openMp4(ratio, options.resolution, soundtrack !== null);
+    video = await openMp4(ratio, options.resolution, soundtrack !== null, duration > LONG_VIDEO);
     size = video.size;
   }
   const canvas = video?.canvas ?? document.createElement('canvas');
@@ -191,9 +199,7 @@ export async function exportFlipbook(
     await Promise.all([writeFrames(), writeAudio()]);
     if (encoder) return { blob: encoder.finish(), warning: null };
     await video!.output.finalize();
-    const buffer = video!.output.target.buffer;
-    if (!buffer) throw new Error('Video encoding produced no data');
-    return { blob: new Blob([buffer], { type: 'video/mp4' }), warning: video!.warning };
+    return { blob: video!.result(), warning: video!.warning };
   } catch (error) {
     if (video && (video.output.state === 'started' || video.output.state === 'pending')) {
       await video.output.cancel().catch(() => undefined);
@@ -205,8 +211,11 @@ export async function exportFlipbook(
   }
 }
 
-/** An MP4 at the largest size up to `resolution` this browser can encode, with sound if wanted. */
-async function openMp4(ratio: number, resolution: number, withSound: boolean) {
+/**
+ * An MP4 at the largest size up to `resolution` this browser can encode, with sound if
+ * wanted. A `long` one is written in pieces (see LONG_VIDEO).
+ */
+async function openMp4(ratio: number, resolution: number, withSound: boolean, long: boolean) {
   const {
     AudioBufferSource,
     BufferTarget,
@@ -217,6 +226,7 @@ async function openMp4(ratio: number, resolution: number, withSound: boolean) {
     Output,
     QUALITY_HIGH,
     QUALITY_MEDIUM,
+    StreamTarget,
   } = await import('mediabunny');
   let size = flipVideoSize(ratio, resolution);
   for (let r = resolution; ; r = Math.round(r * 0.8)) {
@@ -227,10 +237,19 @@ async function openMp4(ratio: number, resolution: number, withSound: boolean) {
   const canvas = document.createElement('canvas');
   canvas.width = size.width;
   canvas.height = size.height;
+  // Pieces: the file's index goes at the end instead of the start (players don't mind).
+  const pieces = long ? collectPieces() : null;
+  const target = pieces ? new StreamTarget(pieces.stream, { chunked: true }) : new BufferTarget();
   const output = new Output({
-    format: new Mp4OutputFormat({ fastStart: 'in-memory' }),
-    target: new BufferTarget(),
+    format: new Mp4OutputFormat({ fastStart: long ? false : 'in-memory' }),
+    target,
   });
+  const result = () => {
+    if (pieces) return pieces.toBlob('video/mp4');
+    const buffer = (target as InstanceType<typeof BufferTarget>).buffer;
+    if (!buffer) throw new Error('Video encoding produced no data');
+    return new Blob([buffer], { type: 'video/mp4' });
+  };
   const source = new CanvasSource(canvas, { codec: 'avc', bitrate: QUALITY_HIGH });
   output.addVideoTrack(source, { frameRate: VIDEO_FPS });
   let audio: InstanceType<typeof AudioBufferSource> | null = null;
@@ -250,5 +269,5 @@ async function openMp4(ratio: number, resolution: number, withSound: boolean) {
     }
   }
   await output.start();
-  return { canvas, size, output, source, audio, warning };
+  return { canvas, size, output, source, audio, warning, result };
 }

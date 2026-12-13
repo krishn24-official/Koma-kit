@@ -8,6 +8,7 @@ import {
   CalendarDays,
   ChartColumn,
   Clapperboard,
+  Images,
   FilePlus2,
   FileDown,
   FileText,
@@ -32,6 +33,7 @@ import { droppedKind, openChartFile } from '@/store/fileOpening';
 import { openEditor } from '@/store/navigation';
 import { useChartStore } from '@/store/useChartStore';
 import { useEditorStore } from '@/store/useEditorStore';
+import { useFrameGrabStore } from '@/store/useFrameGrabStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useMangaStore } from '@/store/useMangaStore';
 import { useFlipbookStore } from '@/store/useFlipbookStore';
@@ -115,6 +117,12 @@ const TOOLS: Tool[] = [
     title: 'Make a GIF',
     text: 'A moment from a clip or episode, with a caption',
     open: () => void useGifStore.getState().open(),
+  },
+  {
+    icon: Images,
+    title: 'Video to frames',
+    text: 'Every frame of a clip as photos: pick and save only the ones you want',
+    open: () => void useFrameGrabStore.getState().show(undefined, 0, 'all'),
   },
   {
     icon: Sparkles,

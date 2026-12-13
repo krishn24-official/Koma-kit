@@ -9,12 +9,20 @@ import { LEAD, type FlipLook, type FlipShape } from '@/utils/flipbook';
 import type { FlipSound } from '@/utils/flipbookSound';
 import { createId } from '@/utils/id';
 import { readVideoInfo } from '@/utils/media';
+import { formatTime } from '@/utils/timeline';
 import { useEditorStore } from './useEditorStore';
 import { usePlaybackStore } from './usePlaybackStore';
 import { useUiStore } from './useUiStore';
 
-/** Most pages in one flipbook: a whole minute of video at 15–20 pages a second. */
-export const MAX_PAGES = 1200;
+/**
+ * Most pages in one flipbook: a 3-minute clip at 24 pages a second, or a 6-minute one at
+ * 12. Pages cut from long clips are kept smaller so they all fit in a phone's memory.
+ */
+export const MAX_PAGES = 4500;
+
+/** The "pages per second of video" choices, most first. */
+export const PAGES_PER_SECOND = [24, 15, 12, 8, 6] as const;
+const FEWEST_PER_SECOND = 6;
 
 export interface FlipPage {
   id: string;
@@ -162,11 +170,29 @@ export const useFlipbookStore = create<FlipbookStore>()((set, get) => ({
       const info = await readVideoInfo(src);
       const old = get().video;
       if (old) URL.revokeObjectURL(old.src);
+      // A long clip: fewer pages a second, so the whole clip still fits in one book.
+      const chosen = get().options.perSecond;
+      const perSecond =
+        info.duration <= maxSeconds(chosen)
+          ? chosen
+          : (PAGES_PER_SECOND.find((n) => n < chosen && info.duration <= maxSeconds(n)) ??
+            FEWEST_PER_SECOND);
+      if (perSecond !== chosen) {
+        get().updateOptions({ perSecond });
+        useUiStore
+          .getState()
+          .showToast(
+            info.duration <= maxSeconds(perSecond)
+              ? `Long clip: ${perSecond} pages a second, so all of it fits`
+              : `Long clip: the first ${formatTime(maxSeconds(perSecond))} fits in one book`,
+            'info',
+          );
+      }
       set({
         video: { file, src, name: file.name, ...info },
         from: 0,
         // The whole video, or as much as fits.
-        to: Math.min(info.duration, maxSeconds(get().options.perSecond)),
+        to: Math.min(info.duration, maxSeconds(perSecond)),
         view: 'video',
       });
     } catch {

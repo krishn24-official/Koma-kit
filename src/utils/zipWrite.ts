@@ -88,3 +88,59 @@ export function makeZip(entries: ZipEntry[], when = new Date()): Uint8Array {
   }
   return out;
 }
+
+/**
+ * The files as one .zip Blob. Each file is read once (for its checksum) and then used
+ * as it is, so many large pictures never have to sit in one block of memory together.
+ */
+export async function makeZipBlob(
+  files: ReadonlyArray<{ name: string; blob: Blob }>,
+  when = new Date(),
+): Promise<Blob> {
+  const { time, date } = dosTime(when);
+  const encoder = new TextEncoder();
+  const parts: BlobPart[] = [];
+  const central: Uint8Array[] = [];
+  let offset = 0;
+  for (const file of files) {
+    const name = encoder.encode(file.name);
+    const crc = crc32(new Uint8Array(await file.blob.arrayBuffer()));
+    const size = file.blob.size;
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true);
+    local.setUint16(4, 20, true);
+    local.setUint16(6, 0x0800, true);
+    local.setUint16(8, 0, true);
+    local.setUint16(10, time, true);
+    local.setUint16(12, date, true);
+    local.setUint32(14, crc, true);
+    local.setUint32(18, size, true);
+    local.setUint32(22, size, true);
+    local.setUint16(26, name.length, true);
+    parts.push(local.buffer, name as BlobPart, file.blob);
+
+    const head = new DataView(new ArrayBuffer(46));
+    head.setUint32(0, 0x02014b50, true);
+    head.setUint16(4, 20, true);
+    head.setUint16(6, 20, true);
+    head.setUint16(8, 0x0800, true);
+    head.setUint16(10, 0, true);
+    head.setUint16(12, time, true);
+    head.setUint16(14, date, true);
+    head.setUint32(16, crc, true);
+    head.setUint32(20, size, true);
+    head.setUint32(24, size, true);
+    head.setUint16(28, name.length, true);
+    head.setUint32(42, offset, true);
+    central.push(new Uint8Array(head.buffer), name);
+    offset += 30 + name.length + size;
+  }
+  const directorySize = central.reduce((n, p) => n + p.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, directorySize, true);
+  end.setUint32(16, offset, true);
+  return new Blob([...parts, ...(central as BlobPart[]), end.buffer], { type: 'application/zip' });
+}

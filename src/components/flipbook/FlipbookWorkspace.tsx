@@ -6,7 +6,13 @@ import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { GIF_VIDEO_ACCEPT } from '@/utils/media';
 import { useContainerSize } from '@/hooks/useContainerSize';
-import { maxSeconds, useFlipbookStore, type FlipVideo } from '@/store/useFlipbookStore';
+import {
+  maxSeconds,
+  PAGES_PER_SECOND,
+  useFlipbookStore,
+  type FlipVideo,
+} from '@/store/useFlipbookStore';
+import { formatBytes } from '@/utils/gifSize';
 import { cn } from '@/utils/cn';
 import {
   drawFlipFrame,
@@ -21,13 +27,9 @@ import {
 import { renderSoundtrack, SoundPlayer } from '@/utils/flipbookSound';
 import { formatTime } from '@/utils/timeline';
 
-const PER_SECOND = [
-  { value: 6, label: '6' },
-  { value: 8, label: '8' },
-  { value: 12, label: '12' },
-  { value: 15, label: '15' },
-  { value: 24, label: '24' },
-] as const;
+const PER_SECOND = [...PAGES_PER_SECOND]
+  .reverse()
+  .map((value) => ({ value, label: String(value) }));
 
 const rangeClass = cn(
   'relative block h-6 w-full cursor-pointer appearance-none bg-transparent',
@@ -289,8 +291,16 @@ function VideoPart({ video }: { video: FlipVideo }) {
             <span>
               Using {formatTime(from)} to {formatTime(to)}
             </span>
-            <span>{formatTime(video.duration)}</span>
+            <span>
+              {formatTime(video.duration)} · {formatBytes(video.file.size)}
+            </span>
           </div>
+          {video.duration > longest + 0.05 && (
+            <p className="mt-1 text-xs text-amber-300/90">
+              At {perSecond} pages a second, up to {formatTime(longest)} fits in one book. Choose
+              fewer pages a second to use more of the clip.
+            </p>
+          )}
         </div>
         {cutting ? (
           <div className="flex items-center gap-3">

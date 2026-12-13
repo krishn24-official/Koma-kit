@@ -33,11 +33,13 @@ import type {
   BoxFade,
   PictureEffects,
   CanvasElement,
+  Sound,
   VoiceNote,
 } from '@/types';
 import { clamp } from '@/utils/math';
 import { revokeMedia } from '@/utils/media';
 import { fitElementToSlide } from '@/utils/slideSplit';
+import { savedSounds } from '@/utils/sound';
 
 /** Items in a cell closer than this (seconds) count as the same time slot. */
 const SAME_TIME = 0.01;
@@ -62,8 +64,8 @@ export interface EditorState {
   boxEffects: Record<number, PictureEffects>;
   /** Text, stickers and badges placed freely on the canvas, bottom to top. */
   elements: CanvasElement[];
-  /** Sound for the whole video (plays from the start), or null. */
-  voiceNote: VoiceNote | null;
+  /** Voice notes, music and other sounds on the timeline, mixed into the video. */
+  sounds: Sound[];
   selection: Selection;
   /** Cell waiting for a second cell to swap with. */
   swapSource: number | null;
@@ -130,6 +132,8 @@ export interface EditorActions {
   setItemMuted: (index: number, itemId: string, muted: boolean) => void;
   /** Repeats a video until the next item / the end (true), or plays it once (false). */
   setItemLoop: (index: number, itemId: string, loop: boolean) => void;
+  /** How loud a video's sound is, 0 to 1. */
+  setItemVolume: (index: number, itemId: string, volume: number) => void;
 
   startSwap: (index: number) => void;
   cancelSwap: () => void;
@@ -153,8 +157,12 @@ export interface EditorActions {
   addElements: (elements: CanvasElement[]) => void;
   setBoxFade: (index: number, fade: BoxFade | null) => void;
   setBoxEffects: (index: number, effects: PictureEffects | null) => void;
-  /** Sets or removes the voice note (frees the old one). */
-  setVoiceNote: (note: VoiceNote | null) => void;
+  /** Adds a sound to the timeline. */
+  addSound: (sound: Sound) => void;
+  updateSound: (id: string, patch: Partial<Sound>) => void;
+  removeSound: (id: string) => void;
+  /** Replaces every sound (e.g. when a saved design is brought back). */
+  setSounds: (sounds: Sound[]) => void;
   /** Replaces the whole design with a starter template. */
   loadTemplate: (design: TemplateDesign) => void;
 
@@ -176,9 +184,12 @@ export type TemplateDesign = Partial<
     | 'boxEffects'
     | 'elements'
     | 'cells'
-    | 'voiceNote'
+    | 'sounds'
   >
->;
+> & {
+  /** The one voice note designs saved by older versions have; see `savedSounds`. */
+  voiceNote?: VoiceNote | null;
+};
 
 const createInitialState = (): EditorState => ({
   layoutRoot: getPreset(DEFAULT_LAYOUT_ID).root,
@@ -189,7 +200,7 @@ const createInitialState = (): EditorState => ({
   boxFades: {},
   boxEffects: {},
   elements: [],
-  voiceNote: null,
+  sounds: [],
   selection: null,
   swapSource: null,
   exportOptions: { ...DEFAULT_EXPORT_OPTIONS },
@@ -261,7 +272,7 @@ function keepSettings(old: CellMedia, media: CellMedia): CellMedia {
 }
 
 /**
- * Object URLs (pictures, clips, logos, background, voice note) are not freed here when
+ * Object URLs (pictures, clips, logos, background, sounds) are not freed here when
  * they leave the design: undo can bring them back. `useHistoryStore` frees them once no
  * undo/redo step uses them.
  */
@@ -547,6 +558,19 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       };
     }),
 
+  setItemVolume: (index, itemId, volume) =>
+    set((s) => {
+      const items = s.cells[index];
+      if (!items) return {};
+      return {
+        cells: withItems(
+          s.cells,
+          index,
+          items.map((item) => (item.id === itemId ? { ...item, volume } : item)),
+        ),
+      };
+    }),
+
   setItemLoop: (index, itemId, loop) =>
     set((s) => {
       const items = s.cells[index];
@@ -685,13 +709,20 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       return { boxFades };
     }),
 
-  setVoiceNote: (voiceNote) => set({ voiceNote }),
+  addSound: (sound) => set((s) => ({ sounds: [...s.sounds, sound] })),
+  updateSound: (id, patch) =>
+    set((s) => ({
+      sounds: s.sounds.map((sound) => (sound.id === id ? { ...sound, ...patch } : sound)),
+    })),
+  removeSound: (id) => set((s) => ({ sounds: s.sounds.filter((sound) => sound.id !== id) })),
+  setSounds: (sounds) => set({ sounds }),
 
-  loadTemplate: (design) => {
+  loadTemplate: ({ voiceNote, ...design }) => {
     const canvasSize = design.canvasSize ?? DEFAULT_CANVAS_SIZE;
     set({
       ...createInitialState(),
       ...design,
+      sounds: savedSounds({ sounds: design.sounds, voiceNote }),
       exportOptions: {
         ...get().exportOptions,
         scale: canvasSize.exact ? getExactScale(canvasSize) : DEFAULT_EXPORT_OPTIONS.scale,

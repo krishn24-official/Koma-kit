@@ -139,7 +139,7 @@ export function useSlideshow() {
         store.cells,
         countCells(store.layoutRoot),
         [],
-        store.voiceNote?.duration,
+        store.sounds,
       );
       const total = videoLength > 0 ? videoLength : n * SLIDE_SECONDS;
       const slot = total / n;

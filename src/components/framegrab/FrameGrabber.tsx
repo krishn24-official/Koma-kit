@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { IconButton } from '@/components/ui/IconButton';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { GIF_VIDEO_ACCEPT } from '@/utils/media';
 import { useContainerSize } from '@/hooks/useContainerSize';
 import { canShareFiles } from '@/hooks/useExport';
@@ -23,12 +24,18 @@ import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { useVideoThumbnails } from '@/hooks/useVideoThumbnails';
 import { useCurrentLayout, useFilledCellCount } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
-import { useFrameGrabStore, type GrabSource } from '@/store/useFrameGrabStore';
+import { useFrameGrabStore, type GrabMode, type GrabSource } from '@/store/useFrameGrabStore';
 import { useUiStore } from '@/store/useUiStore';
 import type { CellMedia } from '@/types';
 import { cn } from '@/utils/cn';
 import { downloadBlob } from '@/utils/download';
 import { formatTime } from '@/utils/timeline';
+import { AllFrames } from './AllFrames';
+
+const MODES: ReadonlyArray<{ value: GrabMode; label: string }> = [
+  { value: 'grab', label: 'One by one' },
+  { value: 'all', label: 'Every frame' },
+];
 
 /** Seconds the jog strip shows. */
 const JOG_SPAN = 8;
@@ -184,16 +191,18 @@ function DesignVideos() {
 /** Before a video is chosen. */
 function Empty({ onChoose }: { onChoose: () => void }) {
   const loading = useFrameGrabStore((s) => s.loading);
+  const all = useFrameGrabStore((s) => s.mode === 'all');
   return (
     <div className="flex flex-1 items-center justify-center overflow-y-auto p-6">
       <div className="w-full max-w-sm text-center">
         <span className="mx-auto mb-3 flex size-12 items-center justify-center rounded-xl bg-brand-500/15 text-brand-400">
           <Camera className="size-6" aria-hidden />
         </span>
-        <h2 className="text-lg font-semibold">Grab frames</h2>
+        <h2 className="text-lg font-semibold">{all ? 'Video to frames' : 'Grab frames'}</h2>
         <p className="mt-1 mb-4 text-sm text-neutral-400">
-          Open a clip or an episode, find the exact frames you want and they go straight into your
-          boxes. Nothing is uploaded.
+          {all
+            ? 'Open a clip and see every frame of it as a picture. Pick the ones you want and only those are saved. Nothing is uploaded.'
+            : 'Open a clip or an episode, find the exact frames you want and they go straight into your boxes. Nothing is uploaded.'}
         </p>
         <Button variant="primary" loading={loading} onClick={onChoose}>
           Choose a video
@@ -376,6 +385,7 @@ function FrameGrabberScreen() {
   const source = useFrameGrabStore((s) => s.source);
   const fps = useFrameGrabStore((s) => s.fps);
   const count = useFrameGrabStore((s) => s.frames.length);
+  const mode = useFrameGrabStore((s) => s.mode);
   const videoRef = useRef<HTMLVideoElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [time, setTime] = useState(0);
@@ -406,7 +416,15 @@ function FrameGrabberScreen() {
       video.removeEventListener('seeked', update);
       video.removeEventListener('ended', ended);
     };
-  }, [source]);
+    // The video is made again when coming back from "Every frame".
+  }, [source, mode]);
+
+  // Back from "Every frame": the new video picks up where the old one was.
+  const timeRef = useRef(time);
+  timeRef.current = time;
+  useEffect(() => {
+    if (mode === 'grab' && videoRef.current) videoRef.current.currentTime = timeRef.current;
+  }, [mode]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -466,7 +484,7 @@ function FrameGrabberScreen() {
         if (!useUiStore.getState().downloadDialogOpen) useFrameGrabStore.getState().hide();
         return;
       }
-      if (!source) return;
+      if (!source || mode !== 'grab') return;
       const actions: Record<string, () => void> = {
         ' ': () => setPlaying((p) => !p),
         ',': () => stepFrames(-1),
@@ -482,7 +500,7 @@ function FrameGrabberScreen() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [source, seek, stepFrames, grab]);
+  }, [source, mode, seek, stepFrames, grab]);
 
   return (
     <div
@@ -498,7 +516,7 @@ function FrameGrabberScreen() {
           onClick={() => useFrameGrabStore.getState().hide()}
         />
         <div className="min-w-0 flex-1">
-          <h2 className="font-semibold">Grab frames</h2>
+          <h2 className="font-semibold">{mode === 'all' ? 'Video to frames' : 'Grab frames'}</h2>
           {source && (
             <p className="truncate text-xs text-neutral-500" title={source.name}>
               {source.name} · {formatTime(source.duration)}
@@ -518,8 +536,24 @@ function FrameGrabberScreen() {
         />
       </header>
 
+      {source && (
+        <div className="mx-auto w-full max-w-sm px-3 pt-3">
+          <SegmentedControl
+            ariaLabel="How to take frames"
+            options={MODES}
+            value={mode}
+            onChange={(next) => {
+              setPlaying(false);
+              useFrameGrabStore.getState().setMode(next);
+            }}
+          />
+        </div>
+      )}
+
       {!source ? (
         <Empty onChoose={() => inputRef.current?.click()} />
+      ) : mode === 'all' ? (
+        <AllFrames key={source.src} source={source} startAt={time} />
       ) : (
         <>
           <VideoBox source={source} videoRef={videoRef} flash={flash} />

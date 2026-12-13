@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from 'react';
 import { registerClock, usePlaybackStore, type PlaybackState } from '@/store/usePlaybackStore';
 import type { CellMedia } from '@/types';
+import { clipVolume } from '@/utils/sound';
 import { getTimelineTimeOf, getVideoLocalTime, isVideoRunning } from '@/utils/timeline';
 
 /** Videos further than this from the timeline (seconds) are re-seeked. */
@@ -19,13 +20,19 @@ const SEEK_TOLERANCE = 0.02;
 /** What syncing needs: a box's video, or a post card's clip described the same way. */
 export type SyncedVideo = Pick<
   CellMedia,
-  'id' | 'start' | 'delay' | 'trimStart' | 'trimEnd' | 'muted' | 'loop' | 'duration'
+  'id' | 'start' | 'delay' | 'trimStart' | 'trimEnd' | 'muted' | 'loop' | 'duration' | 'volume'
 >;
 
 export function useVideoSync(ref: RefObject<HTMLVideoElement>, item: SyncedVideo) {
   // Only timing and mute matter here. Depending on the whole item would restart
   // playback on every pan/zoom change.
   const { id, start, delay, trimStart, trimEnd, muted, loop, duration } = item;
+  const volume = clipVolume(item);
+
+  // Volume alone changes without restarting playback.
+  useEffect(() => {
+    if (ref.current) ref.current.volume = volume;
+  }, [ref, volume]);
 
   useEffect(() => {
     const video = ref.current;

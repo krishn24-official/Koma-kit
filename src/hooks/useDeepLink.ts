@@ -97,6 +97,7 @@ export function useDeepLink(): void {
     } else if (open === 'manga') useMangaStore.getState().open();
     else if (open === 'flipbook') useFlipbookStore.getState().open();
     else if (open === 'frames') void useFrameGrabStore.getState().show();
+    else if (open === 'allframes') void useFrameGrabStore.getState().show(undefined, 0, 'all');
     // The sheet starts with the open design: wait until the last one is back.
     else if (open === 'sheet') void lastDesignRestored.then(() => useSheetStore.getState().open());
     else if (PICTURE_TOOLS[open]) {

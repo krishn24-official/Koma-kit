@@ -8,7 +8,7 @@
  */
 import { DESIGN_WIDTH } from '@/constants/canvasSizes';
 import type { EditorState, TemplateDesign } from '@/store/useEditorStore';
-import type { CanvasElement, CellMedia, CanvasStyle, VoiceNote } from '@/types';
+import type { CanvasElement, CellMedia, CanvasStyle } from '@/types';
 import { requestPersistence, runDb } from './db';
 import { createEffects, createPost, createSticker } from '@/constants/elements';
 import { canvasToBlob } from './download';
@@ -16,6 +16,7 @@ import { createId } from './id';
 import { resolveLayout } from './layoutTree';
 import { renderStill } from './renderToCanvas';
 import { toDesignSize } from '@/constants/canvasSizes';
+import { savedSounds } from './sound';
 
 export interface SavedTemplate {
   id: string;
@@ -70,12 +71,12 @@ export function captureDesign(s: EditorState, withMedia: boolean): TemplateDesig
     elements: s.elements.map(stripElement),
     cells,
     // Page URLs die with the page; the file is what gets stored and played again.
-    voiceNote: s.voiceNote ? { ...s.voiceNote, src: '' } : null,
+    sounds: s.sounds.map((sound) => ({ ...sound, src: '' })),
   };
 }
 
 /** A copy of a saved design that's ready to load: new URLs and ids for everything. */
-export function restoreDesign(design: TemplateDesign): TemplateDesign {
+export function restoreDesign({ voiceNote, ...design }: TemplateDesign): TemplateDesign {
   const url = (file: Blob) => URL.createObjectURL(file);
   const style = design.style;
   const cells: Record<number, CellMedia[]> = {};
@@ -115,13 +116,12 @@ export function restoreDesign(design: TemplateDesign): TemplateDesign {
       ]),
     ),
     cells,
-    voiceNote: restoreVoice(design.voiceNote),
+    // Older designs have one voice note instead of a list of sounds.
+    sounds: savedSounds({ sounds: design.sounds, voiceNote }).map((sound) => ({
+      ...sound,
+      src: url(sound.file),
+    })),
   };
-}
-
-/** A fresh page URL for a stored voice note, or null when there isn't one. */
-function restoreVoice(note: VoiceNote | null | undefined): VoiceNote | null {
-  return note?.file ? { ...note, src: URL.createObjectURL(note.file) } : null;
 }
 
 const THUMB_WIDTH = 360;

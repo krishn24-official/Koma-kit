@@ -1,5 +1,5 @@
 import { IMAGE_TAIL_SECONDS } from '@/constants/editor';
-import type { CanvasElement, CellMedia, PostElement } from '@/types';
+import type { CanvasElement, CellMedia, PostElement, Sound } from '@/types';
 import { animationLength, hasAnimation } from './textMotion';
 import { clamp } from './math';
 
@@ -28,16 +28,27 @@ export function getActiveItem(
 
 /**
  * Total timeline length. It is 0 (no timeline) until the template has a video, an
- * image scheduled after the start, or a voice note (`soundLength`, in seconds).
+ * image scheduled after the start, or a sound.
+ *
+ * A sound that plays once makes the video at least as long as it. A repeating sound
+ * (music) fills the video and doesn't make it longer; with nothing else to set the
+ * length, the video lasts one pass of it.
  */
 export function getTimelineDuration(
   cells: Record<number, CellMedia[]>,
   cellCount: number,
   elements: readonly CanvasElement[] = [],
-  soundLength = 0,
+  sounds: readonly Sound[] = [],
 ): number {
-  let duration = Math.max(0, soundLength);
-  let timed = duration > 0;
+  let duration = 0;
+  let timed = false;
+  let repeating = 0;
+  for (const sound of sounds) {
+    const end = sound.start + Math.max(0, sound.trimEnd - sound.trimStart);
+    timed = true;
+    if (sound.loop) repeating = Math.max(repeating, end);
+    else duration = Math.max(duration, end);
+  }
 
   // Pictures/text shown at certain times also make a timeline.
   for (const el of elements) {
@@ -69,6 +80,7 @@ export function getTimelineDuration(
     }
   }
 
+  if (duration <= 0) duration = repeating;
   return timed ? duration : 0;
 }
 
