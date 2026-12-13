@@ -19,6 +19,9 @@ export const TRANSITIONS: ReadonlyArray<{ id: ElementTransition; label: string }
   { id: 'blur', label: 'Blur' },
   { id: 'drop', label: 'Drop' },
   { id: 'stamp', label: 'Stamp' },
+  { id: 'impact', label: 'Impact' },
+  { id: 'slash', label: 'Slash' },
+  { id: 'dash', label: 'Speed dash' },
 ];
 
 export const DEFAULT_TIMING: ElementTiming = {
@@ -40,6 +43,13 @@ export interface Appearance {
   scale: number;
   /** Blur radius in design units. */
   blur: number;
+  /**
+   * Slash cut-in: how far a slanted cut has opened across the part (0 = nothing shown,
+   * 1 or missing = all of it). See utils/animeFx.
+   */
+  wipe?: number;
+  /** Speed dash: how strong the speed lines behind the part are (0 or missing = none). */
+  streak?: number;
 }
 
 const SHOWN: Appearance = { visible: true, opacity: 1, dx: 0, dy: 0, scale: 1, blur: 0 };
@@ -51,6 +61,10 @@ const SLIDE = 0.08;
 const SLOW_ZOOM = 0.08;
 
 const easeOut = (p: number) => 1 - (1 - p) ** 3;
+/** How far "speed dash" comes from (fraction of the canvas, from the right). */
+const DASH = 0.9;
+/** How much bigger "impact" starts. */
+const IMPACT = 0.7;
 /** How far "drop" falls from (fraction of the canvas). */
 const DROP = 0.22;
 /** Falls, lands with a small bounce (0 → 1). */
@@ -102,6 +116,27 @@ function transitionLook(kind: ElementTransition, p: number): Omit<Appearance, 'v
     case 'stamp':
       // Comes down big and lands with a thump.
       return { opacity: Math.min(1, p * 2.5), dx: 0, dy: 0, scale: 1 + 0.6 * (1 - e), blur: 0 };
+    case 'impact':
+      // Speeds up as it comes down and hits (the whole poster shakes: utils/animeFx).
+      return {
+        opacity: Math.min(1, p * 2.5),
+        dx: 0,
+        dy: 0,
+        scale: 1 + IMPACT * (1 - p * p),
+        blur: (1 - p) * 6,
+      };
+    case 'slash':
+      return { opacity: 1, dx: 0, dy: 0, scale: 1, blur: 0, wipe: 1 - (1 - p) ** 2 };
+    case 'dash':
+      // Zips in from the side and stops hard, speed lines trailing behind.
+      return {
+        opacity: Math.min(1, p * 4),
+        dx: (1 - p) ** 5 * DASH,
+        dy: 0,
+        scale: 1,
+        blur: 0,
+        streak: p < 1 ? (1 - p) ** 1.5 : 0,
+      };
     default:
       return { opacity: 1, dx: 0, dy: 0, scale: 1, blur: 0 };
   }
@@ -123,7 +158,7 @@ export function getAppearance(el: CanvasElement, t: number, timelineEnd: number)
   const sinceStart = t - timing.from;
   const untilEnd = until - t;
 
-  let look = { opacity: 1, dx: 0, dy: 0, scale: 1, blur: 0 };
+  let look: Omit<Appearance, 'visible'> = { opacity: 1, dx: 0, dy: 0, scale: 1, blur: 0 };
   if (d > 0 && timing.enter !== 'none' && sinceStart < d) {
     look = transitionLook(timing.enter, sinceStart / d);
   } else if (d > 0 && timing.exit !== 'none' && untilEnd < d) {

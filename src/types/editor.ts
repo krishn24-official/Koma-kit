@@ -170,7 +170,10 @@ export type ElementTransition =
   | 'pop'
   | 'blur'
   | 'drop'
-  | 'stamp';
+  | 'stamp'
+  | 'impact'
+  | 'slash'
+  | 'dash';
 
 /** How a picture comes into its box when it appears (e.g. in a build-up animation). */
 export interface BoxEnter {

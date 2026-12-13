@@ -19,6 +19,8 @@ import { CellVideoView } from './CellVideoView';
 import { EmptyCell } from './EmptyCell';
 import { MediaCropper } from './MediaCropper';
 import { StrokeFilter } from './StrokeFilter';
+import { SlashLine, SpeedLines } from './AnimeFx';
+import { slashClipCss } from '@/utils/animeFx';
 
 interface GridCellProps {
   index: number;
@@ -119,6 +121,7 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
   const effects = item && !cropItem ? boxEffects : undefined;
 
   const moving = look !== AT_REST;
+  const wipe = look.wipe ?? 1;
   const outerFilter = [
     effects ? outlineFilter(effects, unit) : undefined,
     moving && look.blur > 0 ? `blur(${look.blur * unit}px)` : undefined,
@@ -139,9 +142,13 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
         ...(moving && {
           opacity: look.opacity,
           transform: `translate(${look.dx * aspect.width * unit}px, ${look.dy * aspect.height * unit}px) scale(${look.scale})`,
+          clipPath: wipe < 1 ? slashClipCss(wipe) : undefined,
         }),
       }}
     >
+      {moving && (look.streak ?? 0) > 0 && (
+        <SpeedLines streak={look.streak ?? 0} canvasWidth={aspect.width * unit} unit={unit} />
+      )}
       {effects && (
         <StrokeFilter
           id={`${toneId}-stroke`}
@@ -254,6 +261,7 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
           }}
         />
       )}
+      {moving && wipe < 1 && <SlashLine wipe={wipe} unit={unit} />}
     </div>
   );
 }

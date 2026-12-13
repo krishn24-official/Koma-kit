@@ -33,6 +33,13 @@ const STYLES: ReadonlyArray<{ value: ElementTransition; label: string }> = [
   { value: 'blur', label: 'Blur' },
 ];
 
+/** Anime-style entrances: the poster shakes and flashes, a slash cuts it in, speed lines. */
+const ANIME_STYLES: ReadonlyArray<{ value: ElementTransition; label: string }> = [
+  { value: 'impact', label: 'Impact' },
+  { value: 'slash', label: 'Slash' },
+  { value: 'dash', label: 'Speed dash' },
+];
+
 const ORDERS: ReadonlyArray<{ value: BuildOrder; label: string }> = [
   { value: 'boxes-first', label: 'Pictures, then text' },
   { value: 'top-to-bottom', label: 'Top to bottom' },
@@ -108,24 +115,30 @@ export function BuildUpSection() {
           The poster starts empty, then each picture and text comes in and lands in its place, one
           after another, until the poster is complete.
         </p>
-        <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="How parts come in">
-          {STYLES.map((style) => (
-            <button
-              key={style.value}
-              type="button"
-              role="radio"
-              aria-checked={options.style === style.value}
-              onClick={() => update({ style: style.value })}
-              className={cn(
-                'rounded-lg px-1 py-1.5 text-xs font-medium transition-colors',
-                options.style === style.value
-                  ? 'bg-brand-500 text-white'
-                  : 'bg-neutral-800/70 text-neutral-300 hover:bg-neutral-700',
-              )}
-            >
-              {style.label}
-            </button>
-          ))}
+        <div className="space-y-1.5" role="radiogroup" aria-label="How parts come in">
+          <div className="grid grid-cols-4 gap-1.5">
+            {STYLES.map((style) => (
+              <StyleButton
+                key={style.value}
+                label={style.label}
+                checked={options.style === style.value}
+                onClick={() => update({ style: style.value })}
+              />
+            ))}
+          </div>
+          <p className="pt-1 text-[11px] font-medium tracking-wide text-neutral-500 uppercase">
+            Anime
+          </p>
+          <div className="grid grid-cols-3 gap-1.5">
+            {ANIME_STYLES.map((style) => (
+              <StyleButton
+                key={style.value}
+                label={style.label}
+                checked={options.style === style.value}
+                onClick={() => update({ style: style.value })}
+              />
+            ))}
+          </div>
         </div>
         <SegmentedControl
           ariaLabel="Order"
@@ -187,5 +200,32 @@ export function BuildUpSection() {
         </div>
       </div>
     </PanelSection>
+  );
+}
+
+function StyleButton({
+  label,
+  checked,
+  onClick,
+}: {
+  label: string;
+  checked: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      onClick={onClick}
+      className={cn(
+        'rounded-lg px-1 py-1.5 text-xs font-medium transition-colors',
+        checked
+          ? 'bg-brand-500 text-white'
+          : 'bg-neutral-800/70 text-neutral-300 hover:bg-neutral-700',
+      )}
+    >
+      {label}
+    </button>
   );
 }

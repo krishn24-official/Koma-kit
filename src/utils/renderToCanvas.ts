@@ -13,6 +13,14 @@ import type {
 import { drawBackground, drawBoxFade } from './background';
 import { drawElements, postImageKey } from './drawElements';
 import { AT_REST, boxAppearance } from './elementTiming';
+import {
+  clipSlash,
+  drawSlashLine,
+  drawStreaks,
+  impactLandings,
+  posterShake,
+  STILL,
+} from './animeFx';
 import { buildEnd } from './buildUp';
 import { drawFinish } from './finish';
 import { elementFonts } from './elements';
@@ -169,6 +177,17 @@ export function drawTemplate(
 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
+  // "Impact" parts shake the whole poster (zoomed a little so its edges stay hidden).
+  const shake = posterShake(impactLandings(snapshot, layout.cells.length), time);
+  if (shake !== STILL) {
+    ctx.save();
+    ctx.translate(size.width / 2, size.height / 2);
+    ctx.scale(shake.zoom, shake.zoom);
+    ctx.translate(
+      -size.width / 2 + shake.dx * size.width,
+      -size.height / 2 + shake.dy * size.height,
+    );
+  }
   drawBackground(ctx, style, size, unit, assets.background);
 
   rects.forEach((rect, i) => {
@@ -192,6 +211,10 @@ export function drawTemplate(
       ctx.translate(-(rect.x + rect.width / 2), -(rect.y + rect.height / 2));
       if (look.blur > 0) ctx.filter = `blur(${look.blur * unit}px)`;
     }
+    const box = { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
+    const wipe = look.wipe ?? 1;
+    if (moving && (look.streak ?? 0) > 0) drawStreaks(ctx, box, look.streak ?? 0, size.width, unit);
+    if (moving && wipe < 1) clipSlash(ctx, box, wipe);
     if (item && source && effects && hasEffects(effects)) {
       drawBoxWithEffects(ctx, rect, outline, item, source, fade, effects, unit);
     } else {
@@ -203,12 +226,23 @@ export function drawTemplate(
       if (fade) drawBoxFade(ctx, rect, fade);
       ctx.restore();
     }
+    if (moving && wipe < 1) drawSlashLine(ctx, box, wipe, unit);
     if (moving) ctx.restore();
   });
 
   const end = getTimelineDuration(cells, layout.cells.length, elements, snapshot.sounds);
   drawElements(ctx, elements, size, unit, assets.stickers, time, end, motion);
   drawFinish(ctx, style, size);
+  if (shake !== STILL) {
+    ctx.restore();
+    if (shake.flash > 0) {
+      ctx.save();
+      ctx.globalAlpha = shake.flash;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size.width, size.height);
+      ctx.restore();
+    }
+  }
 }
 
 /**
