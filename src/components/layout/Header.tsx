@@ -1,5 +1,6 @@
 import { useT } from '@/i18n';
-import { Download, House, Redo2, Save, Undo2 } from 'lucide-react';
+import { Download, Menu, Redo2, Save, Undo2 } from 'lucide-react';
+import { showHomeView, useToolNavStore } from '@/store/useToolNavStore';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { redo, undo, useCanRedo, useCanUndo } from '@/store/useHistoryStore';
@@ -13,8 +14,8 @@ import { useTierStore } from '@/store/useTierStore';
 import { useGraphStore } from '@/store/useGraphStore';
 import { useGifStore } from '@/store/useGifStore';
 import { useUiStore } from '@/store/useUiStore';
-import { goHome } from '@/store/navigation';
 import { Logo } from './Logo';
+import { cn } from '@/utils/cn';
 
 export function Header() {
   const openDownload = useUiStore((s) => s.setDownloadDialogOpen);
@@ -47,22 +48,34 @@ export function Header() {
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-neutral-800 px-3 sm:px-5">
-      {atHome ? (
-        <Logo />
-      ) : (
+      <div className="flex min-w-0 items-center gap-1">
+        {/* The side menu: every tool, Recent, Favorites (always beside Home on computers). */}
         <button
           type="button"
-          onClick={goHome}
-          aria-label={t('Home')}
-          title={t('Home: all tools, new design')}
-          className="-ml-1.5 flex items-center gap-1.5 rounded-lg py-1.5 pr-2 pl-1.5 text-neutral-300 transition-colors hover:bg-neutral-800 hover:text-white"
+          onClick={() => useToolNavStore.getState().setDrawerOpen(true)}
+          aria-label={t('Menu')}
+          title={t('Menu: all tools')}
+          className={cn(
+            '-ml-1.5 rounded-lg p-2 text-neutral-300 transition-colors hover:bg-neutral-800 hover:text-white',
+            atHome && 'lg:hidden',
+          )}
         >
-          <House className="size-5 sm:hidden" aria-hidden />
-          <span className="max-sm:hidden">
-            <Logo />
-          </span>
+          <Menu className="size-5" aria-hidden />
         </button>
-      )}
+        {atHome ? (
+          <Logo />
+        ) : (
+          <button
+            type="button"
+            onClick={() => showHomeView('home')}
+            aria-label={t('Home')}
+            title={t('Home: all tools, new design')}
+            className="flex items-center rounded-lg px-1.5 py-1.5 text-neutral-300 transition-colors hover:bg-neutral-800 hover:text-white max-sm:hidden"
+          >
+            <Logo />
+          </button>
+        )}
+      </div>
       {!atHome && (
         <div className="flex items-center gap-1 sm:gap-2">
           {!otherMode && (

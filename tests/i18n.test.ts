@@ -6,6 +6,8 @@ import { HINDI } from '@/i18n/hi';
 /** The screens that are translated (others stay English for now). */
 const TRANSLATED = [
   'src/components/home/HomeScreen.tsx',
+  'src/components/home/NavSidebar.tsx',
+  'src/components/home/ToolSearch.tsx',
   'src/components/layout/Header.tsx',
   'src/components/ui/ToolDialog.tsx',
   'src/components/ui/ModelAskDialog.tsx',
@@ -42,7 +44,10 @@ describe('Hindi', () => {
   it('has every text the translated screens use', () => {
     const used = [
       ...textsIn(TRANSLATED, /\bt(?:Now)?\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g),
-      ...textsIn(['src/components/home/HomeScreen.tsx'], /(?:title|text): '((?:[^'\\]|\\.)*)'/g),
+      ...textsIn(
+        ['src/constants/tools.ts'],
+        /(?:title|text): (?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g,
+      ),
       ...textsIn(LABELS, /(?:label|hint): '((?:[^'\\]|\\.)*)'/g),
     ];
     expect(used.length).toBeGreaterThan(150);
