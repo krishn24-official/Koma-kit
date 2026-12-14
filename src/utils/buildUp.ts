@@ -7,7 +7,14 @@
  * time and an `enter`; elements get a timing marked `build`. Removing it takes exactly
  * that away again. Elements that already have a time of their own are left as they are.
  */
-import type { CanvasElement, CellMedia, CellRect, ElementTiming, ElementTransition } from '@/types';
+import type {
+  CanvasElement,
+  CellMedia,
+  CellRect,
+  ElementTiming,
+  ElementTransition,
+  PosterFinish,
+} from '@/types';
 import { DEFAULT_TIMING } from './elementTiming';
 
 export type BuildOrder = 'boxes-first' | 'top-to-bottom';
@@ -26,6 +33,8 @@ export interface BuildOptions {
   onBeat: boolean;
   /** On the beat: a part on every beat, every 2nd or every 4th. */
   every: BeatStep;
+  /** What happens once the last part has landed. */
+  finish: PosterFinish | 'none';
 }
 
 export type BeatStep = 1 | 2 | 4;
@@ -38,6 +47,7 @@ export const DEFAULT_BUILD: BuildOptions = {
   lead: 0.4,
   onBeat: false,
   every: 1,
+  finish: 'none',
 };
 
 /** A part that comes in: a box with pictures, or an element. */
@@ -142,12 +152,16 @@ export function applyBuildUp(
   const clean = removeBuildUp(design);
   const parts = buildParts(clean, boxes, options.order);
   const starts = partStarts(parts.length, options, beats);
+  const finish = options.finish === 'none' ? undefined : options.finish;
+  const last = parts.length - 1;
   const cells = { ...clean.cells };
   const timings = new Map<string, number>();
+  const finishes = new Map<string, PosterFinish>();
   parts.forEach((part, k) => {
     const at = starts[k] ?? 0;
     if (part.kind === 'element') {
       timings.set(part.id, at);
+      if (k === last && finish) finishes.set(part.id, finish);
       return;
     }
     const items = cells[part.index]!;
@@ -156,7 +170,15 @@ export function applyBuildUp(
     cells[part.index] = items.map((item, i) => ({
       ...item,
       start: item.start + shift,
-      ...(i === 0 ? { enter: { kind: options.style, duration: options.duration } } : {}),
+      ...(i === 0
+        ? {
+            enter: {
+              kind: options.style,
+              duration: options.duration,
+              ...(k === last && finish ? { finish } : {}),
+            },
+          }
+        : {}),
     }));
   });
   const elements = clean.elements.map((el) => {
@@ -171,6 +193,9 @@ export function applyBuildUp(
       duration: options.duration,
       build: true,
     };
+    const ending = finishes.get(el.id);
+    if (ending) timing.finish = ending;
+    else delete timing.finish;
     // A time it leaves that's now before it comes in is dropped.
     if (timing.until !== null && timing.until <= at) timing.until = null;
     return { ...el, timing };

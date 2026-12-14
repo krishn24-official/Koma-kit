@@ -36,8 +36,8 @@ import { PostContent } from './PostView';
 import { StrokeFilter } from './StrokeFilter';
 import { CurvedTextView } from './CurvedTextView';
 import { hasCurve } from '@/utils/curvedText';
-import { SlashLine, SpeedLines } from './AnimeFx';
-import { slashClipCss } from '@/utils/animeFx';
+import { SlashLine, SpeedLines, Stars } from './AnimeFx';
+import { lookFilter, lookPolygon, polygonCss } from '@/utils/animeFx';
 
 function TextContent({
   text,
@@ -492,6 +492,7 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
 
   const a = anchorFraction(element);
   const wipe = look.wipe ?? 1;
+  const cutOut = lookPolygon(look);
   const style: CSSProperties = {
     left: (element.x + look.dx) * canvasSize.width,
     top: (element.y + look.dy) * canvasSize.height,
@@ -500,8 +501,8 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
       (look.scale !== 1 ? ` scale(${look.scale})` : ''),
     transformOrigin: `${a * 100}% 50%`,
     opacity: element.opacity * (look.visible ? look.opacity : 0.3),
-    filter: look.blur > 0 ? `blur(${look.blur * unit}px)` : undefined,
-    clipPath: wipe < 1 ? slashClipCss(wipe) : undefined,
+    filter: lookFilter(look, unit) || undefined,
+    clipPath: cutOut ? polygonCss(cutOut) : undefined,
   };
 
   return (
@@ -538,6 +539,7 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
       )}
       {isCropping && element.type === 'sticker' && <StickerCropper sticker={element} unit={unit} />}
       {wipe < 1 && <SlashLine wipe={wipe} unit={unit} />}
+      {look.sparkle !== undefined && <Stars p={look.sparkle} unit={unit} />}
 
       {isSelected &&
         !isCropping &&

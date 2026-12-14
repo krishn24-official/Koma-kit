@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { CanvasElement, CellMedia } from '@/types';
+import { applyBuildUp, DEFAULT_BUILD, removeBuildUp } from '@/utils/buildUp';
 import {
+  AT_EASE,
+  FINISH_DELAY,
+  glitchGaps,
+  inkPolygon,
+  lookFilter,
+  lookPolygon,
+  posterLook,
+  posterMoments,
+  STARS,
+  starScale,
   FLASH_TIME,
   impactLandings,
   posterShake,
@@ -121,5 +132,124 @@ describe('impact shake', () => {
 
   it('is the same every time (no randomness)', () => {
     expect(posterShake([0.4, 1], 1.1)).toEqual(posterShake([0.4, 1], 1.1));
+  });
+});
+
+/** Nonzero winding (how CSS polygon() and canvas clip() fill): is (x, y) inside? */
+function inside(points: Array<[number, number]>, x: number, y: number): boolean {
+  let winding = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [x0, y0] = points[i]!;
+    const [x1, y1] = points[(i + 1) % points.length]!;
+    if (y0 <= y && y1 > y && (x1 - x0) * (y - y0) - (x - x0) * (y1 - y0) > 0) winding++;
+    else if (y0 > y && y1 <= y && (x1 - x0) * (y - y0) - (x - x0) * (y1 - y0) < 0) winding--;
+  }
+  return winding !== 0;
+}
+
+describe('more anime entrances', () => {
+  it('all end exactly at rest', () => {
+    for (const kind of ['manga', 'sparkle', 'glitch', 'ink'] as const) {
+      const look = boxAppearance({ ...item(1, 'impact'), enter: { kind, duration: 0.6 } }, 1.6);
+      expect(lookPolygon(look)).toBeNull();
+      expect(lookFilter(look, 1)).toBe('');
+    }
+  });
+
+  it('manga to colour starts black-and-white and the colour floods in', () => {
+    const at = (t: number) =>
+      boxAppearance({ ...item(0, 'impact'), enter: { kind: 'manga', duration: 1 } }, t);
+    expect(at(0.2).mono).toBe(1);
+    expect(at(0.7).mono).toBeGreaterThan(0);
+    expect(at(0.7).mono).toBeLessThan(1);
+    expect(lookFilter(at(0.2), 1)).toContain('grayscale(1');
+  });
+
+  it('glitch in leaves slices out and splits the colours', () => {
+    const look = boxAppearance(
+      { ...item(0, 'impact'), enter: { kind: 'glitch', duration: 1 } },
+      0.1,
+    );
+    const outline = lookPolygon(look)!;
+    const gaps = glitchGaps(look.glitch!, look.glitchStep!);
+    expect(gaps.length).toBeGreaterThan(0);
+    for (const [top, bottom] of gaps) expect(inside(outline, 0.5, (top + bottom) / 2)).toBe(false);
+    // A point in no gap is kept.
+    const kept = [0.001, 0.25, 0.5, 0.75, 0.999].find((y) =>
+      gaps.every(([a, b]) => y < a || y > b),
+    )!;
+    expect(inside(outline, 0.5, kept)).toBe(true);
+    expect(lookFilter(look, 1)).toContain('drop-shadow');
+  });
+
+  it('ink brush paints the rows one after another', () => {
+    expect(inside(inkPolygon(0), 0.5, 0.1)).toBe(false);
+    // A third of the way: the top row is painted, the bottom isn't.
+    expect(inside(inkPolygon(0.34), 0.5, 0.1)).toBe(true);
+    expect(inside(inkPolygon(0.34), 0.5, 0.9)).toBe(false);
+    // Mid-row: left of the brush painted, right of it not yet.
+    expect(inside(inkPolygon(0.5), 0.1, 0.5)).toBe(true);
+    expect(inside(inkPolygon(0.45), 0.95, 0.5)).toBe(false);
+    for (const [x, y] of [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+      [0.5, 0.5],
+    ] as const) {
+      expect(inside(inkPolygon(1), x, y)).toBe(true);
+    }
+  });
+
+  it('sparkle stars twinkle in turn and are gone at the end', () => {
+    const shining = (p: number) => STARS.filter((s) => starScale(s.at, p) > 0).length;
+    expect(shining(0.3)).toBeGreaterThan(1);
+    expect(shining(1)).toBe(0);
+  });
+});
+
+describe('finisher', () => {
+  const box = (finish?: 'hit' | 'zoom') =>
+    ({
+      id: 'i',
+      start: 1,
+      enter: { kind: 'drop', duration: 0.5, ...(finish ? { finish } : {}) },
+    }) as unknown as CellMedia;
+
+  it('is found on the last part', () => {
+    expect(posterMoments({ cells: { 0: [box('hit')] }, elements: [] }, 1).finish).toEqual({
+      kind: 'hit',
+      at: 1.5 + FINISH_DELAY,
+    });
+    expect(posterMoments({ cells: { 0: [box()] }, elements: [] }, 1).finish).toBeNull();
+  });
+
+  it('big hit: a strong flash, shake and focus lines rushing in, then calm', () => {
+    const moments = { impacts: [], finish: { kind: 'hit' as const, at: 2 } };
+    expect(posterLook(moments, 1.9)).toBe(AT_EASE);
+    const hit = posterLook(moments, 2);
+    expect(hit.flash).toBeGreaterThan(0.9);
+    expect(hit.focus?.rush).toBe(0);
+    expect(posterLook(moments, 2.3).focus).toEqual({ rush: 1, alpha: 1 });
+    expect(posterLook(moments, 4)).toBe(AT_EASE);
+  });
+
+  it('slow zoom pushes in and holds', () => {
+    const moments = { impacts: [], finish: { kind: 'zoom' as const, at: 2 } };
+    expect(posterLook(moments, 3).zoom).toBeGreaterThan(1);
+    expect(posterLook(moments, 6).zoom).toBeCloseTo(1.07);
+    expect(posterLook(moments, 6).flash).toBe(0);
+  });
+
+  it('animate the poster puts it on the last part only, and removing takes it away', () => {
+    const cells = { 0: [box()], 1: [{ ...box(), id: 'j' }] };
+    const rects = [
+      { x: 0, y: 0, w: 0.5, h: 1 },
+      { x: 0.5, y: 0, w: 0.5, h: 1 },
+    ];
+    const built = applyBuildUp({ cells, elements: [] }, rects, { ...DEFAULT_BUILD, finish: 'hit' });
+    expect(built.cells[0]![0]!.enter?.finish).toBeUndefined();
+    expect(built.cells[1]![0]!.enter?.finish).toBe('hit');
+    expect(removeBuildUp(built).cells[1]![0]!.enter).toBeUndefined();
   });
 });

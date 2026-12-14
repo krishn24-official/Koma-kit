@@ -36,11 +36,22 @@ const STYLES: ReadonlyArray<{ value: ElementTransition; label: string }> = [
   { value: 'blur', label: 'Blur' },
 ];
 
-/** Anime-style entrances: the poster shakes and flashes, a slash cuts it in, speed lines. */
+/** Anime-style entrances (see utils/animeFx). */
 const ANIME_STYLES: ReadonlyArray<{ value: ElementTransition; label: string }> = [
   { value: 'impact', label: 'Impact' },
   { value: 'slash', label: 'Slash' },
   { value: 'dash', label: 'Speed dash' },
+  { value: 'manga', label: 'Manga to colour' },
+  { value: 'sparkle', label: 'Sparkle' },
+  { value: 'glitch', label: 'Glitch in' },
+  { value: 'ink', label: 'Ink brush' },
+];
+
+/** What happens once the whole poster is in. */
+const FINISHES: ReadonlyArray<{ value: BuildOptions['finish']; label: string }> = [
+  { value: 'none', label: 'Nothing' },
+  { value: 'hit', label: 'Big hit' },
+  { value: 'zoom', label: 'Slow zoom' },
 ];
 
 const ORDERS: ReadonlyArray<{ value: BuildOrder; label: string }> = [
@@ -187,7 +198,7 @@ export function BuildUpSection() {
           <p className="pt-1 text-[11px] font-medium tracking-wide text-neutral-500 uppercase">
             Anime
           </p>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
             {ANIME_STYLES.map((style) => (
               <StyleButton
                 key={style.value}
@@ -197,6 +208,15 @@ export function BuildUpSection() {
               />
             ))}
           </div>
+        </div>
+        <div className="space-y-1.5">
+          <p className="text-xs text-neutral-400">When it's all in</p>
+          <SegmentedControl
+            ariaLabel="When it's all in"
+            options={FINISHES}
+            value={options.finish}
+            onChange={(finish) => update({ finish })}
+          />
         </div>
         <SegmentedControl
           ariaLabel="Order"

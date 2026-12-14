@@ -173,14 +173,23 @@ export type ElementTransition =
   | 'stamp'
   | 'impact'
   | 'slash'
-  | 'dash';
+  | 'dash'
+  | 'manga'
+  | 'sparkle'
+  | 'glitch'
+  | 'ink';
 
 /** How a picture comes into its box when it appears (e.g. in a build-up animation). */
 export interface BoxEnter {
   kind: ElementTransition;
   /** Seconds it takes. */
   duration: number;
+  /** Set on the last part of "Animate the poster": what happens once it has landed. */
+  finish?: PosterFinish;
 }
+
+/** After the whole poster has come in: one big hit (flash, shake, focus lines) or a slow zoom. */
+export type PosterFinish = 'hit' | 'zoom';
 
 export interface ElementTiming {
   /** Seconds on the timeline when it appears. */
@@ -195,6 +204,8 @@ export interface ElementTiming {
   slowZoom: boolean;
   /** Set by "Animate the poster", so removing that animation takes only its own timings away. */
   build?: boolean;
+  /** Set on the last part of "Animate the poster": what happens once it has landed. */
+  finish?: PosterFinish;
 }
 
 export interface TextElement extends ElementBase {

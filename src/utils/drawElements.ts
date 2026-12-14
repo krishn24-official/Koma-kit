@@ -1,7 +1,15 @@
 import type { BadgeElement, CanvasElement, Size, StickerElement, TextElement } from '@/types';
 import { gradientLine, hexToRgba } from './background';
 import { getAppearance } from './elementTiming';
-import { clipSlash, drawSlashLine, drawStreaks, elementBox } from './animeFx';
+import {
+  clipToPolygon,
+  drawSlashLine,
+  drawStars,
+  drawStreaks,
+  elementBox,
+  lookFilter,
+  lookPolygon,
+} from './animeFx';
 import { drawManga } from './manga';
 import { cachedPostLayout, drawPost } from './post';
 import { anchorFraction } from './elements';
@@ -278,14 +286,20 @@ export function drawElements(
     ctx.translate((el.x + look.dx) * size.width, (el.y + look.dy) * size.height);
     ctx.rotate((el.rotation * Math.PI) / 180);
     if (look.scale !== 1) ctx.scale(look.scale, look.scale);
-    // Blur-in/out (browsers without canvas filters just fade).
-    if (look.blur > 0 && 'filter' in ctx) ctx.filter = `blur(${look.blur * unit}px)`;
-    // Slash cut-in and speed dash need the element's box.
+    // Blur, manga greys, glitch colours (browsers without canvas filters skip them).
+    const filter = lookFilter(look, unit);
+    if (filter && 'filter' in ctx) ctx.filter = filter;
+    // Cut-outs (slash, glitch, ink brush), speed lines and stars need the element's box.
+    const outline = lookPolygon(look);
     const wiping = look.wipe !== undefined && look.wipe < 1;
     const streaking = (look.streak ?? 0) > 0;
-    const box = wiping || streaking ? elementBox(ctx, el, unit) : null;
+    const sparkling = look.sparkle !== undefined && look.sparkle < 1;
+    const box = outline || streaking || sparkling ? elementBox(ctx, el, unit) : null;
     if (box && streaking) drawStreaks(ctx, box, look.streak ?? 0, size.width, unit);
-    if (box && wiping) clipSlash(ctx, box, look.wipe ?? 1);
+    if (box && outline) {
+      ctx.save();
+      clipToPolygon(ctx, box, outline);
+    }
     if (el.type === 'text') drawText(ctx, el, unit, time, motion);
     else if (el.type === 'sticker') drawSticker(ctx, el, unit, stickers.get(el.id));
     else if (el.type === 'manga') drawManga(ctx, el, unit);
@@ -302,9 +316,11 @@ export function drawElements(
         cachedPostLayout(el),
       );
     } else drawBadge(ctx, el, unit);
-    if (box && wiping) {
+    if (box && outline) ctx.restore();
+    if (box) {
       ctx.filter = 'none';
-      drawSlashLine(ctx, box, look.wipe ?? 1, unit);
+      if (wiping) drawSlashLine(ctx, box, look.wipe ?? 1, unit);
+      if (sparkling) drawStars(ctx, box, look.sparkle ?? 1, unit);
     }
     ctx.restore();
   }

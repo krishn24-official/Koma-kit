@@ -22,6 +22,10 @@ export const TRANSITIONS: ReadonlyArray<{ id: ElementTransition; label: string }
   { id: 'impact', label: 'Impact' },
   { id: 'slash', label: 'Slash' },
   { id: 'dash', label: 'Speed dash' },
+  { id: 'manga', label: 'Manga to colour' },
+  { id: 'sparkle', label: 'Sparkle' },
+  { id: 'glitch', label: 'Glitch in' },
+  { id: 'ink', label: 'Ink brush' },
 ];
 
 export const DEFAULT_TIMING: ElementTiming = {
@@ -50,6 +54,15 @@ export interface Appearance {
   wipe?: number;
   /** Speed dash: how strong the speed lines behind the part are (0 or missing = none). */
   streak?: number;
+  /** Manga to colour: 1 = black-and-white manga, 0 or missing = its own colours. */
+  mono?: number;
+  /** Sparkle: how far the twinkling stars around the part have got (0 to 1). */
+  sparkle?: number;
+  /** Glitch in: how broken up the part is (0 or missing = whole), and which pattern. */
+  glitch?: number;
+  glitchStep?: number;
+  /** Ink brush: how much of the part the brush has painted (1 or missing = all). */
+  ink?: number;
 }
 
 const SHOWN: Appearance = { visible: true, opacity: 1, dx: 0, dy: 0, scale: 1, blur: 0 };
@@ -63,6 +76,15 @@ const SLOW_ZOOM = 0.08;
 const easeOut = (p: number) => 1 - (1 - p) ** 3;
 /** How far "speed dash" comes from (fraction of the canvas, from the right). */
 const DASH = 0.9;
+/** Smooth start and end (0 → 1). */
+const easeInOut = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
+/** A fixed "random" number from 0 to 1 for each whole number (same every time). */
+export const hash01 = (n: number): number => {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+/** Glitch in changes its broken pattern this many times while it comes in. */
+const GLITCH_STEPS = 14;
 /** How much bigger "impact" starts. */
 const IMPACT = 0.7;
 /** How far "drop" falls from (fraction of the canvas). */
@@ -137,6 +159,35 @@ function transitionLook(kind: ElementTransition, p: number): Omit<Appearance, 'v
         blur: 0,
         streak: p < 1 ? (1 - p) ** 1.5 : 0,
       };
+    case 'manga':
+      // Lands as black-and-white manga, then the colour floods in.
+      return {
+        opacity: Math.min(1, p * 3),
+        dx: 0,
+        dy: 0,
+        scale: 1,
+        blur: 0,
+        mono: p < 0.4 ? 1 : 1 - easeInOut((p - 0.4) / 0.6),
+      };
+    case 'sparkle':
+      return { opacity: e, dx: 0, dy: 0, scale: 0.9 + 0.1 * e, blur: 0, sparkle: p };
+    case 'glitch': {
+      // Flickers in broken slices that jump about, then snaps together.
+      const step = Math.min(GLITCH_STEPS - 1, Math.floor(p * GLITCH_STEPS));
+      const amount = p < 1 ? (1 - p) ** 0.7 : 0;
+      const flicker = p > 0.85 || hash01(step + 7) > 0.3;
+      return {
+        opacity: flicker ? 1 : 0.35,
+        dx: (hash01(step + 50) - 0.5) * 0.08 * amount,
+        dy: 0,
+        scale: 1,
+        blur: 0,
+        glitch: amount,
+        glitchStep: step,
+      };
+    }
+    case 'ink':
+      return { opacity: 1, dx: 0, dy: 0, scale: 1, blur: 0, ink: p };
     default:
       return { opacity: 1, dx: 0, dy: 0, scale: 1, blur: 0 };
   }
