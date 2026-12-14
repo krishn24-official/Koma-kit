@@ -14,6 +14,7 @@ import {
   FilePlus2,
   FileText,
   Film,
+  Hourglass,
   IdCard,
   ImagePlus,
   ImageUpscale,
@@ -128,6 +129,17 @@ export const TOOLS: readonly Tool[] = [
     open: () => {
       openEditor();
       ui().setTodayAnime(true);
+    },
+  },
+  {
+    id: 'countdown',
+    category: 'posts',
+    icon: Hourglass,
+    title: 'Release countdown',
+    text: '"Episode 12 in 3 days" from when it airs',
+    open: () => {
+      openEditor();
+      ui().setCountdown(true);
     },
   },
   {

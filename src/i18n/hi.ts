@@ -21,6 +21,8 @@ export const HINDI: Readonly<Record<string, string>> = {
   'Documents & print': 'डॉक्यूमेंट और प्रिंट',
   'Blank design': 'खाली डिज़ाइन',
   'Today in anime': 'आज एनिमे में',
+  'Release countdown': 'रिलीज़ काउंटडाउन',
+  '"Episode 12 in 3 days" from when it airs': 'प्रसारण के समय से "एपिसोड 12, 3 दिन में"',
   "Today's character birthdays and releases as a poster": 'आज के किरदारों के जन्मदिन और रिलीज़ का पोस्टर',
   'Anime news': 'एनिमे न्यूज़',
   'A banner from the latest anime news': 'ताज़ा एनिमे न्यूज़ से बैनर',
