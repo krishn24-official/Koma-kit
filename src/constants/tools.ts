@@ -29,6 +29,7 @@ import {
   Smile,
   Sparkles,
   Subtitles,
+  Swords,
   UserRound,
   Wand2,
   WandSparkles,
@@ -140,6 +141,17 @@ export const TOOLS: readonly Tool[] = [
     open: () => {
       openEditor();
       ui().setCountdown(true);
+    },
+  },
+  {
+    id: 'versus',
+    category: 'posts',
+    icon: Swords,
+    title: 'Versus poster',
+    text: 'Two characters split by a slash, VS and stats',
+    open: () => {
+      openEditor();
+      ui().setVersus(true);
     },
   },
   {
