@@ -1,0 +1,231 @@
+import { Play, Sparkles, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { PanelSection } from '@/components/ui/PanelSection';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Slider } from '@/components/ui/Slider';
+import { useCurrentLayout } from '@/store/selectors';
+import { useEditorStore } from '@/store/useEditorStore';
+import { usePlaybackStore } from '@/store/usePlaybackStore';
+import { useUiStore } from '@/store/useUiStore';
+import type { ElementTransition } from '@/types';
+import {
+  applyBuildUp,
+  buildLength,
+  buildParts,
+  DEFAULT_BUILD,
+  hasBuildUp,
+  removeBuildUp,
+  type BuildOptions,
+  type BuildOrder,
+} from '@/utils/buildUp';
+import { cn } from '@/utils/cn';
+import { resolveLayout } from '@/utils/layoutTree';
+
+const STYLES: ReadonlyArray<{ value: ElementTransition; label: string }> = [
+  { value: 'drop', label: 'Drop' },
+  { value: 'stamp', label: 'Stamp' },
+  { value: 'pop', label: 'Pop' },
+  { value: 'fade', label: 'Fade' },
+  { value: 'slide-up', label: 'Slide up' },
+  { value: 'slide-left', label: 'Slide in' },
+  { value: 'zoom', label: 'Zoom' },
+  { value: 'blur', label: 'Blur' },
+];
+
+/** Anime-style entrances: the poster shakes and flashes, a slash cuts it in, speed lines. */
+const ANIME_STYLES: ReadonlyArray<{ value: ElementTransition; label: string }> = [
+  { value: 'impact', label: 'Impact' },
+  { value: 'slash', label: 'Slash' },
+  { value: 'dash', label: 'Speed dash' },
+];
+
+const ORDERS: ReadonlyArray<{ value: BuildOrder; label: string }> = [
+  { value: 'boxes-first', label: 'Pictures, then text' },
+  { value: 'top-to-bottom', label: 'Top to bottom' },
+];
+
+const OPTIONS_KEY = 'koma-build-up';
+
+function readOptions(): BuildOptions {
+  try {
+    const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? 'null') as Partial<BuildOptions>;
+    return { ...DEFAULT_BUILD, ...saved };
+  } catch {
+    return DEFAULT_BUILD;
+  }
+}
+
+const seconds = (v: number) => `${v.toFixed(1)} s`;
+
+/**
+ * "Animate the poster": the poster starts empty and its pictures, text and stickers come
+ * in one after another until it's complete, as an MP4 or GIF.
+ */
+export function BuildUpSection() {
+  const cells = useEditorStore((s) => s.cells);
+  const elements = useEditorStore((s) => s.elements);
+  const boxes = useCurrentLayout().cells;
+  const [options, setOptions] = useState(readOptions);
+  const active = hasBuildUp({ cells, elements });
+  // Counted as if applied now (a build-up already there is taken away first).
+  const clean = removeBuildUp({ cells, elements });
+  const parts = buildParts(clean, boxes, options.order).length;
+  const ownTimed = clean.elements.filter((el) => el.timing && !el.hidden).length;
+
+  const update = (patch: Partial<BuildOptions>) => {
+    const next = { ...options, ...patch };
+    setOptions(next);
+    try {
+      localStorage.setItem(OPTIONS_KEY, JSON.stringify(next));
+    } catch {
+      // Private mode: kept for this visit.
+    }
+    // Already animated: the change shows right away.
+    if (active) apply(next, false);
+  };
+
+  const apply = (with_: BuildOptions, play: boolean) => {
+    const s = useEditorStore.getState();
+    const result = applyBuildUp(
+      { cells: s.cells, elements: s.elements },
+      resolveLayout(s.layoutRoot).cells,
+      with_,
+    );
+    useEditorStore.setState(result);
+    if (play) {
+      const playback = usePlaybackStore.getState();
+      playback.seek(0);
+      playback.play();
+      useUiStore.getState().showToast('Animated. Download as MP4 or GIF to post it', 'success');
+    }
+  };
+
+  const remove = () => {
+    const s = useEditorStore.getState();
+    useEditorStore.setState(removeBuildUp({ cells: s.cells, elements: s.elements }));
+    usePlaybackStore.getState().pause();
+    usePlaybackStore.getState().seek(0);
+  };
+
+  return (
+    <PanelSection title="Animate the poster">
+      <div className="space-y-3">
+        <p className="text-xs text-neutral-400">
+          The poster starts empty, then each picture and text comes in and lands in its place, one
+          after another, until the poster is complete.
+        </p>
+        <div className="space-y-1.5" role="radiogroup" aria-label="How parts come in">
+          <div className="grid grid-cols-4 gap-1.5">
+            {STYLES.map((style) => (
+              <StyleButton
+                key={style.value}
+                label={style.label}
+                checked={options.style === style.value}
+                onClick={() => update({ style: style.value })}
+              />
+            ))}
+          </div>
+          <p className="pt-1 text-[11px] font-medium tracking-wide text-neutral-500 uppercase">
+            Anime
+          </p>
+          <div className="grid grid-cols-3 gap-1.5">
+            {ANIME_STYLES.map((style) => (
+              <StyleButton
+                key={style.value}
+                label={style.label}
+                checked={options.style === style.value}
+                onClick={() => update({ style: style.value })}
+              />
+            ))}
+          </div>
+        </div>
+        <SegmentedControl
+          ariaLabel="Order"
+          options={ORDERS}
+          value={options.order}
+          onChange={(order) => update({ order })}
+        />
+        <Slider
+          label="Time between parts"
+          min={0.1}
+          max={1.5}
+          step={0.1}
+          value={options.gap}
+          onChange={(gap) => update({ gap })}
+          formatValue={seconds}
+        />
+        <Slider
+          label="Each part takes"
+          min={0.2}
+          max={1.5}
+          step={0.1}
+          value={options.duration}
+          onChange={(duration) => update({ duration })}
+          formatValue={seconds}
+        />
+        <Slider
+          label="Empty poster first"
+          min={0}
+          max={2}
+          step={0.1}
+          value={options.lead}
+          onChange={(lead) => update({ lead })}
+          formatValue={seconds}
+        />
+        {parts === 0 ? (
+          <p className="text-xs text-neutral-500">Add pictures or text to animate.</p>
+        ) : (
+          <p className="text-xs text-neutral-500">
+            {parts} {parts === 1 ? 'part comes' : 'parts come'} in over{' '}
+            {seconds(buildLength(parts, options))}, then the poster stays.
+            {ownTimed > 0 &&
+              ` ${ownTimed} ${ownTimed === 1 ? 'item keeps its' : 'items keep their'} own time.`}
+          </p>
+        )}
+        <div className={cn('grid gap-2', active ? 'grid-cols-2' : 'grid-cols-1')}>
+          <Button
+            variant="primary"
+            icon={active ? <Play /> : <Sparkles />}
+            disabled={parts === 0}
+            onClick={() => apply(options, true)}
+          >
+            {active ? 'Play again' : 'Animate'}
+          </Button>
+          {active && (
+            <Button variant="ghost" icon={<Trash2 />} onClick={remove}>
+              Remove
+            </Button>
+          )}
+        </div>
+      </div>
+    </PanelSection>
+  );
+}
+
+function StyleButton({
+  label,
+  checked,
+  onClick,
+}: {
+  label: string;
+  checked: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      onClick={onClick}
+      className={cn(
+        'rounded-lg px-1 py-1.5 text-xs font-medium transition-colors',
+        checked
+          ? 'bg-brand-500 text-white'
+          : 'bg-neutral-800/70 text-neutral-300 hover:bg-neutral-700',
+      )}
+    >
+      {label}
+    </button>
+  );
+}

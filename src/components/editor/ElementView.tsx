@@ -36,6 +36,8 @@ import { PostContent } from './PostView';
 import { StrokeFilter } from './StrokeFilter';
 import { CurvedTextView } from './CurvedTextView';
 import { hasCurve } from '@/utils/curvedText';
+import { SlashLine, SpeedLines } from './AnimeFx';
+import { slashClipCss } from '@/utils/animeFx';
 
 function TextContent({
   text,
@@ -489,6 +491,7 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
   if (!look.visible && !isSelected) return null;
 
   const a = anchorFraction(element);
+  const wipe = look.wipe ?? 1;
   const style: CSSProperties = {
     left: (element.x + look.dx) * canvasSize.width,
     top: (element.y + look.dy) * canvasSize.height,
@@ -498,6 +501,7 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
     transformOrigin: `${a * 100}% 50%`,
     opacity: element.opacity * (look.visible ? look.opacity : 0.3),
     filter: look.blur > 0 ? `blur(${look.blur * unit}px)` : undefined,
+    clipPath: wipe < 1 ? slashClipCss(wipe) : undefined,
   };
 
   return (
@@ -516,6 +520,9 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
       )}
       style={style}
     >
+      {(look.streak ?? 0) > 0 && (
+        <SpeedLines streak={look.streak ?? 0} canvasWidth={canvasSize.width} unit={unit} />
+      )}
       {element.type === 'text' && (
         <TextContent text={element} unit={unit} time={moving ? time : null} />
       )}
@@ -530,6 +537,7 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
         <TailHandle manga={element} unit={unit} />
       )}
       {isCropping && element.type === 'sticker' && <StickerCropper sticker={element} unit={unit} />}
+      {wipe < 1 && <SlashLine wipe={wipe} unit={unit} />}
 
       {isSelected &&
         !isCropping &&

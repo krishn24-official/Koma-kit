@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useContainerSize } from '@/hooks/useContainerSize';
 import { useCurrentAspectRatio, useCurrentLayout } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
@@ -15,6 +15,8 @@ import { ElementView } from './ElementView';
 import { FrameDrawOverlay } from './FrameDrawOverlay';
 import { grainCss, grainOf, vignetteCss, vignetteOf } from '@/utils/finish';
 import { SlideGuides } from './SlideGuides';
+import { usePlaybackStore } from '@/store/usePlaybackStore';
+import { impactLandings, posterShake, STILL } from '@/utils/animeFx';
 
 /** Space kept around the canvas for its resize grips. */
 const HANDLE_ROOM = 24;
@@ -32,6 +34,9 @@ export function TemplateCanvas() {
   const elements = useEditorStore((s) => s.elements);
   const clearSelection = useEditorStore((s) => s.clearSelection);
   const isCropping = useUiStore((s) => s.cropRect !== null);
+  const cells = useEditorStore((s) => s.cells);
+  const shakeRef = useRef<HTMLDivElement>(null);
+  const flashRef = useRef<HTMLDivElement>(null);
 
   const available = {
     width: container.width - HANDLE_ROOM * 2,
@@ -54,6 +59,28 @@ export function TemplateCanvas() {
     [layout, aspectRatio, style, unit],
   );
 
+  // "Impact" parts shake the poster and flash it white as they land, like the download.
+  // Followed outside React, so the canvas isn't redrawn on every frame.
+  const boxCount = layout.cells.length;
+  const landings = useMemo(
+    () => impactLandings({ cells, elements }, boxCount),
+    [cells, elements, boxCount],
+  );
+  useEffect(() => {
+    const apply = (time: number) => {
+      const shake = landings.length ? posterShake(landings, time) : STILL;
+      if (shakeRef.current) {
+        shakeRef.current.style.transform =
+          shake === STILL
+            ? ''
+            : `scale(${shake.zoom}) translate(${shake.dx * canvasSize.width}px, ${shake.dy * canvasSize.height}px)`;
+      }
+      if (flashRef.current) flashRef.current.style.opacity = String(shake.flash);
+    };
+    apply(usePlaybackStore.getState().currentTime);
+    return usePlaybackStore.subscribe((s) => apply(s.currentTime));
+  }, [landings, canvasSize.width, canvasSize.height]);
+
   return (
     <div ref={containerRef} className="relative h-full w-full">
       {unit > 0 && (
@@ -73,44 +100,58 @@ export function TemplateCanvas() {
               if (e.target === e.currentTarget) clearSelection();
             }}
           >
-            <CanvasBackground style={style} unit={unit} />
+            <div
+              ref={shakeRef}
+              className="absolute inset-0"
+              onPointerDown={(e) => {
+                if (e.target === e.currentTarget) clearSelection();
+              }}
+            >
+              <CanvasBackground style={style} unit={unit} />
 
-            {rects.map((rect, index) => (
-              <GridCell
-                key={index}
-                index={index}
-                rect={rect}
-                radius={style.radius * unit}
-                unit={unit}
-                polygon={rect.polygon}
-              />
-            ))}
-
-            <LayoutDividers canvasSize={canvasSize} padding={style.padding * unit} />
-
-            <div className="pointer-events-none absolute inset-0 z-20">
-              {elements.map((element) => (
-                <ElementView
-                  key={element.id}
-                  element={element}
+              {rects.map((rect, index) => (
+                <GridCell
+                  key={index}
+                  index={index}
+                  rect={rect}
+                  radius={style.radius * unit}
                   unit={unit}
-                  canvasSize={canvasSize}
+                  polygon={rect.polygon}
                 />
               ))}
+
+              <LayoutDividers canvasSize={canvasSize} padding={style.padding * unit} />
+
+              <div className="pointer-events-none absolute inset-0 z-20">
+                {elements.map((element) => (
+                  <ElementView
+                    key={element.id}
+                    element={element}
+                    unit={unit}
+                    canvasSize={canvasSize}
+                  />
+                ))}
+              </div>
+              {/* The finish goes over everything, like in the download. */}
+              {vignetteOf(style) > 0 && (
+                <div
+                  className="pointer-events-none absolute inset-0 z-20"
+                  style={vignetteCss(style)}
+                />
+              )}
+              {grainOf(style) > 0 && (
+                <div
+                  className="pointer-events-none absolute inset-0 z-20"
+                  style={grainCss(style, canvasSize.width)}
+                />
+              )}
             </div>
-            {/* The finish goes over everything, like in the download. */}
-            {vignetteOf(style) > 0 && (
-              <div
-                className="pointer-events-none absolute inset-0 z-20"
-                style={vignetteCss(style)}
-              />
-            )}
-            {grainOf(style) > 0 && (
-              <div
-                className="pointer-events-none absolute inset-0 z-20"
-                style={grainCss(style, canvasSize.width)}
-              />
-            )}
+            <div
+              ref={flashRef}
+              aria-hidden
+              className="pointer-events-none absolute inset-0 z-30 bg-white"
+              style={{ opacity: 0 }}
+            />
             <FrameDrawOverlay size={canvasSize} />
             <SlideGuides />
           </div>

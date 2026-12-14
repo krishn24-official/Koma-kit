@@ -9,6 +9,9 @@ import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { Header } from '@/components/layout/Header';
 import { HomeScreen, useSkipHomeForLastDesign } from '@/components/home/HomeScreen';
 import { StorageDialog } from '@/components/home/StorageDialog';
+import { NavDrawer } from '@/components/home/NavSidebar';
+import { PicturePicker } from '@/components/home/PicturePicker';
+import { ToolSearch } from '@/components/home/ToolSearch';
 import { VersionsDialog } from '@/components/home/VersionsDialog';
 import { MobilePanel } from '@/components/layout/MobilePanel';
 import { Sidebar } from '@/components/layout/Sidebar';
@@ -451,6 +454,9 @@ export default function App() {
       </Deferred>
       <StorageDialog />
       <VersionsDialog />
+      <NavDrawer />
+      <ToolSearch />
+      <PicturePicker />
       <InstallBanner />
       <Toast />
       <ExportProgress />

@@ -13,7 +13,8 @@ import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import { downloadBlob } from '@/utils/download';
 import type { FrameFormat } from '@/utils/frameSheet';
-import { formatTime } from '@/utils/timeline';
+import { formatFrameTime, formatTime } from '@/utils/timeline';
+import { FrameViewer } from './FrameViewer';
 
 /** Same as MAX_SHEET_FRAMES in frameSheet (that file loads only when needed). */
 const MAX_SHEET_FRAMES = 1500;
@@ -62,6 +63,8 @@ export function AllFrames({ source, startAt }: { source: GrabSource; startAt: nu
   const [frames, setFrames] = useState<Frame[]>([]);
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
   const [work, setWork] = useState<Work | null>(null);
+  /** The frame open full screen (its place in the sheet), or null. */
+  const [viewing, setViewing] = useState<number | null>(null);
   const lastTapped = useRef<number | null>(null);
   const cellCount = useCurrentLayout().cells.length;
   const empty = Math.max(0, cellCount - useFilledCellCount());
@@ -98,6 +101,7 @@ export function AllFrames({ source, startAt }: { source: GrabSource; startAt: nu
     framesRef.current.forEach((f) => URL.revokeObjectURL(f.url));
     setFrames([]);
     setSelected(new Set());
+    setViewing(null);
     lastTapped.current = null;
     const total = Math.min(estimate, MAX_SHEET_FRAMES);
     setWork({ label: 'Making frames', done: 0, total, cancel: () => controller.abort() });
@@ -213,6 +217,17 @@ export function AllFrames({ source, startAt }: { source: GrabSource; startAt: nu
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {viewing !== null && frames[viewing] && (
+        <FrameViewer
+          file={source.file}
+          frames={frames}
+          index={viewing}
+          picked={selected}
+          onIndex={setViewing}
+          onTogglePick={(i) => toggle(i, false)}
+          onClose={() => setViewing(null)}
+        />
+      )}
       <div className="mx-auto w-full max-w-5xl space-y-3 border-b border-neutral-800 px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-end gap-3">
           <TimeInput label="From" value={from} onChange={(v) => setPart(v ?? 0, to)} />
@@ -252,7 +267,7 @@ export function AllFrames({ source, startAt }: { source: GrabSource; startAt: nu
           <p className="py-10 text-center text-sm text-neutral-500">
             {work
               ? 'Making frames…'
-              : `Choose a part of ${source.name} (${formatTime(source.duration)}) and tap Show frames. Then tap the frames to keep: only those are saved.`}
+              : `Choose a part of ${source.name} (${formatTime(source.duration)}) and tap Show frames. Tap a frame to see it full screen, and its circle to pick it: only the picked ones are saved.`}
           </p>
         ) : (
           <ul
@@ -262,12 +277,11 @@ export function AllFrames({ source, startAt }: { source: GrabSource; startAt: nu
             {frames.map((frame, i) => {
               const on = selected.has(frame.time);
               return (
-                <li key={frame.time}>
+                <li key={frame.time} className="relative">
                   <button
                     type="button"
-                    aria-pressed={on}
-                    aria-label={`Frame at ${formatTime(frame.time)}`}
-                    onClick={(e) => toggle(i, e.shiftKey)}
+                    aria-label={`Open the frame at ${formatFrameTime(frame.time)} full screen`}
+                    onClick={(e) => (e.shiftKey ? toggle(i, true) : setViewing(i))}
                     className={cn(
                       'relative block w-full overflow-hidden rounded-md border-2 bg-black',
                       on ? 'border-brand-500' : 'border-transparent',
@@ -282,13 +296,27 @@ export function AllFrames({ source, startAt }: { source: GrabSource; startAt: nu
                       className={cn('size-full object-cover', on && 'opacity-80')}
                     />
                     <span className="absolute bottom-0.5 left-1 rounded bg-black/70 px-1 text-[10px] text-white tabular-nums">
-                      {formatTime(frame.time)}
+                      {formatFrameTime(frame.time)}
                     </span>
-                    {on && (
-                      <span className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-brand-500 text-white">
-                        <Check className="size-3.5" aria-hidden />
-                      </span>
-                    )}
+                  </button>
+                  {/* A big enough spot to tap on a phone, with the tick in its corner. */}
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={`${on ? 'Unpick' : 'Pick'} the frame at ${formatFrameTime(frame.time)}`}
+                    onClick={(e) => toggle(i, e.shiftKey)}
+                    className="absolute top-0 right-0 flex size-10 items-start justify-end p-1"
+                  >
+                    <span
+                      className={cn(
+                        'flex size-6 items-center justify-center rounded-full border-2 shadow',
+                        on
+                          ? 'border-brand-500 bg-brand-500 text-white'
+                          : 'border-white/90 bg-black/40 text-transparent',
+                      )}
+                    >
+                      <Check className="size-3.5" aria-hidden />
+                    </span>
                   </button>
                 </li>
               );
@@ -316,7 +344,9 @@ export function AllFrames({ source, startAt }: { source: GrabSource; startAt: nu
           <div className="mx-auto max-w-5xl space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="min-w-0 flex-1 text-sm text-neutral-300">
-                {count === 0 ? 'Tap frames to pick them' : `${plural(count, 'frame')} picked`}
+                {count === 0
+                  ? 'Tap a frame to see it big, or its circle to pick it'
+                  : `${plural(count, 'frame')} picked`}
               </span>
               <Button
                 size="sm"

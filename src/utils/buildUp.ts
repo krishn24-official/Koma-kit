@@ -1,0 +1,181 @@
+/**
+ * "Animate the poster": the poster starts with only its background, then each part comes
+ * in one after another (each box's picture, then text and stickers, or everything from
+ * top to bottom), with the same entrance, until the whole poster is there.
+ *
+ * It only sets when each part appears and how it comes in: box pictures get a start
+ * time and an `enter`; elements get a timing marked `build`. Removing it takes exactly
+ * that away again. Elements that already have a time of their own are left as they are.
+ */
+import type { CanvasElement, CellMedia, CellRect, ElementTiming, ElementTransition } from '@/types';
+import { DEFAULT_TIMING } from './elementTiming';
+
+export type BuildOrder = 'boxes-first' | 'top-to-bottom';
+
+export interface BuildOptions {
+  /** How each part comes in. */
+  style: ElementTransition;
+  order: BuildOrder;
+  /** Seconds between one part starting and the next. */
+  gap: number;
+  /** Seconds each part takes to come in. */
+  duration: number;
+  /** Seconds of empty poster (background only) before the first part. */
+  lead: number;
+}
+
+export const DEFAULT_BUILD: BuildOptions = {
+  style: 'drop',
+  order: 'boxes-first',
+  gap: 0.5,
+  duration: 0.6,
+  lead: 0.4,
+};
+
+/** A part that comes in: a box with pictures, or an element. */
+export type BuildPart = { kind: 'box'; index: number } | { kind: 'element'; id: string };
+
+interface Design {
+  cells: Record<number, CellMedia[]>;
+  elements: CanvasElement[];
+}
+
+/** Rows closer than this (fraction of the canvas) count as one row, read left to right. */
+const ROW = 0.04;
+
+/** Parts are ordered by their middles (an element's anchor is its middle). */
+const elementTop = (el: CanvasElement) => el.y;
+
+/**
+ * The parts of the poster in the order they come in: boxes with pictures in reading
+ * order, then elements bottom layer first; or everything sorted top to bottom.
+ */
+export function buildParts(
+  design: Design,
+  boxes: readonly CellRect[],
+  order: BuildOrder,
+): BuildPart[] {
+  const boxParts = boxes
+    .map((rect, index) => ({ rect, index }))
+    .filter(({ index }) => (design.cells[index]?.length ?? 0) > 0)
+    .map(({ rect, index }) => ({
+      part: { kind: 'box', index } as BuildPart,
+      top: rect.y + rect.h / 2,
+      left: rect.x + rect.w / 2,
+    }));
+  // Elements the user timed themselves keep their own time.
+  const elementParts = design.elements
+    .filter((el) => !el.hidden && !el.timing)
+    .map((el, layer) => ({
+      part: { kind: 'element', id: el.id } as BuildPart,
+      top: elementTop(el),
+      left: el.x,
+      layer,
+    }));
+  const byPosition = (a: { top: number; left: number }, b: { top: number; left: number }) =>
+    Math.abs(a.top - b.top) < ROW ? a.left - b.left : a.top - b.top;
+
+  if (order === 'top-to-bottom') {
+    return [...boxParts, ...elementParts].sort(byPosition).map((p) => p.part);
+  }
+  return [...boxParts.sort(byPosition), ...elementParts].map((p) => p.part);
+}
+
+/** When each part comes in, in seconds. */
+export const partStart = (k: number, options: BuildOptions) =>
+  Math.max(0, options.lead) + k * Math.max(0, options.gap);
+
+/** Seconds from the start until the last part has fully come in. */
+export function buildLength(parts: number, options: BuildOptions): number {
+  return parts === 0 ? 0 : partStart(parts - 1, options) + Math.max(0, options.duration);
+}
+
+/** The design with the build-up animation set (an earlier one is replaced). */
+export function applyBuildUp(
+  design: Design,
+  boxes: readonly CellRect[],
+  options: BuildOptions,
+): Design {
+  const clean = removeBuildUp(design);
+  const parts = buildParts(clean, boxes, options.order);
+  const cells = { ...clean.cells };
+  const timings = new Map<string, number>();
+  parts.forEach((part, k) => {
+    const at = partStart(k, options);
+    if (part.kind === 'element') {
+      timings.set(part.id, at);
+      return;
+    }
+    const items = cells[part.index]!;
+    // The box's pictures keep their own timeline, moved so the first comes in now.
+    const shift = at - items[0]!.start;
+    cells[part.index] = items.map((item, i) => ({
+      ...item,
+      start: item.start + shift,
+      ...(i === 0 ? { enter: { kind: options.style, duration: options.duration } } : {}),
+    }));
+  });
+  const elements = clean.elements.map((el) => {
+    const at = timings.get(el.id);
+    if (at === undefined) return el;
+    const timing: ElementTiming = {
+      ...DEFAULT_TIMING,
+      exit: 'none',
+      ...el.timing,
+      from: at,
+      enter: options.style,
+      duration: options.duration,
+      build: true,
+    };
+    // A time it leaves that's now before it comes in is dropped.
+    if (timing.until !== null && timing.until <= at) timing.until = null;
+    return { ...el, timing };
+  });
+  return { cells, elements };
+}
+
+/** The design without the build-up animation: every part shows from the start again. */
+export function removeBuildUp(design: Design): Design {
+  const cells: Record<number, CellMedia[]> = {};
+  for (const [key, items] of Object.entries(design.cells)) {
+    const first = items[0];
+    if (!first?.enter) {
+      cells[Number(key)] = items;
+      continue;
+    }
+    const shift = -first.start;
+    cells[Number(key)] = items.map((item) => {
+      const copy = { ...item, start: Math.max(0, item.start + shift) };
+      delete copy.enter;
+      return copy;
+    });
+  }
+  const elements = design.elements.map((el) => {
+    if (!el.timing?.build) return el;
+    const copy = { ...el };
+    delete copy.timing;
+    return copy;
+  });
+  return { cells, elements };
+}
+
+/** True if the design has a build-up animation. */
+export const hasBuildUp = (design: Design): boolean =>
+  Object.values(design.cells).some((items) => items[0]?.enter) ||
+  design.elements.some((el) => el.timing?.build);
+
+/**
+ * When the poster is complete (every part that comes in has arrived), or 0 without a
+ * build-up. Still pictures made "at the start" use this moment, not the empty poster.
+ */
+export function buildEnd(design: Design): number {
+  let end = 0;
+  for (const items of Object.values(design.cells)) {
+    const first = items[0];
+    if (first?.enter) end = Math.max(end, first.start + first.enter.duration);
+  }
+  for (const el of design.elements) {
+    if (el.timing?.build) end = Math.max(end, el.timing.from + el.timing.duration);
+  }
+  return end;
+}

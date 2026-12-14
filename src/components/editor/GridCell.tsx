@@ -3,7 +3,8 @@ import { useRef, useState, type DragEvent } from 'react';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { canReadClipboard, usePaste } from '@/hooks/usePaste';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
-import { useActiveItem } from '@/store/selectors';
+import { useActiveItem, useCurrentAspectRatio } from '@/store/selectors';
+import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
 import type { PixelRect, Polygon } from '@/types';
@@ -11,12 +12,15 @@ import { cellOutlinePath } from '@/utils/layoutMath';
 import { boxFadeCss, clearSpot } from '@/utils/background';
 import { adjustFilter, fadeMaskStyle, outlineFilter, strokeFilter } from '@/utils/pictureEffects';
 import { ToneFilter, useToneFilterId } from './ToneFilter';
+import { AT_REST, boxEnterProgress, boxLookAt } from '@/utils/elementTiming';
 import { formatTime } from '@/utils/timeline';
 import { CellImageView } from './CellImageView';
 import { CellVideoView } from './CellVideoView';
 import { EmptyCell } from './EmptyCell';
 import { MediaCropper } from './MediaCropper';
 import { StrokeFilter } from './StrokeFilter';
+import { SlashLine, SpeedLines } from './AnimeFx';
+import { slashClipCss } from '@/utils/animeFx';
 
 interface GridCellProps {
   index: number;
@@ -80,6 +84,14 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
 
   const isSwapTarget = swapSource !== null && swapSource !== index;
   const upcoming = !item && items?.[0] ? items[0] : null;
+  // Waiting for its picture during playback (a build-up animation): the box stays empty.
+  const playing = usePlaybackStore((s) => s.isPlaying);
+  const hideEmpty = playing && upcoming !== null;
+  // While its picture comes in, the box moves like the download. Once it's in the
+  // progress stays 1, so the box isn't redrawn on every frame.
+  const progress = usePlaybackStore((s) => boxEnterProgress(item, s.currentTime));
+  const look = boxLookAt(item, progress);
+  const aspect = useCurrentAspectRatio();
 
   const handlePointerDown = () => {
     if (swapSource !== null && swapSource !== index) {
@@ -108,6 +120,15 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
   // Effects apply to a box's picture (like the download), not while cropping it.
   const effects = item && !cropItem ? boxEffects : undefined;
 
+  const moving = look !== AT_REST;
+  const wipe = look.wipe ?? 1;
+  const outerFilter = [
+    effects ? outlineFilter(effects, unit) : undefined,
+    moving && look.blur > 0 ? `blur(${look.blur * unit}px)` : undefined,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   // Layers (outside in): glow/shadow → edge-fade mask + clip → picture colors.
   return (
     <div
@@ -117,9 +138,17 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
         top: rect.y,
         width: rect.width,
         height: rect.height,
-        filter: effects ? outlineFilter(effects, unit) : undefined,
+        filter: outerFilter || undefined,
+        ...(moving && {
+          opacity: look.opacity,
+          transform: `translate(${look.dx * aspect.width * unit}px, ${look.dy * aspect.height * unit}px) scale(${look.scale})`,
+          clipPath: wipe < 1 ? slashClipCss(wipe) : undefined,
+        }),
       }}
     >
+      {moving && (look.streak ?? 0) > 0 && (
+        <SpeedLines streak={look.streak ?? 0} canvasWidth={aspect.width * unit} unit={unit} />
+      )}
       {effects && (
         <StrokeFilter
           id={`${toneId}-stroke`}
@@ -159,7 +188,7 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
               )}
             </div>
           )}
-          {!item && (
+          {!item && !hideEmpty && (
             <EmptyCell
               compact={rect.width < 90 || rect.height < 70}
               highlighted={isDragOver}
@@ -232,6 +261,7 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
           }}
         />
       )}
+      {moving && wipe < 1 && <SlashLine wipe={wipe} unit={unit} />}
     </div>
   );
 }
