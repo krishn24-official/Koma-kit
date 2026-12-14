@@ -1,14 +1,16 @@
-import { Play, Sparkles, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Music, Play, Sparkles, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { PanelSection } from '@/components/ui/PanelSection';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
+import { Toggle } from '@/components/ui/Toggle';
 import { useCurrentLayout } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { useUiStore } from '@/store/useUiStore';
-import type { ElementTransition } from '@/types';
+import type { ElementTransition, Sound } from '@/types';
+import { beatSound, beatsOfFile, beatsOnTimeline, type BeatInfo } from '@/utils/beats';
 import {
   applyBuildUp,
   buildLength,
@@ -17,6 +19,7 @@ import {
   hasBuildUp,
   removeBuildUp,
   type BuildOptions,
+  type BeatStep,
   type BuildOrder,
 } from '@/utils/buildUp';
 import { cn } from '@/utils/cn';
@@ -45,6 +48,47 @@ const ORDERS: ReadonlyArray<{ value: BuildOrder; label: string }> = [
   { value: 'top-to-bottom', label: 'Top to bottom' },
 ];
 
+const STEPS: ReadonlyArray<{ value: BeatStep; label: string }> = [
+  { value: 1, label: 'Every beat' },
+  { value: 2, label: 'Every 2nd' },
+  { value: 4, label: 'Every 4th' },
+];
+
+/** Beats are looked for this far along the timeline (seconds). */
+const BEAT_HORIZON = 600;
+
+type BeatState =
+  | { status: 'none' }
+  | { status: 'finding' }
+  | { status: 'failed' }
+  | { status: 'ready'; info: BeatInfo };
+
+/** The beat of a sound's file, found once it's there (the same file is only read once). */
+function useBeats(sound: Sound | undefined): BeatState {
+  const file = sound?.file;
+  const [state, setState] = useState<{ file?: File; beat: BeatState }>({
+    beat: { status: 'none' },
+  });
+  useEffect(() => {
+    if (!file) return;
+    let current = true;
+    beatsOfFile(file).then(
+      (info) => {
+        if (current)
+          setState({ file, beat: info ? { status: 'ready', info } : { status: 'failed' } });
+      },
+      () => {
+        if (current) setState({ file, beat: { status: 'failed' } });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [file]);
+  if (!file) return { status: 'none' };
+  return state.file === file ? state.beat : { status: 'finding' };
+}
+
 const OPTIONS_KEY = 'koma-build-up';
 
 function readOptions(): BuildOptions {
@@ -67,6 +111,19 @@ export function BuildUpSection() {
   const elements = useEditorStore((s) => s.elements);
   const boxes = useCurrentLayout().cells;
   const [options, setOptions] = useState(readOptions);
+  const music = beatSound(useEditorStore((s) => s.sounds));
+  const beat = useBeats(music);
+  // The music's beats where it plays on the timeline (a repeating song's on every pass).
+  const beats = useMemo(
+    () =>
+      music && beat.status === 'ready'
+        ? beatsOnTimeline(music, beat.info.beats, BEAT_HORIZON)
+        : undefined,
+    [music, beat],
+  );
+  const onBeat = options.onBeat && beats !== undefined && beats.length > 0;
+  // Waiting for the beat: Animate waits too.
+  const waiting = options.onBeat && music !== undefined && beat.status === 'finding';
   const active = hasBuildUp({ cells, elements });
   // Counted as if applied now (a build-up already there is taken away first).
   const clean = removeBuildUp({ cells, elements });
@@ -91,6 +148,7 @@ export function BuildUpSection() {
       { cells: s.cells, elements: s.elements },
       resolveLayout(s.layoutRoot).cells,
       with_,
+      beats,
     );
     useEditorStore.setState(result);
     if (play) {
@@ -146,15 +204,48 @@ export function BuildUpSection() {
           value={options.order}
           onChange={(order) => update({ order })}
         />
-        <Slider
-          label="Time between parts"
-          min={0.1}
-          max={1.5}
-          step={0.1}
-          value={options.gap}
-          onChange={(gap) => update({ gap })}
-          formatValue={seconds}
-        />
+        <div className="space-y-2 rounded-xl border border-neutral-800 p-2.5">
+          <Toggle
+            label="On the beat of the music"
+            checked={options.onBeat}
+            onChange={(on) => update({ onBeat: on })}
+          />
+          {options.onBeat && (
+            <>
+              <p className="flex items-start gap-1.5 text-xs text-neutral-400">
+                <Music className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                <span>
+                  {!music
+                    ? 'Add music under Sound below: each part then lands on its beat.'
+                    : beat.status === 'ready'
+                      ? `Each part lands on a beat of “${music.name}” (${Math.round(beat.info.bpm)} BPM).`
+                      : beat.status === 'failed'
+                        ? `Couldn't find a beat in “${music.name}”. Parts come in evenly instead.`
+                        : `Finding the beat of “${music.name}”…`}
+                </span>
+              </p>
+              {onBeat && (
+                <SegmentedControl
+                  ariaLabel="How often a part lands"
+                  options={STEPS}
+                  value={options.every}
+                  onChange={(every) => update({ every })}
+                />
+              )}
+            </>
+          )}
+        </div>
+        {!onBeat && (
+          <Slider
+            label="Time between parts"
+            min={0.1}
+            max={1.5}
+            step={0.1}
+            value={options.gap}
+            onChange={(gap) => update({ gap })}
+            formatValue={seconds}
+          />
+        )}
         <Slider
           label="Each part takes"
           min={0.2}
@@ -178,7 +269,7 @@ export function BuildUpSection() {
         ) : (
           <p className="text-xs text-neutral-500">
             {parts} {parts === 1 ? 'part comes' : 'parts come'} in over{' '}
-            {seconds(buildLength(parts, options))}, then the poster stays.
+            {seconds(buildLength(parts, options, beats))}, then the poster stays.
             {ownTimed > 0 &&
               ` ${ownTimed} ${ownTimed === 1 ? 'item keeps its' : 'items keep their'} own time.`}
           </p>
@@ -187,10 +278,10 @@ export function BuildUpSection() {
           <Button
             variant="primary"
             icon={active ? <Play /> : <Sparkles />}
-            disabled={parts === 0}
+            disabled={parts === 0 || waiting}
             onClick={() => apply(options, true)}
           >
-            {active ? 'Play again' : 'Animate'}
+            {waiting ? 'Finding the beat…' : active ? 'Play again' : 'Animate'}
           </Button>
           {active && (
             <Button variant="ghost" icon={<Trash2 />} onClick={remove}>

@@ -22,7 +22,13 @@ export interface BuildOptions {
   duration: number;
   /** Seconds of empty poster (background only) before the first part. */
   lead: number;
+  /** Each part lands on a beat of the music (instead of every `gap` seconds). */
+  onBeat: boolean;
+  /** On the beat: a part on every beat, every 2nd or every 4th. */
+  every: BeatStep;
 }
+
+export type BeatStep = 1 | 2 | 4;
 
 export const DEFAULT_BUILD: BuildOptions = {
   style: 'drop',
@@ -30,6 +36,8 @@ export const DEFAULT_BUILD: BuildOptions = {
   gap: 0.5,
   duration: 0.6,
   lead: 0.4,
+  onBeat: false,
+  every: 1,
 };
 
 /** A part that comes in: a box with pictures, or an element. */
@@ -81,13 +89,46 @@ export function buildParts(
   return [...boxParts.sort(byPosition), ...elementParts].map((p) => p.part);
 }
 
-/** When each part comes in, in seconds. */
+/** When each part comes in, in seconds (one after another, `gap` apart). */
 export const partStart = (k: number, options: BuildOptions) =>
   Math.max(0, options.lead) + k * Math.max(0, options.gap);
 
+/**
+ * When each of `count` parts comes in, in seconds. On the beat (and with `beats`, the
+ * music's beats on the timeline), each part finishes coming in exactly on a beat: the
+ * first beat after the empty start, then every `every` beats. Past the last beat found,
+ * the beat carries on at the same pace.
+ */
+export function partStarts(
+  count: number,
+  options: BuildOptions,
+  beats?: readonly number[],
+): number[] {
+  const duration = Math.max(0, options.duration);
+  if (!options.onBeat || !beats || beats.length === 0) {
+    return Array.from({ length: count }, (_, k) => partStart(k, options));
+  }
+  const earliest = Math.max(0, options.lead) + duration - 1e-6;
+  const first = beats.findIndex((b) => b >= earliest);
+  const last = beats.length - 1;
+  const pace = Math.max(0.2, last > 0 ? ((beats[last] ?? 0) - (beats[0] ?? 0)) / last : 0.5);
+  const beatAt = (i: number) =>
+    i <= last ? (beats[i] ?? 0) : (beats[last] ?? 0) + (i - last) * pace;
+  // No beat late enough: carry the last one on.
+  const start =
+    first >= 0 ? first : last + Math.max(1, Math.ceil((earliest - (beats[last] ?? 0)) / pace));
+  return Array.from({ length: count }, (_, k) => beatAt(start + k * options.every) - duration);
+}
+
 /** Seconds from the start until the last part has fully come in. */
-export function buildLength(parts: number, options: BuildOptions): number {
-  return parts === 0 ? 0 : partStart(parts - 1, options) + Math.max(0, options.duration);
+export function buildLength(
+  parts: number,
+  options: BuildOptions,
+  beats?: readonly number[],
+): number {
+  if (parts === 0) return 0;
+  const starts = partStarts(parts, options, beats);
+  return (starts[parts - 1] ?? 0) + Math.max(0, options.duration);
 }
 
 /** The design with the build-up animation set (an earlier one is replaced). */
@@ -95,13 +136,16 @@ export function applyBuildUp(
   design: Design,
   boxes: readonly CellRect[],
   options: BuildOptions,
+  /** The music's beats on the timeline, for `onBeat`. */
+  beats?: readonly number[],
 ): Design {
   const clean = removeBuildUp(design);
   const parts = buildParts(clean, boxes, options.order);
+  const starts = partStarts(parts.length, options, beats);
   const cells = { ...clean.cells };
   const timings = new Map<string, number>();
   parts.forEach((part, k) => {
-    const at = partStart(k, options);
+    const at = starts[k] ?? 0;
     if (part.kind === 'element') {
       timings.set(part.id, at);
       return;
