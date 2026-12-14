@@ -121,6 +121,16 @@ function drawBoxWithEffects(
   ctx.drawImage(outlined.canvas, rect.x - outlined.offset, rect.y - outlined.offset);
 }
 
+/** Loads the fonts the elements use (texts can't be measured or drawn right before). */
+export async function loadElementFonts(elements: TemplateSnapshot['elements']): Promise<void> {
+  if (typeof document === 'undefined' || !('fonts' in document)) return;
+  await Promise.all(
+    elementFonts(elements).map(({ font, text }) =>
+      document.fonts.load(font, text).catch(() => undefined),
+    ),
+  );
+}
+
 /**
  * Loads fonts, the background picture and sticker pictures. Canvas silently falls
  * back to another font if one isn't ready, so fonts must be loaded first.
@@ -128,14 +138,7 @@ function drawBoxWithEffects(
 export async function loadDrawAssets(snapshot: TemplateSnapshot): Promise<DrawAssets> {
   const { style, elements } = snapshot;
 
-  const fonts =
-    'fonts' in document
-      ? Promise.all(
-          elementFonts(elements).map(({ font, text }) =>
-            document.fonts.load(font, text).catch(() => undefined),
-          ),
-        )
-      : Promise.resolve();
+  const fonts = loadElementFonts(elements);
 
   const background =
     style.backgroundType === 'image' && style.backgroundImage

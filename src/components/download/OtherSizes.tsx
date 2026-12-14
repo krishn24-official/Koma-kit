@@ -40,7 +40,7 @@ export function OtherSizes({ format }: { format: 'png' | 'jpeg' }) {
         if (cancelled) return;
         try {
           const canvas = await renderStill(
-            inSize(snapshot, preset),
+            await inSize(snapshot, preset),
             PREVIEW_WIDTH / 1080,
             time,
             time > 0,
@@ -85,7 +85,7 @@ export function OtherSizes({ format }: { format: 'png' | 'jpeg' }) {
       for (const preset of picked) {
         // Exactly the platform's pixel size.
         const canvas = await renderStill(
-          inSize(snapshot, preset),
+          await inSize(snapshot, preset),
           preset.width / 1080,
           time,
           time > 0,
@@ -132,7 +132,8 @@ export function OtherSizes({ format }: { format: 'png' | 'jpeg' }) {
         Other sizes
       </h3>
       <p className="text-xs text-neutral-400">
-        Boxes stretch to each shape and texts keep their place. Check each preview.
+        Boxes stretch to each shape. Texts and stickers keep their place, or move in if they'd be
+        cut off. Check each preview.
       </p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {presets.map((preset) => {

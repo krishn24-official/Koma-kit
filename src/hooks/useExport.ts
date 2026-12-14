@@ -9,6 +9,7 @@ import type { ExportFormat, SlideSplit, VideoFormat } from '@/types';
 import { canvasToBlob, downloadBlob, sanitizeFileName } from '@/utils/download';
 import { renderStill } from '@/utils/renderToCanvas';
 import { cutIntoPieces } from '@/utils/slideSplit';
+import { reshaped } from '@/utils/otherSizes';
 import { overallProgress, shapeFileName, VIDEO_SHAPES, type SizeChoice } from '@/utils/videoSizes';
 
 export type ExportAction = 'download' | 'copy' | 'share';
@@ -183,9 +184,10 @@ async function createVideoBlob(
     const { exportVideo } = await import('@/utils/videoExport');
     const { videoWidth, gifWidth, gifFps, gifFit, clip } = useEditorStore.getState().exportOptions;
     const design = getTemplateSnapshot();
-    // Boxes stretch to the other shape; texts and stickers keep their place (as fractions).
+    // Boxes stretch to the other shape; texts and stickers keep their place (as fractions)
+    // unless that would cut them off.
     const snapshot = part?.ratio
-      ? { ...design, aspectRatio: { width: 1080, height: Math.round(1080 / part.ratio) } }
+      ? await reshaped(design, { width: 1080, height: Math.round(1080 / part.ratio) })
       : design;
     let quality = { resolution: format === 'gif' ? gifWidth : videoWidth, fps: VIDEO_FPS };
     let fitNote: string | null = null;

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PLATFORM_PRESETS, getCanvasPreset } from '@/constants/canvasSizes';
-import { inSize, otherPresets, sizeFileName } from '@/utils/otherSizes';
+import { inSize, keepInside, otherPresets, sizeFileName } from '@/utils/otherSizes';
+import { stickerHeight } from '@/utils/elements';
+import { createFrame } from '@/utils/stickerShape';
 import type { TemplateSnapshot } from '@/utils/renderToCanvas';
 
 describe('otherPresets', () => {
@@ -14,13 +16,13 @@ describe('otherPresets', () => {
 });
 
 describe('inSize', () => {
-  it('only changes the shape (1080 design units wide)', () => {
+  it('only changes the shape (1080 design units wide)', async () => {
     const snapshot = {
       aspectRatio: { width: 1080, height: 1350 },
       elements: [],
     } as unknown as TemplateSnapshot;
     const header = getCanvasPreset('x-header')!; // 1500 × 500
-    const result = inSize(snapshot, header);
+    const result = await inSize(snapshot, header);
     expect(result.aspectRatio).toEqual({ width: 1080, height: 360 });
     expect(result.elements).toBe(snapshot.elements);
   });
@@ -29,5 +31,36 @@ describe('inSize', () => {
 describe('sizeFileName', () => {
   it('adds the size to the file name', () => {
     expect(sizeFileName('My Design', getCanvasPreset('story')!, 'png')).toMatch(/-story\.png$/);
+  });
+});
+
+describe('keepInside', () => {
+  const tall = { width: 1080, height: 1920 };
+  const header = { width: 1080, height: 360 };
+  // Stickers are measured without a canvas.
+  const measure = {} as Parameters<typeof keepInside>[3];
+
+  it('moves a sticker near the bottom of a story up into a short header', () => {
+    const el = createFrame({ width: 200, x: 0.5, y: 0.9, rotation: 0 });
+    const [moved] = keepInside([el], tall, header, measure);
+    const h = stickerHeight(moved!);
+    expect(moved!.y * header.height + h / 2).toBeLessThanOrEqual(header.height);
+    expect(moved!.x).toBe(0.5);
+    expect(moved!.width).toBe(200);
+  });
+
+  it('shrinks one taller than the new shape', () => {
+    const el = createFrame({ width: 700, x: 0.5, y: 0.5, rotation: 0 });
+    const [moved] = keepInside([el], tall, header, measure);
+    expect(moved!.width).toBeLessThan(700);
+    expect(stickerHeight(moved!)).toBeLessThanOrEqual(header.height);
+  });
+
+  it('leaves ones that fit, and ones already running off the edge', () => {
+    const fits = createFrame({ width: 100, x: 0.5, y: 0.5, rotation: 0 });
+    const bleeds = createFrame({ width: 300, x: 0.98, y: 0.9, rotation: 0 });
+    const out = keepInside([fits, bleeds], tall, header, measure);
+    expect(out[0]).toBe(fits);
+    expect(out[1]).toBe(bleeds);
   });
 });
