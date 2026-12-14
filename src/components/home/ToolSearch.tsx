@@ -30,11 +30,10 @@ export function ToolSearch() {
 
 function SearchDialog({ onClose, label }: { onClose: () => void; label: string }) {
   const t = useT();
-  const recent = useToolNavStore((s) => s.recent);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
-  const results = useMemo(() => findTools(query, recent), [query, recent]);
+  const results = useMemo(() => findTools(query), [query]);
   const current = Math.min(active, Math.max(0, results.length - 1));
 
   useEffect(() => {

@@ -79,7 +79,7 @@ export const CATEGORIES: readonly ToolCategory[] = [
 ];
 
 export interface Tool {
-  /** Stays the same (kept in Recent and Favorites on this device). */
+  /** Stays the same. */
   id: string;
   category: CategoryId;
   icon: LucideIcon;

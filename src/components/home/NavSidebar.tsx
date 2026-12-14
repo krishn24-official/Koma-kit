@@ -10,7 +10,7 @@ import { cn } from '@/utils/cn';
 import { useScreen } from '@/hooks/useScreen';
 
 /**
- * The side menu: search, Home, All tools, Recent, Favorites, then every tool by category
+ * The side menu: search, Home, All tools, then every tool by category
  * (tap a category to see its tools). Always beside Home on computers; a drawer otherwise.
  */
 export function NavSidebar() {

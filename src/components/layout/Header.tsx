@@ -49,7 +49,7 @@ export function Header() {
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-neutral-800 px-3 sm:px-5">
       <div className="flex min-w-0 items-center gap-1">
-        {/* The side menu: every tool, Recent, Favorites (always beside Home on computers). */}
+        {/* The side menu: every tool (always beside Home on computers). */}
         <button
           type="button"
           onClick={() => useToolNavStore.getState().setDrawerOpen(true)}
