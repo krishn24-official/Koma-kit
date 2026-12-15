@@ -2,7 +2,7 @@ import { useEffect, type RefObject } from 'react';
 import { registerClock, usePlaybackStore, type PlaybackState } from '@/store/usePlaybackStore';
 import type { CellMedia } from '@/types';
 import { clipVolume } from '@/utils/sound';
-import { getTimelineTimeOf, getVideoLocalTime, isVideoRunning } from '@/utils/timeline';
+import { clipSpeed, getTimelineTimeOf, getVideoLocalTime, isVideoRunning } from '@/utils/timeline';
 
 /** Videos further than this from the timeline (seconds) are re-seeked. */
 const MAX_DRIFT = 0.3;
@@ -20,13 +20,22 @@ const SEEK_TOLERANCE = 0.02;
 /** What syncing needs: a box's video, or a post card's clip described the same way. */
 export type SyncedVideo = Pick<
   CellMedia,
-  'id' | 'start' | 'delay' | 'trimStart' | 'trimEnd' | 'muted' | 'loop' | 'duration' | 'volume'
+  | 'id'
+  | 'start'
+  | 'delay'
+  | 'trimStart'
+  | 'trimEnd'
+  | 'muted'
+  | 'loop'
+  | 'duration'
+  | 'volume'
+  | 'speed'
 >;
 
 export function useVideoSync(ref: RefObject<HTMLVideoElement>, item: SyncedVideo) {
   // Only timing and mute matter here. Depending on the whole item would restart
   // playback on every pan/zoom change.
-  const { id, start, delay, trimStart, trimEnd, muted, loop, duration } = item;
+  const { id, start, delay, trimStart, trimEnd, muted, loop, duration, speed } = item;
   const volume = clipVolume(item);
 
   // Volume alone changes without restarting playback.
@@ -38,7 +47,10 @@ export function useVideoSync(ref: RefObject<HTMLVideoElement>, item: SyncedVideo
     const video = ref.current;
     if (!video) return;
     video.muted = muted;
-    const timing = { start, delay, trimStart, trimEnd, loop };
+    const timing = { start, delay, trimStart, trimEnd, loop, speed };
+    // Half speed and double speed: the element plays the file at that rate, and the
+    // timeline math (getVideoLocalTime) uses the same rate, so sound and picture agree.
+    video.playbackRate = clipSpeed(timing);
     // An untrimmed looping clip can loop on its own (seamless). A trimmed one jumps back
     // to the trim start as soon as it reaches the trim end.
     video.loop = Boolean(loop) && trimStart < 0.01 && trimEnd > duration - 0.01;
@@ -92,5 +104,5 @@ export function useVideoSync(ref: RefObject<HTMLVideoElement>, item: SyncedVideo
       video.removeEventListener('timeupdate', onTimeUpdate);
       video.pause();
     };
-  }, [ref, id, start, delay, trimStart, trimEnd, muted, loop, duration]);
+  }, [ref, id, start, delay, trimStart, trimEnd, muted, loop, duration, speed]);
 }

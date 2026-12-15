@@ -50,6 +50,7 @@ export const LAYOUTS: LayoutPreset[] = [
   preset('grid-4x4', '4 × 4 grid', () => grid(4, 4)),
   // Slanted, manga-style panels.
   preset('slash-2', 'Diagonal split', () => tilted(cols(2), [0.4])),
+  preset('slash-3', 'Three-way split', () => tilted(cols(3), [0.12, -0.12])),
   preset('slash-rows-2', 'Diagonal rows', () => tilted(rows(2), [-0.3])),
   preset('manga-3', 'Manga: big top, 2 bottom', () =>
     tilted(split('vertical', [box(), tilted(cols(2), [0.25])], [0.55, 0.45]), [0.18]),

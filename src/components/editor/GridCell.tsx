@@ -13,14 +13,14 @@ import { boxFadeCss, clearSpot } from '@/utils/background';
 import { adjustFilter, fadeMaskStyle, outlineFilter, strokeFilter } from '@/utils/pictureEffects';
 import { ToneFilter, useToneFilterId } from './ToneFilter';
 import { AT_REST, boxEnterProgress, boxLookAt } from '@/utils/elementTiming';
-import { formatTime } from '@/utils/timeline';
+import { cellLayers, formatTime } from '@/utils/timeline';
 import { CellImageView } from './CellImageView';
 import { CellVideoView } from './CellVideoView';
 import { EmptyCell } from './EmptyCell';
 import { MediaCropper } from './MediaCropper';
 import { StrokeFilter } from './StrokeFilter';
-import { SlashLine, SpeedLines } from './AnimeFx';
-import { slashClipCss } from '@/utils/animeFx';
+import { SlashLine, SpeedLines, Stars } from './AnimeFx';
+import { lookFilter, lookPolygon, polygonCss, toneCss } from '@/utils/animeFx';
 
 interface GridCellProps {
   index: number;
@@ -66,6 +66,10 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
   const toneId = useToneFilterId();
   const items = useEditorStore((s) => s.cells[index]);
   const item = useActiveItem(index);
+  const time = usePlaybackStore((s) => s.currentTime);
+  const layers = cellLayers(items, time);
+  const under = layers.length > 1 ? layers[0]!.item : null;
+  const topOpacity = layers.length > 0 ? layers[layers.length - 1]!.opacity : 1;
   const isSelected = useEditorStore(
     (s) => s.selection?.kind === 'cell' && s.selection.index === index,
   );
@@ -122,9 +126,11 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
 
   const moving = look !== AT_REST;
   const wipe = look.wipe ?? 1;
+  const cutOut = moving ? lookPolygon(look) : null;
+  const mono = moving ? (look.mono ?? 0) : 0;
   const outerFilter = [
     effects ? outlineFilter(effects, unit) : undefined,
-    moving && look.blur > 0 ? `blur(${look.blur * unit}px)` : undefined,
+    moving ? lookFilter(look, unit) || undefined : undefined,
   ]
     .filter(Boolean)
     .join(' ');
@@ -142,7 +148,7 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
         ...(moving && {
           opacity: look.opacity,
           transform: `translate(${look.dx * aspect.width * unit}px, ${look.dy * aspect.height * unit}px) scale(${look.scale})`,
-          clipPath: wipe < 1 ? slashClipCss(wipe) : undefined,
+          clipPath: cutOut ? polygonCss(cutOut) : undefined,
         }),
       }}
     >
@@ -174,17 +180,30 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
           onDragLeave={() => setIsDragOver(false)}
           onDrop={handleDrop}
         >
-          {item && (
+          {(item || under) && (
             <div
               className="absolute inset-0"
               style={{ filter: effects ? adjustFilter(effects.adjust, toneId) : undefined }}
             >
               {effects && <ToneFilter id={toneId} adjust={effects.adjust} unit={unit} />}
-              {item.kind === 'video' && (
-                <CellVideoView key={item.id} index={index} item={item} size={size} />
+              {under && !cropItem && (
+                <div className="pointer-events-none absolute inset-0">
+                  {under.kind === 'video' ? (
+                    <CellVideoView key={under.id} index={index} item={under} size={size} />
+                  ) : (
+                    <CellImageView key={under.id} index={index} item={under} size={size} />
+                  )}
+                </div>
               )}
-              {item.kind === 'image' && (
-                <CellImageView key={item.id} index={index} item={item} size={size} />
+              {item && (
+                <div className="absolute inset-0" style={{ opacity: topOpacity }}>
+                  {item.kind === 'video' && (
+                    <CellVideoView key={item.id} index={index} item={item} size={size} />
+                  )}
+                  {item.kind === 'image' && (
+                    <CellImageView key={item.id} index={index} item={item} size={size} />
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -202,6 +221,10 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
                   : undefined
               }
             />
+          )}
+
+          {mono > 0 && (
+            <div className="pointer-events-none absolute inset-0" style={toneCss(mono, unit)} />
           )}
 
           {cropItem && <MediaCropper item={cropItem} size={size} />}
@@ -262,6 +285,7 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
         />
       )}
       {moving && wipe < 1 && <SlashLine wipe={wipe} unit={unit} />}
+      {moving && look.sparkle !== undefined && <Stars p={look.sparkle} unit={unit} />}
     </div>
   );
 }

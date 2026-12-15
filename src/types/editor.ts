@@ -78,6 +78,16 @@ export interface CellMedia {
    * the timeline, instead of holding its last frame. On by default for GIFs.
    */
   loop?: boolean;
+  /**
+   * Videos only: how fast it plays. 0.5 is half speed, 2 is double. Missing means normal.
+   * The sound plays at the same speed.
+   */
+  speed?: number;
+  /**
+   * Seconds this item takes to fade in over the previous one in the same box.
+   * Missing or 0 is a hard cut.
+   */
+  fadeIn?: number;
   /** Part of the picture/frame used, as fractions of it (x, y, w, h). Full = 0, 0, 1, 1. */
   crop: CellRect;
   /** Part of the source that plays, in seconds into the file. Videos only (0 for images). */
@@ -173,14 +183,23 @@ export type ElementTransition =
   | 'stamp'
   | 'impact'
   | 'slash'
-  | 'dash';
+  | 'dash'
+  | 'manga'
+  | 'sparkle'
+  | 'glitch'
+  | 'ink';
 
 /** How a picture comes into its box when it appears (e.g. in a build-up animation). */
 export interface BoxEnter {
   kind: ElementTransition;
   /** Seconds it takes. */
   duration: number;
+  /** Set on the last part of "Animate the poster": what happens once it has landed. */
+  finish?: PosterFinish;
 }
+
+/** After the whole poster has come in: one big hit (flash, shake, focus lines) or a slow zoom. */
+export type PosterFinish = 'hit' | 'zoom';
 
 export interface ElementTiming {
   /** Seconds on the timeline when it appears. */
@@ -195,6 +214,8 @@ export interface ElementTiming {
   slowZoom: boolean;
   /** Set by "Animate the poster", so removing that animation takes only its own timings away. */
   build?: boolean;
+  /** Set on the last part of "Animate the poster": what happens once it has landed. */
+  finish?: PosterFinish;
 }
 
 export interface TextElement extends ElementBase {
@@ -222,6 +243,8 @@ export interface TextElement extends ElementBase {
   curve?: number;
   /** Letters that move: how the text is revealed and a motion while shown. Missing = still. */
   animation?: TextAnimation;
+  /** A subtitle: white line at the bottom, shown only between its start and end. */
+  subtitle?: boolean;
 }
 
 /** How a text is revealed, letter by letter or word by word. */

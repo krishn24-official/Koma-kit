@@ -9,6 +9,8 @@
  * only available for today; everything else for any day.
  */
 
+import { readAnswer, writeAnswer } from './savedAnswers';
+
 export const ANIME_AI_URL = 'https://anime-ai-mk4x.onrender.com';
 
 export type TodayKind =
@@ -300,6 +302,13 @@ export function parseRange(range: DayRange, answers: RangeAnswers): TodayItem[] 
 // ─── Loading ─────────────────────────────────────────────────────────────────
 
 const cache = new Map<string, TodayItem[]>();
+const daysKey = (range: DayRange) => `today:${range.start}:${range.days}`;
+
+/** The last list for this day, saved on this device. */
+export function savedDays(range: DayRange): TodayItem[] | null {
+  const saved = readAnswer<TodayItem[]>(daysKey(range));
+  return saved?.length ? saved : null;
+}
 
 async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
   let response: Response;
@@ -313,24 +322,35 @@ async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
   return response.json();
 }
 
-/** Birthdays and releases for `range` (kept once loaded, until the page closes). */
+/** Birthdays and releases for `range` (kept once loaded, and on this device). */
 export async function fetchDays(range: DayRange, signal?: AbortSignal): Promise<TodayItem[]> {
   const key = `${range.start}:${range.days}`;
   const cached = cache.get(key);
   if (cached) return cached;
-  const end = addDays(range.start, range.days - 1);
-  const span = `start_date=${range.start}&end_date=${end}`;
-  const withToday = daysOf(range).includes(utcDay());
-  const [characters, actors, events, releases, home] = await Promise.all([
-    getJson(`/characters/birthdays/range?${span}`, signal),
-    getJson(`/actors/birthdays/range?${span}`, signal),
-    getJson(`/events/range?${span}`, signal),
-    getJson(`/content/releases-range?${span}`, signal),
-    withToday ? getJson('/home/today', signal) : Promise.resolve(undefined),
-  ]);
-  const items = parseRange(range, { characters, actors, events, releases, home });
-  cache.set(key, items);
-  return items;
+  try {
+    const end = addDays(range.start, range.days - 1);
+    const span = `start_date=${range.start}&end_date=${end}`;
+    const withToday = daysOf(range).includes(utcDay());
+    const [characters, actors, events, releases, home] = await Promise.all([
+      getJson(`/characters/birthdays/range?${span}`, signal),
+      getJson(`/actors/birthdays/range?${span}`, signal),
+      getJson(`/events/range?${span}`, signal),
+      getJson(`/content/releases-range?${span}`, signal),
+      withToday ? getJson('/home/today', signal) : Promise.resolve(undefined),
+    ]);
+    const items = parseRange(range, { characters, actors, events, releases, home });
+    cache.set(key, items);
+    writeAnswer(daysKey(range), items);
+    return items;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    const saved = savedDays(range);
+    if (saved) {
+      cache.set(key, saved);
+      return saved;
+    }
+    throw error;
+  }
 }
 
 // ─── Words on the list and the posters ───────────────────────────────────────

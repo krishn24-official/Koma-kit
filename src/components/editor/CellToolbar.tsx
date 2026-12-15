@@ -49,6 +49,7 @@ import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { IconButton } from '@/components/ui/IconButton';
 import { Slider } from '@/components/ui/Slider';
 import { DEFAULT_TRANSFORM } from '@/constants/editor';
+import { NO_ADJUST, createEffects } from '@/constants/elements';
 import { useCrop } from '@/hooks/useCrop';
 import { useFitToPictures } from '@/hooks/useFitToPictures';
 import { undoLastDraw, useCanUndoDraw, useFrameDraw } from '@/hooks/useFrameDraw';
@@ -537,6 +538,125 @@ function DelayControls({ index, item }: { index: number; item: CellMedia }) {
   );
 }
 
+const CLIP_SPEEDS = [
+  { speed: 0.5, label: 'Half' },
+  { speed: 1, label: 'Normal' },
+  { speed: 2, label: 'Double' },
+] as const;
+
+const LOOKS = [
+  { label: 'Brighter', adjust: { brightness: 1.2, contrast: 1, saturation: 1 } },
+  { label: 'Contrast', adjust: { brightness: 1, contrast: 1.3, saturation: 1 } },
+  { label: 'Black & white', adjust: { brightness: 1, contrast: 1.25, saturation: 0 } },
+] as const;
+
+/** How long a clip takes to fade in over the one before it. */
+const FADE_IN = 0.4;
+
+/** Speed, split, freeze, fade and one-tap colour, for the clip in this box. */
+function ClipEditRow({ index, item }: { index: number; item: CellMedia }) {
+  const setItemSpeed = useEditorStore((s) => s.setItemSpeed);
+  const setItemFadeIn = useEditorStore((s) => s.setItemFadeIn);
+  const splitItem = useEditorStore((s) => s.splitItem);
+  const freezeFrame = useEditorStore((s) => s.freezeFrame);
+  const setBoxEffects = useEditorStore((s) => s.setBoxEffects);
+  const adjust = useEditorStore((s) => s.boxEffects[index]?.adjust);
+  const hasPrevious = useEditorStore(
+    (s) => (s.cells[index]?.findIndex((it) => it.id === item.id) ?? -1) > 0,
+  );
+  const [freezing, setFreezing] = useState(false);
+  const speed = item.speed && item.speed > 0 ? item.speed : 1;
+  const full = { ...NO_ADJUST, ...adjust };
+
+  const applyLook = (next: { brightness: number; contrast: number; saturation: number }) => {
+    const current = useEditorStore.getState().boxEffects[index] ?? createEffects();
+    const now = { ...NO_ADJUST, ...current.adjust };
+    const on =
+      Math.abs(now.brightness - next.brightness) < 1e-6 &&
+      Math.abs(now.contrast - next.contrast) < 1e-6 &&
+      Math.abs(now.saturation - next.saturation) < 1e-6;
+    setBoxEffects(index, {
+      ...current,
+      adjust: on
+        ? { ...NO_ADJUST, blur: now.blur, sharpen: now.sharpen }
+        : { ...NO_ADJUST, ...next, blur: now.blur, sharpen: now.sharpen },
+    });
+  };
+
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-2 border-t border-neutral-800 pt-2">
+      {CLIP_SPEEDS.map((option) => (
+        <Button
+          key={option.speed}
+          size="sm"
+          variant={Math.abs(speed - option.speed) < 0.01 ? 'primary' : 'ghost'}
+          aria-pressed={Math.abs(speed - option.speed) < 0.01}
+          onClick={() => setItemSpeed(index, item.id, option.speed)}
+        >
+          {option.label}
+        </Button>
+      ))}
+      <Button
+        size="sm"
+        icon={<Scissors />}
+        onClick={() => {
+          usePlaybackStore.getState().pause();
+          const ok = splitItem(index, item.id, usePlaybackStore.getState().currentTime);
+          if (!ok) {
+            useUiStore.getState().showToast('Move into the clip, away from its ends, then split', 'info');
+          }
+        }}
+      >
+        Split
+      </Button>
+      <Button
+        size="sm"
+        icon={<Aperture />}
+        loading={freezing}
+        onClick={() => {
+          usePlaybackStore.getState().pause();
+          setFreezing(true);
+          void freezeFrame(index, item.id, usePlaybackStore.getState().currentTime)
+            .then((ok) => {
+              if (!ok) useUiStore.getState().showToast("Couldn't hold that frame", 'error');
+            })
+            .catch(() => useUiStore.getState().showToast("Couldn't hold that frame", 'error'))
+            .finally(() => setFreezing(false));
+        }}
+      >
+        Freeze
+      </Button>
+      <Button
+        size="sm"
+        variant={(item.fadeIn ?? 0) > 0 ? 'primary' : 'ghost'}
+        aria-pressed={(item.fadeIn ?? 0) > 0}
+        disabled={!hasPrevious && (item.fadeIn ?? 0) <= 0}
+        title="Fade in over the clip before this one"
+        onClick={() => setItemFadeIn(index, item.id, (item.fadeIn ?? 0) > 0 ? 0 : FADE_IN)}
+      >
+        Fade in
+      </Button>
+      {LOOKS.map((look) => {
+        const on =
+          Math.abs(full.brightness - look.adjust.brightness) < 1e-6 &&
+          Math.abs(full.contrast - look.adjust.contrast) < 1e-6 &&
+          Math.abs(full.saturation - look.adjust.saturation) < 1e-6;
+        return (
+          <Button
+            key={look.label}
+            size="sm"
+            variant={on ? 'primary' : 'ghost'}
+            aria-pressed={on}
+            onClick={() => applyLook(look.adjust)}
+          >
+            {look.label}
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
 function CellControls({ index }: { index: number }) {
   const item = useActiveItem(index);
   const cellRect = useDesignCellRects()[index];
@@ -555,6 +675,7 @@ function CellControls({ index }: { index: number }) {
       )}
       {/* While trimming, the other clip rows step aside (more room on phones). */}
       {item?.kind === 'video' && !trimming && <DelayControls index={index} item={item} />}
+      {item?.kind === 'video' && !trimming && <ClipEditRow index={index} item={item} />}
       {hasTimeline && !trimming && <TimingControls index={index} item={item} />}
     </div>
   );

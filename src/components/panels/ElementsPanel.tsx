@@ -37,6 +37,7 @@ import { cn } from '@/utils/cn';
 import { isCharacter, MAX_CHARACTERS, setCharacterCount } from '@/utils/characterSlots';
 import { describeElement } from '@/utils/elements';
 import { ElementEditor } from './ElementEditor';
+import { SubtitlesSection } from './SubtitlesSection';
 import { ImagesSection } from './ImagesSection';
 import { TimedImageDialog } from './TimedImageDialog';
 import { MangaAddButtons } from './MangaSection';
@@ -224,6 +225,9 @@ export function ElementsPanel() {
           >
             Timed picture
           </Button>
+        </div>
+        <div className="mt-4">
+          <SubtitlesSection />
         </div>
       </PanelSection>
       {timerOpen && <TimedImageDialog onClose={() => setTimerOpen(false)} />}

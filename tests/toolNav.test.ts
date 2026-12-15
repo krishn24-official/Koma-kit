@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { CATEGORIES, TOOLS, toolsIn } from '@/constants/tools';
 import { findTools } from '@/utils/findTools';
-import { MAX_RECENT, useToolNavStore } from '@/store/useToolNavStore';
 
 describe('tool list', () => {
   it('has unique ids and every tool in a category', () => {
@@ -29,37 +28,7 @@ describe('search', () => {
     expect(ids('zzzz')).toEqual([]);
   });
 
-  it('shows recent tools first when nothing is typed', () => {
-    const all = findTools('', ['mosaic', 'gif']).map((tool) => tool.id);
-    expect(all.slice(0, 2)).toEqual(['mosaic', 'gif']);
-    expect(all).toHaveLength(TOOLS.length);
-  });
-});
-
-describe('recent and favorites', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    useToolNavStore.setState({ recent: [], favorites: [] });
-  });
-
-  it('keeps the last used first, without repeats, up to a limit', () => {
-    const { markUsed } = useToolNavStore.getState();
-    markUsed('gif');
-    markUsed('mosaic');
-    markUsed('gif');
-    expect(useToolNavStore.getState().recent).toEqual(['gif', 'mosaic']);
-    for (const tool of TOOLS) markUsed(tool.id);
-    expect(useToolNavStore.getState().recent).toHaveLength(MAX_RECENT);
-    expect(JSON.parse(localStorage.getItem('koma-recent-tools') ?? '[]')).toHaveLength(MAX_RECENT);
-  });
-
-  it('stars and unstars', () => {
-    const { toggleFavorite } = useToolNavStore.getState();
-    toggleFavorite('passport');
-    toggleFavorite('gif');
-    expect(useToolNavStore.getState().favorites).toEqual(['passport', 'gif']);
-    toggleFavorite('passport');
-    expect(useToolNavStore.getState().favorites).toEqual(['gif']);
-    expect(localStorage.getItem('koma-favorite-tools')).toBe('["gif"]');
+  it('shows every tool when nothing is typed', () => {
+    expect(findTools('  ')).toHaveLength(TOOLS.length);
   });
 });

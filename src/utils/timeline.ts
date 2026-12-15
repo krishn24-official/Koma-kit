@@ -84,7 +84,37 @@ export function getTimelineDuration(
   return timed ? duration : 0;
 }
 
-export type Timing = Pick<CellMedia, 'start' | 'delay' | 'trimStart' | 'trimEnd' | 'loop'>;
+export type Timing = Pick<CellMedia, 'start' | 'delay' | 'trimStart' | 'trimEnd' | 'loop' | 'speed'>;
+
+/** How fast a clip plays. Missing, 0 or negative means normal speed. */
+export const clipSpeed = (item: { speed?: number }): number =>
+  item.speed && item.speed > 0 ? item.speed : 1;
+
+/** How long a clip fades in over the one before it. */
+export const fadeInOf = (item: { fadeIn?: number } | undefined): number =>
+  Math.max(0, item?.fadeIn ?? 0);
+
+export interface CellLayer {
+  item: CellMedia;
+  /** 0 is invisible, 1 is solid. */
+  opacity: number;
+}
+
+/**
+ * What a box shows at `time`: the item that has started, and the one before it while
+ * the new one is still fading in.
+ */
+export function cellLayers(items: readonly CellMedia[] | undefined, time: number): CellLayer[] {
+  const index = getActiveItemIndex(items, time);
+  if (index < 0 || !items) return [];
+  const item = items[index]!;
+  const fade = fadeInOf(item);
+  if (index > 0 && fade > 0) {
+    const mix = clamp((time - item.start) / fade, 0, 1);
+    if (mix < 1) return [{ item: items[index - 1]!, opacity: 1 }, { item, opacity: mix }];
+  }
+  return [{ item, opacity: 1 }];
+}
 
 /**
  * When a post card's clip plays, as video timing: from when the card appears, whole
@@ -104,20 +134,24 @@ export function postClipTiming(post: PostElement): Timing | null {
 /** When a video actually starts playing (it shows its first frame from `start`). */
 export const getPlayStart = (item: Timing): number => item.start + item.delay;
 
-/** How long a video plays on the timeline after trimming. */
-export const getPlayLength = (item: Timing): number => Math.max(0, item.trimEnd - item.trimStart);
+/** How long the trimmed part is in the file, before speed. */
+const fileLength = (item: Timing): number => Math.max(0, item.trimEnd - item.trimStart);
+
+/** How long a video plays on the timeline after trimming. Half speed lasts twice as long. */
+export const getPlayLength = (item: Timing): number => fileLength(item) / clipSpeed(item);
 
 /**
- * Position in the video file (seconds) for a timeline time, respecting the trim.
+ * Position in the video file (seconds) for a timeline time, respecting the trim and speed.
  * It holds the last kept frame after the trimmed clip ends, or starts over if it loops.
  */
 export const getVideoLocalTime = (item: Timing, time: number): number => {
-  const length = getPlayLength(item);
-  const elapsed = time - getPlayStart(item);
-  if (item.loop && elapsed > 0 && length > END_MARGIN * 2) {
-    return item.trimStart + Math.min(elapsed % length, length - END_MARGIN);
+  const span = fileLength(item);
+  const speed = clipSpeed(item);
+  const elapsed = (time - getPlayStart(item)) * speed;
+  if (item.loop && elapsed > 0 && span > END_MARGIN * 2) {
+    return item.trimStart + Math.min(elapsed % span, span - END_MARGIN);
   }
-  return item.trimStart + clamp(elapsed, 0, Math.max(0, length - END_MARGIN));
+  return item.trimStart + clamp(elapsed, 0, Math.max(0, span - END_MARGIN));
 };
 
 /**
@@ -126,7 +160,7 @@ export const getVideoLocalTime = (item: Timing, time: number): number => {
  * current timeline time) is used.
  */
 export const getTimelineTimeOf = (item: Timing, fileTime: number, near?: number): number => {
-  const first = getPlayStart(item) + (fileTime - item.trimStart);
+  const first = getPlayStart(item) + (fileTime - item.trimStart) / clipSpeed(item);
   const length = getPlayLength(item);
   if (!item.loop || near === undefined || length <= 0) return first;
   return first + Math.max(0, Math.round((near - first) / length)) * length;

@@ -104,6 +104,12 @@ const ModelAskDialog = lazy(() =>
 const PhotoPdfDialog = lazy(() =>
   import('@/components/tools/PhotoPdfDialog').then((mod) => ({ default: mod.PhotoPdfDialog })),
 );
+const VersusDialog = lazy(() =>
+  import('@/components/tools/VersusDialog').then((mod) => ({ default: mod.VersusDialog })),
+);
+const CountdownDialog = lazy(() =>
+  import('@/components/tools/CountdownDialog').then((mod) => ({ default: mod.CountdownDialog })),
+);
 const QrPosterDialog = lazy(() =>
   import('@/components/tools/QrPosterDialog').then((mod) => ({ default: mod.QrPosterDialog })),
 );
@@ -239,6 +245,8 @@ export default function App() {
       pictureToolStart: Boolean(s.pictureToolStart),
       posterLook: Boolean(s.posterLook),
       qrPoster: Boolean(s.qrPoster),
+      countdown: Boolean(s.countdown),
+      versus: Boolean(s.versus),
       screenshotCaptions: Boolean(s.screenshotCaptions),
       screentone: Boolean(s.screentone),
       statusMaker: Boolean(s.statusMaker),
@@ -417,6 +425,12 @@ export default function App() {
       </Deferred>
       <Deferred when={ui.photoPdf}>
         <PhotoPdfDialog />
+      </Deferred>
+      <Deferred when={ui.versus}>
+        <VersusDialog />
+      </Deferred>
+      <Deferred when={ui.countdown}>
+        <CountdownDialog />
       </Deferred>
       <Deferred when={ui.qrPoster}>
         <QrPosterDialog />

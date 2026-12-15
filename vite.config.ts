@@ -106,6 +106,8 @@ export default defineConfig({
     // Tests that need a page (DOMParser, tables) say so with `@vitest-environment jsdom`.
     include: ['tests/**/*.test.ts'],
     environment: 'node',
+    // The chart snapshots draw hundreds of canvases. More forks than this run out of memory.
+    maxWorkers: 2,
   },
   resolve: {
     alias: {

@@ -14,9 +14,17 @@ import { LayoutDividers } from './LayoutDividers';
 import { ElementView } from './ElementView';
 import { FrameDrawOverlay } from './FrameDrawOverlay';
 import { grainCss, grainOf, vignetteCss, vignetteOf } from '@/utils/finish';
+import { SafeZone } from './SafeZone';
 import { SlideGuides } from './SlideGuides';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
-import { impactLandings, posterShake, STILL } from '@/utils/animeFx';
+import {
+  AT_EASE,
+  FOCUS_COLOR,
+  focusLines,
+  focusScale,
+  posterLook,
+  posterMoments,
+} from '@/utils/animeFx';
 
 /** Space kept around the canvas for its resize grips. */
 const HANDLE_ROOM = 24;
@@ -59,27 +67,49 @@ export function TemplateCanvas() {
     [layout, aspectRatio, style, unit],
   );
 
-  // "Impact" parts shake the poster and flash it white as they land, like the download.
+  // "Impact" parts and the finisher shake, flash or zoom the poster, like the download.
   // Followed outside React, so the canvas isn't redrawn on every frame.
   const boxCount = layout.cells.length;
-  const landings = useMemo(
-    () => impactLandings({ cells, elements }, boxCount),
+  const moments = useMemo(
+    () => posterMoments({ cells, elements }, boxCount),
     [cells, elements, boxCount],
   );
+  const focusRef = useRef<SVGGElement>(null);
+  const hasFocus = moments.finish?.kind === 'hit';
   useEffect(() => {
     const apply = (time: number) => {
-      const shake = landings.length ? posterShake(landings, time) : STILL;
+      const look = posterLook(moments, time);
       if (shakeRef.current) {
         shakeRef.current.style.transform =
-          shake === STILL
+          look === AT_EASE
             ? ''
-            : `scale(${shake.zoom}) translate(${shake.dx * canvasSize.width}px, ${shake.dy * canvasSize.height}px)`;
+            : `scale(${look.zoom}) translate(${look.dx * canvasSize.width}px, ${look.dy * canvasSize.height}px)`;
       }
-      if (flashRef.current) flashRef.current.style.opacity = String(shake.flash);
+      if (flashRef.current) flashRef.current.style.opacity = String(look.flash);
+      const focus = focusRef.current;
+      if (focus) {
+        const k = look.focus ? focusScale(look.focus.rush) : 1;
+        const cx = canvasSize.width / 2;
+        const cy = canvasSize.height / 2;
+        focus.setAttribute(
+          'transform',
+          `translate(${cx} ${cy}) scale(${k}) translate(${-cx} ${-cy})`,
+        );
+        focus.style.opacity = String(look.focus?.alpha ?? 0);
+      }
     };
     apply(usePlaybackStore.getState().currentTime);
     return usePlaybackStore.subscribe((s) => apply(s.currentTime));
-  }, [landings, canvasSize.width, canvasSize.height]);
+  }, [moments, canvasSize.width, canvasSize.height, hasFocus]);
+  const focusLinePoints = useMemo(
+    () =>
+      hasFocus
+        ? focusLines(canvasSize.width, canvasSize.height).map((tri) =>
+            tri.map((p) => p.join(',')).join(' '),
+          )
+        : [],
+    [hasFocus, canvasSize.width, canvasSize.height],
+  );
 
   return (
     <div ref={containerRef} className="relative h-full w-full">
@@ -146,6 +176,19 @@ export function TemplateCanvas() {
                 />
               )}
             </div>
+            {hasFocus && (
+              <svg
+                aria-hidden
+                className="pointer-events-none absolute inset-0 z-30 h-full w-full"
+                viewBox={`0 0 ${canvasSize.width} ${canvasSize.height}`}
+              >
+                <g ref={focusRef} style={{ opacity: 0 }} fill={FOCUS_COLOR}>
+                  {focusLinePoints.map((points, i) => (
+                    <polygon key={i} points={points} />
+                  ))}
+                </g>
+              </svg>
+            )}
             <div
               ref={flashRef}
               aria-hidden
@@ -154,6 +197,7 @@ export function TemplateCanvas() {
             />
             <FrameDrawOverlay size={canvasSize} />
             <SlideGuides />
+            <SafeZone />
           </div>
 
           {isCropping ? (

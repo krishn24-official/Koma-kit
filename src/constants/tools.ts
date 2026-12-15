@@ -14,6 +14,7 @@ import {
   FilePlus2,
   FileText,
   Film,
+  Hourglass,
   IdCard,
   ImagePlus,
   ImageUpscale,
@@ -28,6 +29,7 @@ import {
   Smile,
   Sparkles,
   Subtitles,
+  Swords,
   UserRound,
   Wand2,
   WandSparkles,
@@ -79,7 +81,7 @@ export const CATEGORIES: readonly ToolCategory[] = [
 ];
 
 export interface Tool {
-  /** Stays the same (kept in Recent and Favorites on this device). */
+  /** Stays the same. */
   id: string;
   category: CategoryId;
   icon: LucideIcon;
@@ -128,6 +130,28 @@ export const TOOLS: readonly Tool[] = [
     open: () => {
       openEditor();
       ui().setTodayAnime(true);
+    },
+  },
+  {
+    id: 'countdown',
+    category: 'posts',
+    icon: Hourglass,
+    title: 'Release countdown',
+    text: '"Episode 12 in 3 days" from when it airs',
+    open: () => {
+      openEditor();
+      ui().setCountdown(true);
+    },
+  },
+  {
+    id: 'versus',
+    category: 'posts',
+    icon: Swords,
+    title: 'Versus poster',
+    text: 'Two characters split by a slash, VS and stats',
+    open: () => {
+      openEditor();
+      ui().setVersus(true);
     },
   },
   {

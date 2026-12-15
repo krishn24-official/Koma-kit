@@ -14,12 +14,18 @@ import { drawBackground, drawBoxFade } from './background';
 import { drawElements, postImageKey } from './drawElements';
 import { AT_REST, boxAppearance } from './elementTiming';
 import {
-  clipSlash,
+  clipToPolygon,
   drawSlashLine,
+  drawStars,
   drawStreaks,
-  impactLandings,
-  posterShake,
-  STILL,
+  drawTone,
+  lookFilter,
+  lookPolygon,
+  AT_EASE,
+  drawFocusLines,
+  drawGlitchFringe,
+  posterLook,
+  posterMoments,
 } from './animeFx';
 import { buildEnd } from './buildUp';
 import { drawFinish } from './finish';
@@ -37,7 +43,7 @@ import {
   makeCanvas,
 } from './pictureEffects';
 import { strokeShapeBorder } from './stickerShape';
-import { getActiveItem, getTimelineDuration, getVideoLocalTime, postClipTiming } from './timeline';
+import { cellLayers, getTimelineDuration, getVideoLocalTime, postClipTiming } from './timeline';
 
 export interface TemplateSnapshot {
   layout: ResolvedLayout;
@@ -115,6 +121,16 @@ function drawBoxWithEffects(
   ctx.drawImage(outlined.canvas, rect.x - outlined.offset, rect.y - outlined.offset);
 }
 
+/** Loads the fonts the elements use (texts can't be measured or drawn right before). */
+export async function loadElementFonts(elements: TemplateSnapshot['elements']): Promise<void> {
+  if (typeof document === 'undefined' || !('fonts' in document)) return;
+  await Promise.all(
+    elementFonts(elements).map(({ font, text }) =>
+      document.fonts.load(font, text).catch(() => undefined),
+    ),
+  );
+}
+
 /**
  * Loads fonts, the background picture and sticker pictures. Canvas silently falls
  * back to another font if one isn't ready, so fonts must be loaded first.
@@ -122,14 +138,7 @@ function drawBoxWithEffects(
 export async function loadDrawAssets(snapshot: TemplateSnapshot): Promise<DrawAssets> {
   const { style, elements } = snapshot;
 
-  const fonts =
-    'fonts' in document
-      ? Promise.all(
-          elementFonts(elements).map(({ font, text }) =>
-            document.fonts.load(font, text).catch(() => undefined),
-          ),
-        )
-      : Promise.resolve();
+  const fonts = loadElementFonts(elements);
 
   const background =
     style.backgroundType === 'image' && style.backgroundImage
@@ -177,9 +186,10 @@ export function drawTemplate(
 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  // "Impact" parts shake the whole poster (zoomed a little so its edges stay hidden).
-  const shake = posterShake(impactLandings(snapshot, layout.cells.length), time);
-  if (shake !== STILL) {
+  // "Impact" parts and the finisher shake or zoom the whole poster (zoomed a little so
+  // its edges stay hidden while it shakes).
+  const shake = posterLook(posterMoments(snapshot, layout.cells.length), time);
+  if (shake !== AT_EASE) {
     ctx.save();
     ctx.translate(size.width / 2, size.height / 2);
     ctx.scale(shake.zoom, shake.zoom);
@@ -191,13 +201,32 @@ export function drawTemplate(
   drawBackground(ctx, style, size, unit, assets.background);
 
   rects.forEach((rect, i) => {
-    const item = getActiveItem(cells[i], time);
+    const layers = cellLayers(cells[i], time);
+    const under = layers.length > 1 ? layers[0]! : null;
+    const top = layers.length > 0 ? layers[layers.length - 1]! : null;
+    const item = top?.item ?? null;
     const source = item ? resolve(item) : null;
     const fade = boxFades[i];
-    if (!(item && source) && !fade) return;
-    const effects = boxEffects[i];
-    // The box's outline: its slanted shape, or the rectangle with rounded corners.
+    if (!(item && source) && !fade && !under) return;
     const outline = cellOutlinePath(rect, style.radius * unit);
+    // The clip fading out stays underneath, full strength, while the new one appears.
+    if (under) {
+      const underSource = resolve(under.item);
+      if (underSource) {
+        ctx.save();
+        ctx.translate(rect.x, rect.y);
+        ctx.clip(new Path2D(outline));
+        ctx.translate(-rect.x, -rect.y);
+        drawMedia(ctx, rect, under.item, underSource);
+        ctx.restore();
+      }
+    }
+    const fadingIn = top !== null && top.opacity < 1;
+    if (fadingIn) {
+      ctx.save();
+      ctx.globalAlpha *= top.opacity;
+    }
+    const effects = boxEffects[i];
     // While its picture comes in (build-up animation), the whole box moves with it.
     const look = boxAppearance(item, time);
     const moving = look !== AT_REST;
@@ -209,12 +238,18 @@ export function drawTemplate(
       ctx.translate(cx, cy);
       ctx.scale(look.scale, look.scale);
       ctx.translate(-(rect.x + rect.width / 2), -(rect.y + rect.height / 2));
-      if (look.blur > 0) ctx.filter = `blur(${look.blur * unit}px)`;
+      // The glitch's split colours are drawn below (the box's own cut would hide them).
+      const filter = lookFilter(look, unit, false);
+      if (filter) ctx.filter = filter;
     }
     const box = { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
     const wipe = look.wipe ?? 1;
+    const cutOut = moving ? lookPolygon(look) : null;
     if (moving && (look.streak ?? 0) > 0) drawStreaks(ctx, box, look.streak ?? 0, size.width, unit);
-    if (moving && wipe < 1) clipSlash(ctx, box, wipe);
+    if (cutOut) clipToPolygon(ctx, box, cutOut);
+    if (moving && (look.glitch ?? 0) > 0) {
+      drawGlitchFringe(ctx, new Path2D(outline), rect, look.glitch ?? 0, unit);
+    }
     if (item && source && effects && hasEffects(effects)) {
       drawBoxWithEffects(ctx, rect, outline, item, source, fade, effects, unit);
     } else {
@@ -226,15 +261,30 @@ export function drawTemplate(
       if (fade) drawBoxFade(ctx, rect, fade);
       ctx.restore();
     }
-    if (moving && wipe < 1) drawSlashLine(ctx, box, wipe, unit);
-    if (moving) ctx.restore();
+    if (moving) {
+      ctx.filter = 'none';
+      // Manga to colour: screentone over the picture while it's black-and-white.
+      if ((look.mono ?? 0) > 0) {
+        ctx.save();
+        ctx.translate(rect.x, rect.y);
+        ctx.clip(new Path2D(outline));
+        ctx.translate(-rect.x, -rect.y);
+        drawTone(ctx, box, look.mono ?? 0, unit);
+        ctx.restore();
+      }
+      if (wipe < 1) drawSlashLine(ctx, box, wipe, unit);
+      if (look.sparkle !== undefined && look.sparkle < 1) drawStars(ctx, box, look.sparkle, unit);
+      ctx.restore();
+    }
+    if (fadingIn) ctx.restore();
   });
 
   const end = getTimelineDuration(cells, layout.cells.length, elements, snapshot.sounds);
   drawElements(ctx, elements, size, unit, assets.stickers, time, end, motion);
   drawFinish(ctx, style, size);
-  if (shake !== STILL) {
+  if (shake !== AT_EASE) {
     ctx.restore();
+    if (shake.focus) drawFocusLines(ctx, size.width, size.height, shake.focus);
     if (shake.flash > 0) {
       ctx.save();
       ctx.globalAlpha = shake.flash;
@@ -266,9 +316,9 @@ export async function renderStill(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas is not supported in this browser');
 
-  const active = snapshot.layout.cells
-    .map((_, i) => getActiveItem(snapshot.cells[i], time))
-    .filter((item): item is CellMedia => item !== null);
+  const active = snapshot.layout.cells.flatMap((_, i) =>
+    cellLayers(snapshot.cells[i], time).map((layer) => layer.item),
+  );
 
   const sources = new Map<string, CanvasImageSource>();
   const videos: HTMLVideoElement[] = [];

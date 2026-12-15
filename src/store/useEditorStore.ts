@@ -6,6 +6,7 @@ import {
   DEFAULT_STYLE,
   DEFAULT_TRANSFORM,
   EXPORT_SCALES,
+  IMAGE_TAIL_SECONDS,
 } from '@/constants/editor';
 import { DEFAULT_LAYOUT_ID, getPreset, MAX_CELLS } from '@/constants/layouts';
 import {
@@ -20,6 +21,8 @@ import {
   resolveLayout,
 } from '@/utils/layoutTree';
 import { cropCanvas as cropCanvasContent } from '@/utils/cropCanvas';
+import { loadVideoFrame, readMediaFile, releaseVideo, revokeMedia } from '@/utils/media';
+import { getVideoLocalTime, isVideoRunning } from '@/utils/timeline';
 import type {
   BackgroundImage,
   CanvasSize,
@@ -37,7 +40,6 @@ import type {
   VoiceNote,
 } from '@/types';
 import { clamp } from '@/utils/math';
-import { revokeMedia } from '@/utils/media';
 import { fitElementToSlide } from '@/utils/slideSplit';
 import { savedSounds } from '@/utils/sound';
 
@@ -134,6 +136,20 @@ export interface EditorActions {
   setItemLoop: (index: number, itemId: string, loop: boolean) => void;
   /** How loud a video's sound is, 0 to 1. */
   setItemVolume: (index: number, itemId: string, volume: number) => void;
+  /** How fast a video plays (0.5, 1 or 2). */
+  setItemSpeed: (index: number, itemId: string, speed: number) => void;
+  /** Fade this item in over the previous one, in seconds. 0 is a hard cut. */
+  setItemFadeIn: (index: number, itemId: string, fadeIn: number) => void;
+  /**
+   * Cuts a video in two at a timeline time. False when the playhead isn't in the
+   * middle of the clip.
+   */
+  splitItem: (index: number, itemId: string, time: number) => boolean;
+  /**
+   * Holds the frame at `time` for two seconds, then the rest of the clip continues.
+   * False when that frame can't be kept.
+   */
+  freezeFrame: (index: number, itemId: string, time: number) => Promise<boolean>;
 
   startSwap: (index: number) => void;
   cancelSwap: () => void;
@@ -570,6 +586,129 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
         ),
       };
     }),
+
+  setItemSpeed: (index, itemId, speed) =>
+    set((s) => {
+      const items = s.cells[index];
+      if (!items) return {};
+      const rate = speed > 0 ? speed : 1;
+      return {
+        cells: withItems(
+          s.cells,
+          index,
+          items.map((item) =>
+            item.id === itemId && item.kind === 'video' ? { ...item, speed: rate } : item,
+          ),
+        ),
+      };
+    }),
+
+  setItemFadeIn: (index, itemId, fadeIn) =>
+    set((s) => {
+      const items = s.cells[index];
+      if (!items) return {};
+      return {
+        cells: withItems(
+          s.cells,
+          index,
+          items.map((item) =>
+            item.id === itemId ? { ...item, fadeIn: fadeIn > 0 ? fadeIn : undefined } : item,
+          ),
+        ),
+      };
+    }),
+
+  splitItem: (index, itemId, time) => {
+    const items = get().cells[index];
+    const item = items?.find((it) => it.id === itemId);
+    if (!item || item.kind !== 'video' || !isVideoRunning(item, time)) return false;
+    const local = getVideoLocalTime(item, time);
+    if (local <= item.trimStart + MIN_CLIP_LENGTH || local >= item.trimEnd - MIN_CLIP_LENGTH) {
+      return false;
+    }
+    const second: CellMedia = {
+      ...item,
+      id: createId(),
+      src: URL.createObjectURL(item.file),
+      start: time,
+      delay: 0,
+      trimStart: local,
+    };
+    set({
+      cells: withItems(
+        get().cells,
+        index,
+        sortByStart([
+          ...items!.map((it) =>
+            it.id === item.id ? { ...it, trimEnd: local, loop: false as boolean } : it,
+          ),
+          second,
+        ]),
+      ),
+    });
+    return true;
+  },
+
+  freezeFrame: async (index, itemId, time) => {
+    const item = get().cells[index]?.find((it) => it.id === itemId);
+    if (!item || item.kind !== 'video' || !isVideoRunning(item, time)) return false;
+    const local = getVideoLocalTime(item, time);
+    if (local <= item.trimStart + MIN_CLIP_LENGTH) return false;
+    const video = await loadVideoFrame(item.src, local);
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || item.naturalWidth;
+      canvas.height = video.videoHeight || item.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx || canvas.width < 2) return false;
+      ctx.drawImage(video, 0, 0);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/jpeg', 0.92),
+      );
+      if (!blob) return false;
+      const base = item.fileName.replace(/\.[^.]+$/, '') || 'frame';
+      const still = await readMediaFile(
+        new File([blob], `${base}-freeze.jpg`, { type: 'image/jpeg' }),
+      );
+      const tail: CellMedia | null =
+        item.trimEnd - local > MIN_CLIP_LENGTH
+          ? {
+              ...item,
+              id: createId(),
+              src: URL.createObjectURL(item.file),
+              start: time + IMAGE_TAIL_SECONDS,
+              delay: 0,
+              trimStart: local,
+            }
+          : null;
+      let kept = false;
+      set((s) => {
+        const items = s.cells[index];
+        if (!items?.some((it) => it.id === itemId)) return {};
+        kept = true;
+        return {
+          cells: withItems(
+            s.cells,
+            index,
+            sortByStart([
+              ...items.map((it) =>
+                it.id === itemId ? { ...it, trimEnd: local, loop: false as boolean } : it,
+              ),
+              { ...still, start: time },
+              ...(tail ? [tail] : []),
+            ]),
+          ),
+        };
+      });
+      if (!kept) {
+        revokeMedia(still);
+        if (tail) URL.revokeObjectURL(tail.src);
+      }
+      return kept;
+    } finally {
+      releaseVideo(video);
+    }
+  },
 
   setItemLoop: (index, itemId, loop) =>
     set((s) => {

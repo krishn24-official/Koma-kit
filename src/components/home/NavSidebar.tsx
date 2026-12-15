@@ -1,14 +1,4 @@
-import {
-  ChevronRight,
-  Clock,
-  House,
-  LayoutGrid,
-  PenLine,
-  Search,
-  Star,
-  X,
-  type LucideIcon,
-} from 'lucide-react';
+import { ChevronRight, House, LayoutGrid, PenLine, Search, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { CATEGORIES, toolsIn, type CategoryId } from '@/constants/tools';
 import { Logo } from '@/components/layout/Logo';
@@ -20,14 +10,12 @@ import { cn } from '@/utils/cn';
 import { useScreen } from '@/hooks/useScreen';
 
 /**
- * The side menu: search, Home, All tools, Recent, Favorites, then every tool by category
+ * The side menu: search, Home, All tools, then every tool by category
  * (tap a category to see its tools). Always beside Home on computers; a drawer otherwise.
  */
 export function NavSidebar() {
   const t = useT();
   const view = useToolNavStore((s) => s.view);
-  const recentCount = useToolNavStore((s) => s.recent.length);
-  const favoriteCount = useToolNavStore((s) => s.favorites.length);
   const screen = useScreen();
   const atHome = screen === 'home';
   const started = useEditorStore((s) => Object.keys(s.cells).length > 0 || s.elements.length > 0);
@@ -83,8 +71,6 @@ export function NavSidebar() {
         />
       )}
       {item('all', LayoutGrid, t('All tools'))}
-      {item('recent', Clock, t('Recent'), recentCount || undefined)}
-      {item('favorites', Star, t('Favorites'), favoriteCount || undefined)}
 
       <h2 className="mt-5 mb-1 px-3 text-xs font-semibold tracking-wider text-neutral-500 uppercase">
         {t('Tools')}

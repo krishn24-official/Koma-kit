@@ -125,6 +125,10 @@ interface UiStore {
   photoPdf: boolean;
   /** A UPI or link QR code on a poster to print. */
   qrPoster: boolean;
+  /** Release countdown poster dialog. */
+  countdown: boolean;
+  /** Versus poster dialog. */
+  versus: boolean;
   /** A 9:16 WhatsApp Status from photos and music. */
   statusMaker: boolean;
   /** Compress images to a file size. */
@@ -169,6 +173,8 @@ interface UiStore {
   setStickerMaker: (open: boolean, source?: Blob | null) => void;
   setPhotoPdf: (open: boolean) => void;
   setQrPoster: (open: boolean) => void;
+  setCountdown: (open: boolean) => void;
+  setVersus: (open: boolean) => void;
   setStatusMaker: (open: boolean) => void;
   setCompressImage: (open: boolean) => void;
   setStorage: (open: boolean) => void;
@@ -234,6 +240,8 @@ export const useUiStore = create<UiStore>()((set) => ({
   stickerSource: null,
   photoPdf: false,
   qrPoster: false,
+  countdown: false,
+  versus: false,
   statusMaker: false,
   compressImage: false,
   storage: false,
@@ -271,6 +279,8 @@ export const useUiStore = create<UiStore>()((set) => ({
     set({ stickerMaker, stickerSource: stickerMaker ? source : null }),
   setPhotoPdf: (photoPdf) => set({ photoPdf }),
   setQrPoster: (qrPoster) => set({ qrPoster }),
+  setCountdown: (countdown) => set({ countdown }),
+  setVersus: (versus) => set({ versus }),
   setStatusMaker: (statusMaker) => set({ statusMaker }),
   setCompressImage: (compressImage) => set({ compressImage }),
   setStorage: (storage) => set({ storage }),

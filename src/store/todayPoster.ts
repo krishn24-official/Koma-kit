@@ -33,19 +33,21 @@ export const MAX_PICKS = 30;
 /** Pictures bigger than this aren't downloaded. */
 const MAX_PICTURE_BYTES = 30 * 1024 * 1024;
 
-/** Downloads a pick's picture as a file. */
-async function download(item: TodayItem): Promise<File> {
+/** Downloads a picture from `link` (https only) as a file named after `name`. */
+export async function downloadPicture(link: string, name: string): Promise<File> {
   // The list's small picture may be the same file, cached without the header that lets
   // the page use it: then ask the server again.
-  if (!/^https:\/\//i.test(item.image)) throw new Error('Not an https link');
-  const response = await fetch(item.image).catch(() => fetch(item.image, { cache: 'reload' }));
+  if (!/^https:\/\//i.test(link)) throw new Error('Not an https link');
+  const response = await fetch(link).catch(() => fetch(link, { cache: 'reload' }));
   if (!response.ok) throw new Error(`${response.status}`);
   const blob = await responseBlobCapped(response, MAX_PICTURE_BYTES);
   if (!blob.type.startsWith('image/')) throw new Error('Not a picture');
   const ext = blob.type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'jpg';
-  const name = item.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'picture';
-  return new File([blob], `${name}.${ext}`, { type: blob.type });
+  const base = name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'picture';
+  return new File([blob], `${base}.${ext}`, { type: blob.type });
 }
+
+const download = (item: TodayItem) => downloadPicture(item.image, item.name);
 
 /** Pictures smaller than this (longest side, px) are made sharper when asked. */
 export const SHARPEN_BELOW = 1000;
@@ -82,13 +84,13 @@ async function sharpen(
 }
 
 /** A font size that fits the longest line of `text` in `width` (about 0.6 em a letter). */
-function fitSize(text: string, width: number, max: number, min: number): number {
+export function fitSize(text: string, width: number, max: number, min: number): number {
   const longest = Math.max(...text.split('\n').map((line) => [...line].length), 1);
   return Math.round(Math.max(min, Math.min(max, (width * 0.9) / (longest * 0.6))));
 }
 
 /** Breaks a long name into two lines near the middle (at a space). */
-function wrap(line: string, max: number): string {
+export function wrap(line: string, max: number): string {
   if ([...line].length <= max) return line;
   const middle = line.length / 2;
   let best = -1;
@@ -99,12 +101,12 @@ function wrap(line: string, max: number): string {
 }
 
 /** A dark band behind the text (the kit's accent if there is a kit), so it reads on any picture. */
-function band(opacity: number): TextBox {
+export function band(opacity: number): TextBox {
   const kit = useStyleKitStore.getState().kit;
   return { color: kit?.accent ?? '#000000', opacity, padding: 0.3, roundness: 0.25 };
 }
 
-function text(
+export function posterText(
   content: string,
   x: number,
   y: number,
@@ -217,16 +219,16 @@ function posterParts(loaded: Loaded[], canvasSize: EditorState['canvasSize'], st
   if (n === 1) {
     const { item } = loaded[0]!;
     const titleSize = fitSize(title, W * 0.9, 110, 48);
-    elements.push(text(title, 0.5, (titleSize * 0.9) / H, titleSize, { box: band(0.75) }));
+    elements.push(posterText(title, 0.5, (titleSize * 0.9) / H, titleSize, { box: band(0.75) }));
     const nameSize = fitSize(item.name, W * 0.9, 120, 44);
     const detail = singleDetail(item);
     const detailSize = fitSize(detail, W * 0.9, 44, 24);
     const detailY = H - detailSize * 1.4;
     elements.push(
-      text(item.name, 0.5, (detailY - detailSize * 0.9 - nameSize * 0.75) / H, nameSize, {
+      posterText(item.name, 0.5, (detailY - detailSize * 0.9 - nameSize * 0.75) / H, nameSize, {
         box: band(0.75),
       }),
-      text(detail, 0.5, detailY / H, detailSize, { box: band(0.6) }),
+      posterText(detail, 0.5, detailY / H, detailSize, { box: band(0.6) }),
     );
   } else {
     const rects: PixelRect[] = getCellRects(resolveLayout(fit.preset.root).cells, design, style, 1);
@@ -244,14 +246,16 @@ function posterParts(loaded: Loaded[], canvasSize: EditorState['canvasSize'], st
     captions.forEach(({ rect, words }) => {
       const lines = words.split('\n').length;
       const y = rect.y + rect.height - (lines * size * 1.2) / 2 - size * 0.45;
-      elements.push(text(words, (rect.x + rect.width / 2) / W, y / H, size, { box: band(0.6) }));
+      elements.push(
+        posterText(words, (rect.x + rect.width / 2) / W, y / H, size, { box: band(0.6) }),
+      );
     });
     const titleSize = fitSize(title, W * 0.8, 96, 44);
     const daySize = Math.round(titleSize * 0.42);
     const titleY = titleSize * 0.85;
     elements.push(
-      text(title, 0.5, titleY / H, titleSize, { box: band(0.8) }),
-      text(day.toUpperCase(), 0.5, (titleY + titleSize * 0.6 + daySize * 0.9) / H, daySize, {
+      posterText(title, 0.5, titleY / H, titleSize, { box: band(0.8) }),
+      posterText(day.toUpperCase(), 0.5, (titleY + titleSize * 0.6 + daySize * 0.9) / H, daySize, {
         box: band(0.7),
         letterSpacing: 8,
       }),
@@ -306,10 +310,7 @@ export async function makeTodayPosts(
   const s = useEditorStore.getState();
   const posts = loaded.map((l) => ({
     name: manyDays(picks) ? `${shortDay(l.item.date)} · ${l.item.name}` : l.item.name,
-    design: captureDesign(
-      { ...s, ...posterParts([l], s.canvasSize, s.style), sounds: [] },
-      true,
-    ),
+    design: captureDesign({ ...s, ...posterParts([l], s.canvasSize, s.style), sounds: [] }, true),
   }));
   // The saved designs keep the files; these first page URLs aren't needed.
   loaded.forEach((l) => URL.revokeObjectURL(l.media.src));

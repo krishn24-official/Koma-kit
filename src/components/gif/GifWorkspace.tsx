@@ -6,7 +6,10 @@ import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { IconButton } from '@/components/ui/IconButton';
 import { useContainerSize } from '@/hooks/useContainerSize';
 import { useVideoThumbnails } from '@/hooks/useVideoThumbnails';
-import { MAX_GIF_SECONDS, useGifStore, type GifSource } from '@/store/useGifStore';
+import { MAX_GIF_SECONDS, MIN_GIF_SECONDS, useGifStore, type GifSource } from '@/store/useGifStore';
+import { useUiStore } from '@/store/useUiStore';
+import { beatsOfFile } from '@/utils/beats';
+import { snapRange } from '@/utils/clipEdit';
 import { cn } from '@/utils/cn';
 import { drawGifCaption } from '@/utils/gifCaption';
 import { formatTime } from '@/utils/timeline';
@@ -252,6 +255,33 @@ export function GifWorkspace() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
+  const [snapping, setSnapping] = useState(false);
+
+  const snapToBeat = async () => {
+    if (!source) return;
+    setSnapping(true);
+    try {
+      const info = await beatsOfFile(source.file);
+      if (!info) {
+        useUiStore.getState().showToast('No beat in that clip', 'info');
+        return;
+      }
+      const snapped = snapRange(info.beats, from, to, MIN_GIF_SECONDS, source.duration);
+      if (!snapped) {
+        useUiStore.getState().showToast('No beat close to this moment', 'info');
+        return;
+      }
+      setRange(snapped.from, snapped.to, 'to');
+      const video = videoRef.current;
+      if (video) video.currentTime = snapped.from;
+      setTime(snapped.from);
+      useUiStore.getState().showToast('Cut snapped to the beat', 'success');
+    } catch {
+      useUiStore.getState().showToast("Couldn't read the sound", 'error');
+    } finally {
+      setSnapping(false);
+    }
+  };
 
   // Follow the video's position (for the scrub bar and the buttons).
   useEffect(() => {
@@ -319,6 +349,9 @@ export function GifWorkspace() {
           </Button>
           <Button size="sm" onClick={() => setRange(Math.min(from, time - 1), time, 'to')}>
             End here
+          </Button>
+          <Button size="sm" loading={snapping} onClick={() => void snapToBeat()}>
+            Snap to beats
           </Button>
         </div>
 

@@ -1,5 +1,5 @@
 /** Finding tools by what's typed ("Search everything" and All tools). */
-import { CATEGORIES, TOOLS, toolById, type Tool } from '@/constants/tools';
+import { CATEGORIES, TOOLS, type Tool } from '@/constants/tools';
 import { t as tNow } from '@/i18n';
 
 /** Everything a tool can be found by, in English and in the chosen language. */
@@ -11,13 +11,10 @@ function searchText(tool: Tool): string {
     .toLowerCase();
 }
 
-/** Tools matching every word typed; titles that start with it come first. */
-export function findTools(query: string, recent: readonly string[] = []): Tool[] {
+/** Tools matching every word typed (all of them when nothing is), titles starting with it first. */
+export function findTools(query: string): Tool[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) {
-    const used = recent.map(toolById).filter((tool): tool is Tool => Boolean(tool));
-    return [...used, ...TOOLS.filter((tool) => !recent.includes(tool.id))];
-  }
+  if (words.length === 0) return [...TOOLS];
   const first = words[0] ?? '';
   return TOOLS.filter((tool) => {
     const text = searchText(tool);

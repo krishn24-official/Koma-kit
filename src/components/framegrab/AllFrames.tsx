@@ -1,4 +1,4 @@
-import { Check, Download, Grid3x3, LayoutGrid, Share2, X } from 'lucide-react';
+import { Check, Download, GalleryHorizontal, Grid3x3, LayoutGrid, Share2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
@@ -6,6 +6,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { TimeInput } from '@/components/ui/TimeInput';
 import { canShareFiles } from '@/hooks/useExport';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
+import { carouselNote, makeFrameCarousel } from '@/store/frameCarousel';
 import { openEditor } from '@/store/navigation';
 import { useCurrentLayout, useFilledCellCount } from '@/store/selectors';
 import { useFrameGrabStore, type GrabSource } from '@/store/useFrameGrabStore';
@@ -13,6 +14,7 @@ import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import { downloadBlob } from '@/utils/download';
 import type { FrameFormat } from '@/utils/frameSheet';
+import { MAX_SLIDES } from '@/utils/slideSplit';
 import { formatFrameTime, formatTime } from '@/utils/timeline';
 import { FrameViewer } from './FrameViewer';
 
@@ -203,6 +205,24 @@ export function AllFrames({ source, startAt }: { source: GrabSource; startAt: nu
     }
   };
 
+  const addCarousel = async () => {
+    if (work) return;
+    const picked = Math.min(count, MAX_SLIDES);
+    const files = await readPicked(picked);
+    if (!files || files.length < 2) {
+      if (files) showToast("Couldn't open those frames", 'error');
+      return;
+    }
+    const made = await makeFrameCarousel(files, { width: source.width, height: source.height });
+    if (!made) {
+      showToast("Couldn't open those frames", 'error');
+      return;
+    }
+    openEditor();
+    showToast(carouselNote({ ...made, left: Math.max(0, count - picked) }), 'success');
+    useFrameGrabStore.getState().hide();
+  };
+
   const addToDesign = async () => {
     const files = await readPicked(empty);
     if (!files || files.length === 0) return;
@@ -373,7 +393,7 @@ export function AllFrames({ source, startAt }: { source: GrabSource; startAt: nu
                 />
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="primary"
                 icon={<Download />}
@@ -401,6 +421,16 @@ export function AllFrames({ source, startAt }: { source: GrabSource; startAt: nu
                 disabled={count === 0 || empty === 0}
                 onClick={() => void addToDesign()}
               />
+              <Button
+                icon={<GalleryHorizontal />}
+                disabled={count < 2}
+                onClick={() => void addCarousel()}
+                className="basis-full"
+              >
+                {count < 2
+                  ? 'Pick 2 or more for a carousel'
+                  : `Carousel of ${Math.min(count, MAX_SLIDES)}`}
+              </Button>
             </div>
           </div>
         )}

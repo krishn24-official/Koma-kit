@@ -7,12 +7,11 @@ import {
   ImagePlus,
   LayoutTemplate,
   Search,
-  Star,
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
-import { CATEGORIES, TOOLS, toolById, toolsIn, type Tool } from '@/constants/tools';
+import { CATEGORIES, TOOLS, toolsIn, type Tool } from '@/constants/tools';
 import { lastDesignRestored, listVersions } from '@/store/autosave';
 import { restorePostSet } from '@/store/usePostSetStore';
 import { droppedKind, openChartFile } from '@/store/fileOpening';
@@ -20,7 +19,7 @@ import { openEditor, pickPicturesForNewDesign, startNewDesign } from '@/store/na
 import { useEditorStore } from '@/store/useEditorStore';
 import { useTemplatesStore } from '@/store/useTemplatesStore';
 import { useGraphStore } from '@/store/useGraphStore';
-import { openTool, showHomeView, useToolNavStore } from '@/store/useToolNavStore';
+import { openTool, useToolNavStore } from '@/store/useToolNavStore';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import { LANGUAGES, t as tNow, useLangStore, useT } from '@/i18n';
@@ -46,7 +45,7 @@ export function useSkipHomeForLastDesign(): void {
 const START_IDS = ['from-pictures', 'from-template', 'blank'];
 
 /**
- * The start page: the side menu (computers) beside Home, All tools, Recent or Favorites.
+ * The start page: the side menu (computers) beside Home or All tools.
  * Home: carry on with the design, start a new one, or open one of the tools.
  */
 export function HomeScreen() {
@@ -115,15 +114,7 @@ export function HomeScreen() {
           </div>
         )}
         <div className="mx-auto w-full max-w-4xl px-4 pt-6 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-10">
-          {view === 'all' ? (
-            <AllToolsView />
-          ) : view === 'recent' ? (
-            <RecentView />
-          ) : view === 'favorites' ? (
-            <FavoritesView />
-          ) : (
-            <HomeView />
-          )}
+          {view === 'all' ? <AllToolsView /> : <HomeView />}
         </div>
       </main>
     </>
@@ -133,13 +124,6 @@ export function HomeScreen() {
 function HomeView() {
   const t = useT();
   const started = useEditorStore((s) => Object.keys(s.cells).length > 0 || s.elements.length > 0);
-  const favorites = useToolNavStore((s) => s.favorites);
-  const recent = useToolNavStore((s) => s.recent);
-  const favoriteTools = favorites.map(toolById).filter((tool): tool is Tool => Boolean(tool));
-  const recentTools = recent
-    .map(toolById)
-    .filter((tool): tool is Tool => Boolean(tool))
-    .slice(0, 4);
 
   // Earlier versions of the design (a link shows once there are some).
   const [hasVersions, setHasVersions] = useState(false);
@@ -203,21 +187,6 @@ function HomeView() {
           <History className="size-4" aria-hidden />
           {t('Earlier versions of my design')}
         </button>
-      )}
-
-      {favoriteTools.length > 0 && (
-        <>
-          <SectionTitle>{t('Favorites')}</SectionTitle>
-          <ToolGrid tools={favoriteTools} />
-        </>
-      )}
-      {recentTools.length > 0 && (
-        <>
-          <SectionTitle more={{ label: t('See all'), onClick: () => showHomeView('recent') }}>
-            {t('Recently used')}
-          </SectionTitle>
-          <ToolGrid tools={recentTools} />
-        </>
       )}
 
       {CATEGORIES.map((category) => {
@@ -288,71 +257,6 @@ function AllToolsView() {
   );
 }
 
-function RecentView() {
-  const t = useT();
-  const recent = useToolNavStore((s) => s.recent);
-  const tools = recent.map(toolById).filter((tool): tool is Tool => Boolean(tool));
-  return (
-    <>
-      <div className="flex items-end justify-between gap-3">
-        <h1 className="text-2xl leading-tight font-bold text-white sm:text-3xl">{t('Recent')}</h1>
-        {tools.length > 0 && (
-          <button
-            type="button"
-            onClick={() => useToolNavStore.getState().clearRecent()}
-            className="text-sm text-neutral-400 underline-offset-4 hover:text-white hover:underline"
-          >
-            {t('Clear')}
-          </button>
-        )}
-      </div>
-      <p className="mt-1 mb-5 text-sm text-neutral-400">
-        {t('The tools you opened last, on this device')}
-      </p>
-      {tools.length > 0 ? (
-        <ToolGrid tools={tools} />
-      ) : (
-        <EmptyState text={t('Tools you open show up here, so you can get back to them quickly.')} />
-      )}
-    </>
-  );
-}
-
-function FavoritesView() {
-  const t = useT();
-  const favorites = useToolNavStore((s) => s.favorites);
-  const tools = favorites.map(toolById).filter((tool): tool is Tool => Boolean(tool));
-  return (
-    <>
-      <h1 className="text-2xl leading-tight font-bold text-white sm:text-3xl">{t('Favorites')}</h1>
-      <p className="mt-1 mb-5 text-sm text-neutral-400">
-        {t('Your starred tools, on this device')}
-      </p>
-      {tools.length > 0 ? (
-        <ToolGrid tools={tools} />
-      ) : (
-        <EmptyState text={t('Tap the star on any tool to keep it here.')} />
-      )}
-    </>
-  );
-}
-
-function EmptyState({ text }: { text: string }) {
-  const t = useT();
-  return (
-    <div className="rounded-2xl border border-dashed border-neutral-800 px-4 py-10 text-center">
-      <p className="text-sm text-neutral-400">{text}</p>
-      <button
-        type="button"
-        onClick={() => showHomeView('all')}
-        className="mt-3 text-sm font-medium text-brand-400 underline-offset-4 hover:underline"
-      >
-        {t('See all tools')}
-      </button>
-    </div>
-  );
-}
-
 /** Opens "Search everything" (the same as Ctrl K). */
 function SearchBar() {
   const t = useT();
@@ -368,27 +272,12 @@ function SearchBar() {
   );
 }
 
-function SectionTitle({
-  children,
-  more,
-}: {
-  children: ReactNode;
-  more?: { label: string; onClick: () => void };
-}) {
+function SectionTitle({ children }: { children: ReactNode }) {
   return (
     <div className="mt-8 mb-3 flex items-center justify-between gap-3">
       <h2 className="text-xs font-semibold tracking-wider text-neutral-400 uppercase">
         {children}
       </h2>
-      {more && (
-        <button
-          type="button"
-          onClick={more.onClick}
-          className="text-xs text-neutral-400 underline-offset-4 hover:text-white hover:underline"
-        >
-          {more.label}
-        </button>
-      )}
     </div>
   );
 }
@@ -417,10 +306,9 @@ function ToolGrid({ tools }: { tools: readonly Tool[] }) {
   );
 }
 
-/** A tool: tap to open it; the star keeps it in Favorites. */
+/** A tool: tap to open it. */
 function ToolCard({ tool }: { tool: Tool }) {
   const t = useT();
-  const starred = useToolNavStore((s) => s.favorites.includes(tool.id));
   const category = CATEGORIES.find((c) => c.id === tool.category);
   return (
     <div className="relative">
@@ -434,20 +322,8 @@ function ToolCard({ tool }: { tool: Tool }) {
         >
           <tool.icon className="size-5" aria-hidden />
         </span>
-        <span className="block pr-6 text-sm font-semibold text-white">{t(tool.title)}</span>
+        <span className="block text-sm font-semibold text-white">{t(tool.title)}</span>
         <span className="block text-xs leading-snug text-neutral-400">{t(tool.text)}</span>
-      </button>
-      <button
-        type="button"
-        onClick={() => useToolNavStore.getState().toggleFavorite(tool.id)}
-        aria-pressed={starred}
-        aria-label={t(starred ? 'Remove from favorites' : 'Add to favorites')}
-        className={cn(
-          'absolute top-1.5 right-1.5 rounded-lg p-2 transition-colors',
-          starred ? 'text-amber-300' : 'text-neutral-600 hover:text-neutral-300',
-        )}
-      >
-        <Star className={cn('size-4', starred && 'fill-current')} aria-hidden />
       </button>
     </div>
   );
