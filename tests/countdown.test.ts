@@ -5,9 +5,12 @@ import {
   calendarDays,
   comingLabel,
   countdownWords,
+  icsEvent,
+  parseLocalInput,
   shortWhen,
   toLocalInput,
   toUpcoming,
+  withinWeek,
 } from '@/utils/countdown';
 
 const at = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min);
@@ -129,5 +132,28 @@ describe('countdownTexts', () => {
 
   it('round-trips a date for the time field', () => {
     expect(toLocalInput(at(2026, 12, 9, 6, 5))).toBe('2026-12-09T06:05');
+    expect(parseLocalInput('2026-12-09T06:05')).toEqual(at(2026, 12, 9, 6, 5));
+    expect(parseLocalInput('2026-12-09')).toBeNull();
+    expect(parseLocalInput('nope')).toBeNull();
+  });
+});
+
+describe('withinWeek and calendar file', () => {
+  const now = at(2026, 12, 14, 20);
+
+  it('keeps today through the next 7 days', () => {
+    expect(withinWeek(at(2026, 12, 14, 23), now)).toBe(true);
+    expect(withinWeek(at(2026, 12, 21, 1), now)).toBe(true);
+    expect(withinWeek(at(2026, 12, 22), now)).toBe(false);
+    expect(withinWeek(at(2026, 12, 13), now)).toBe(false);
+  });
+
+  it('writes an event the calendar can open', () => {
+    const text = icsEvent('Kimi, no Show', at(2026, 12, 19, 18, 30), 'Episode 12');
+    expect(text).toContain('BEGIN:VEVENT');
+    expect(text).toContain('SUMMARY:Kimi\\, no Show');
+    expect(text).toContain('DESCRIPTION:Episode 12');
+    expect(text).toContain('DTSTART:');
+    expect(text).toContain('DTEND:');
   });
 });

@@ -120,7 +120,7 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
   const duration = useTimelineDuration();
   const hasTimeline = duration > 0;
   const currentTime = usePlaybackStore((s) => s.currentTime);
-  const { download, copy, share, busy } = useExport();
+  const { download, copy, share, busy, downloadCover } = useExport();
   const [capabilities] = useState(() => ({ copy: canCopyImage(), share: canShareFiles() }));
 
   const format: ExportFormat =
@@ -415,6 +415,11 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
         )}
       </div>
 
+      {isVideo && (
+        <Button icon={<Download />} loading={busy === 'download'} onClick={() => void downloadCover()}>
+          Save this frame as the cover
+        </Button>
+      )}
       {!isVideo && pieces === 0 && <OtherSizes format={format === 'jpeg' ? 'jpeg' : 'png'} />}
       {!isVideo && pieces === 0 && <MakeSticker onDone={onDone} />}
     </div>

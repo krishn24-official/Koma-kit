@@ -5,12 +5,13 @@
 import { toDesignSize } from '@/constants/canvasSizes';
 import { createShape } from '@/constants/elements';
 import { getPreset } from '@/constants/layouts';
-import type { BoxFade, CanvasElement, CellMedia } from '@/types';
+import type { BoxFade, CanvasElement, CellMedia, ElementTiming } from '@/types';
 import { clamp } from '@/utils/math';
 import { readMediaFile } from '@/utils/media';
 import { afterPicturesAdded } from './faceActions';
 import { band, downloadPicture, fitSize, posterText } from './todayPoster';
 import { useEditorStore } from './useEditorStore';
+import { usePlaybackStore } from './usePlaybackStore';
 import { usePostSetStore } from './usePostSetStore';
 import { useTemplatesStore } from './useTemplatesStore';
 
@@ -35,8 +36,14 @@ const VS_COLOR = '#facc15';
 
 /** The diagonal split: the cut runs from 30 % across at the top to 70 % at the bottom. */
 const LAYOUT_ID = 'slash-2';
+/** Three columns, leaning apart. Tilts match `leftCut` and `rightCut`. */
+const LAYOUT_3 = 'slash-3';
+const TILT3 = 0.12;
 /** Where the cut is (fraction across) at `y` (fraction down). */
 export const cutAt = (y: number) => 0.3 + 0.4 * y;
+/** The two cuts of a three-way poster (same slant as the slash-3 layout). */
+export const leftCut = (y: number) => 1 / 3 - TILT3 / 2 + TILT3 * y;
+export const rightCut = (y: number) => 2 / 3 + TILT3 / 2 - TILT3 * y;
 
 /** Text lines are about this many times their size tall. */
 const LINE = 1.15;
@@ -47,7 +54,9 @@ export function versusElements(
   right: string,
   stats: Stat[],
   height: number,
+  middle = '',
 ): CanvasElement[] {
+  if (middle.trim()) return threeWayElements(left, right, middle.trim(), height);
   const W = 1080;
   const H = height;
   const k = Math.min(1.15, Math.max(0.3, H / 1350));
@@ -156,11 +165,90 @@ export function versusElements(
   return out;
 }
 
+/** Three names, two "VS" marks on the cuts, no stat bars (they would cover the middle). */
+function threeWayElements(
+  left: string,
+  right: string,
+  middle: string,
+  height: number,
+): CanvasElement[] {
+  const W = 1080;
+  const H = height;
+  const k = Math.min(1.15, Math.max(0.3, H / 1350));
+  const out: CanvasElement[] = [];
+  const vsSize = Math.round(120 * k);
+  const vsY = 0.46;
+  for (const x of [leftCut(vsY), rightCut(vsY)]) {
+    out.push(
+      posterText('VS', x, vsY, vsSize, {
+        color: VS_COLOR,
+        strokeColor: '#000000',
+        strokeWidth: 8,
+        rotation: -8,
+        box: null,
+      }),
+    );
+  }
+  const nameSize = (name: string) => fitSize(name, W * 0.3, 64 * k, 28 * k);
+  const place = (name: string, x: number, y: number, align: 'left' | 'center' | 'right', color: string) => {
+    const text = name.trim();
+    if (!text) return;
+    const size = nameSize(text);
+    out.push(
+      posterText(text.toUpperCase(), x, y, size, {
+        align,
+        box: { ...band(1), color },
+      }),
+    );
+  };
+  const leftSize = nameSize(left);
+  const rightSize = nameSize(right);
+  place(left, 0.04, (H - 36 * k - (leftSize * LINE) / 2) / H, 'left', LEFT_COLOR);
+  place(middle, 0.5, 0.78, 'center', VS_COLOR);
+  place(right, 0.96, (36 * k + (rightSize * LINE) / 2) / H, 'right', RIGHT_COLOR);
+  return out;
+}
+
 /** Dark at the bottom of the left picture and the top of the right one, under the names. */
 const FADES: Record<number, BoxFade> = {
   0: { color: '#000000', opacity: 0.7, from: 'bottom', reach: 0.45 },
   1: { color: '#000000', opacity: 0.6, from: 'top', reach: 0.35 },
 };
+
+const FADES_3: Record<number, BoxFade> = {
+  0: { color: '#000000', opacity: 0.7, from: 'bottom', reach: 0.4 },
+  2: { color: '#000000', opacity: 0.6, from: 'top', reach: 0.35 },
+};
+
+const appear = (
+  from: number,
+  enter: ElementTiming['enter'],
+  duration: number,
+): ElementTiming => ({
+  from,
+  until: null,
+  enter,
+  exit: 'none',
+  duration,
+  slowZoom: false,
+});
+
+/** Pictures slash in, then the names, then VS. */
+function animateElements(elements: CanvasElement[]): CanvasElement[] {
+  let names = 0;
+  return elements.map((el) => {
+    if (el.type === 'shape') return { ...el, timing: appear(1.15, 'slide-up', 0.4) };
+    if (el.type !== 'text') return el;
+    if (el.text === 'VS') return { ...el, timing: appear(0.85, 'impact', 0.35) };
+    return { ...el, timing: appear(0.55 + names++ * 0.08, 'fade', 0.4) };
+  });
+}
+
+const withSlash = (media: CellMedia, start: number): CellMedia => ({
+  ...media,
+  start,
+  enter: { kind: 'slash', duration: 0.65 },
+});
 
 async function load(f: Fighter): Promise<CellMedia | null> {
   if (!f.picture) return null;
@@ -171,47 +259,80 @@ async function load(f: Fighter): Promise<CellMedia | null> {
   return { ...(await readMediaFile(file)), fileName: f.name || file.name };
 }
 
+export interface VersusOptions {
+  /** A third fighter, between the other two. Stats are left off. */
+  middle?: Fighter | null;
+  /** Slash the pictures in, then land VS. Plays on the timeline. */
+  animate?: boolean;
+}
+
 /**
- * Replaces the design with a versus poster (the canvas size and style stay; Undo brings
- * the old design back). A side without a new picture keeps the design's picture in that
- * box. Returns the sides whose picture couldn't load.
+ * Replaces the design with a versus poster (Undo brings the old design back). The gap
+ * and outer padding go to zero so the slash meets, and a carousel is turned off. A side
+ * without a new picture keeps the design's picture in that box. Returns the sides whose
+ * picture couldn't load.
  */
 export async function makeVersusPoster(
   left: Fighter,
   right: Fighter,
   stats: Stat[],
-): Promise<Array<'left' | 'right'>> {
-  const failed: Array<'left' | 'right'> = [];
-  const [a, b] = await Promise.all(
-    [left, right].map((f, i) =>
-      load(f).catch((error: unknown) => {
+  options: VersusOptions = {},
+): Promise<Array<'left' | 'right' | 'middle'>> {
+  const middle = options.middle ?? null;
+  const fighters: Array<['left' | 'right' | 'middle', Fighter]> = [
+    ['left', left],
+    ['right', right],
+  ];
+  if (middle) fighters.splice(1, 0, ['middle', middle]);
+  const failed: Array<'left' | 'right' | 'middle'> = [];
+  const loaded = await Promise.all(
+    fighters.map(async ([side, fighter]) => {
+      try {
+        return await load(fighter);
+      } catch (error) {
         console.error(error);
-        failed.push(i === 0 ? 'left' : 'right');
+        failed.push(side);
         return null;
-      }),
-    ),
+      }
+    }),
   );
   const s = useEditorStore.getState();
   const cells = { ...s.cells };
-  // Only two boxes now.
-  for (const key of Object.keys(cells)) if (Number(key) > 1) delete cells[Number(key)];
-  if (a) cells[0] = [a];
-  if (b) cells[1] = [b];
+  const boxes = middle ? 3 : 2;
+  for (const key of Object.keys(cells)) if (Number(key) >= boxes) delete cells[Number(key)];
+  loaded.forEach((media, i) => {
+    if (!media) return;
+    cells[i] = [options.animate ? withSlash(media, i * 0.2) : media];
+  });
   const design = toDesignSize(s.canvasSize);
-  const preset = getPreset(LAYOUT_ID);
+  const preset = getPreset(middle ? LAYOUT_3 : LAYOUT_ID);
+  const elements = versusElements(
+    left.name,
+    right.name,
+    middle ? [] : stats,
+    design.height,
+    middle?.name ?? '',
+  );
   useEditorStore.setState({
     layoutRoot: preset.root,
     presetId: preset.id,
+    canvasSize: { ...s.canvasSize, split: undefined },
+    style: { ...s.style, gap: 0, padding: 0, radius: 0 },
     cells,
-    boxFades: { ...FADES },
+    boxFades: { ...(middle ? FADES_3 : FADES) },
     boxEffects: {},
-    elements: versusElements(left.name, right.name, stats, design.height),
+    elements: options.animate ? animateElements(elements) : elements,
     selection: null,
     swapSource: null,
   });
-  const added = [a, b].flatMap((m) => (m ? [m.id] : []));
+  const added = loaded.flatMap((m) => (m ? [m.id] : []));
   if (added.length) void afterPicturesAdded(added);
   usePostSetStore.getState().leave();
   useTemplatesStore.getState().clearCurrent();
+  if (options.animate) {
+    const playback = usePlaybackStore.getState();
+    playback.seek(0);
+    playback.play();
+  }
   return failed;
 }

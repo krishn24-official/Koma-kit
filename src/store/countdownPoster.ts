@@ -3,10 +3,11 @@
  * at the bottom what's coming ("Episode 12"), a big "3 / DAYS TO GO" and the day and time.
  */
 import { toDesignSize } from '@/constants/canvasSizes';
-import { LAYOUTS } from '@/constants/layouts';
+import { LAYOUTS, getPreset } from '@/constants/layouts';
 import type { CellMedia, TextElement } from '@/types';
 import { countdownWords, whenLine } from '@/utils/countdown';
 import { readMediaFile } from '@/utils/media';
+import { captureDesign } from '@/utils/savedTemplates';
 import { evenGrids, rankLayouts } from '@/utils/smartLayout';
 import { afterPicturesAdded } from './faceActions';
 import { useEditorStore } from './useEditorStore';
@@ -140,4 +141,63 @@ export async function makeCountdownPoster(info: CountdownInfo): Promise<boolean>
   usePostSetStore.getState().leave();
   useTemplatesStore.getState().clearCurrent();
   return loaded;
+}
+
+/** How many countdown posts to make at once (one per show this week). */
+export const MAX_COUNTDOWN_POSTS = 12;
+
+/**
+ * One countdown poster per show, opened as a post set. Covers that fail to load still
+ * get a poster, with the design's own pictures. Returns how many were made.
+ */
+export async function makeCountdownPosts(list: CountdownInfo[]): Promise<number> {
+  const picks = list.slice(0, MAX_COUNTDOWN_POSTS);
+  if (picks.length === 0) return 0;
+  const s = useEditorStore.getState();
+  const accent = useStyleKitStore.getState().kit?.accent;
+  const designSize = toDesignSize(s.canvasSize);
+  const single = getPreset('single');
+  const posts: Array<{ name: string; design: ReturnType<typeof captureDesign> }> = [];
+  for (const info of picks) {
+    let media: CellMedia | null = null;
+    if (info.image) {
+      try {
+        const file = await downloadPicture(info.image, info.title || 'cover');
+        media = { ...(await readMediaFile(file)), fileName: info.title || 'cover' };
+      } catch (error) {
+        console.error(error);
+      }
+    }
+    const elements = countdownTexts(info, designSize.height, new Date(), accent);
+    let layoutRoot = single.root;
+    let presetId: string | null = single.id;
+    let cells: Record<number, CellMedia[]> = {};
+    if (media) {
+      const shape = media.naturalWidth / Math.max(1, media.naturalHeight);
+      const fit = rankLayouts([shape], designSize, s.style, [...LAYOUTS, ...evenGrids(1)])[0]!;
+      layoutRoot = fit.preset.root;
+      presetId = fit.preset.id.startsWith('even-') ? null : fit.preset.id;
+      cells = { 0: [media] };
+    }
+    posts.push({
+      name: info.title.trim() || info.label || 'Countdown',
+      design: captureDesign(
+        {
+          ...s,
+          layoutRoot,
+          presetId,
+          cells,
+          boxFades: {},
+          boxEffects: {},
+          elements,
+          sounds: [],
+        },
+        true,
+      ),
+    });
+    if (media) URL.revokeObjectURL(media.src);
+  }
+  useTemplatesStore.getState().clearCurrent();
+  usePostSetStore.getState().start(posts);
+  return posts.length;
 }

@@ -14,6 +14,7 @@ import {
   addDays,
   daysOf,
   fetchDays,
+  savedDays,
   rangeLabel,
   shortDay,
   subLine,
@@ -94,17 +95,28 @@ export function TodayAnimeDialog() {
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    setStatus({ kind: 'loading', slow: false });
-    // The free server sleeps when unused: say so if it takes a while.
-    const slow = window.setTimeout(() => setStatus({ kind: 'loading', slow: true }), 4000);
+    const remembered = savedDays(range);
+    if (remembered) {
+      setItems(remembered);
+      setStatus({ kind: 'ready' });
+    } else {
+      setStatus({ kind: 'loading', slow: false });
+    }
+    // The free server sleeps when unused: say so if it takes a while and nothing is saved.
+    const slow = window.setTimeout(
+      () => setStatus((s) => (s.kind === 'loading' ? { kind: 'loading', slow: true } : s)),
+      4000,
+    );
     // Give up after two minutes (a sleeping server usually wakes within one).
     const giveUp = window.setTimeout(() => controller.abort(), 120_000);
     fetchDays(range, controller.signal)
       .then((list) => {
+        if (controller.signal.aborted) return;
         setItems(list);
         setStatus({ kind: 'ready' });
       })
       .catch((error: unknown) => {
+        if (remembered) return;
         const message = controller.signal.aborted
           ? "The anime-ai server didn't wake up in time. Try again"
           : error instanceof Error

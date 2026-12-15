@@ -14,6 +14,7 @@ import { LayoutDividers } from './LayoutDividers';
 import { ElementView } from './ElementView';
 import { FrameDrawOverlay } from './FrameDrawOverlay';
 import { grainCss, grainOf, vignetteCss, vignetteOf } from '@/utils/finish';
+import { SafeZone } from './SafeZone';
 import { SlideGuides } from './SlideGuides';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import {
@@ -196,6 +197,7 @@ export function TemplateCanvas() {
             />
             <FrameDrawOverlay size={canvasSize} />
             <SlideGuides />
+            <SafeZone />
           </div>
 
           {isCropping ? (

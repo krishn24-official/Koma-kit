@@ -4,7 +4,10 @@ import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
+import { useUiStore } from '@/store/useUiStore';
 import type { CellMedia } from '@/types';
+import { beatsOfFile } from '@/utils/beats';
+import { snapRange } from '@/utils/clipEdit';
 import { cn } from '@/utils/cn';
 import { clamp } from '@/utils/math';
 import { formatTime as formatTimeDown, getPlayStart } from '@/utils/timeline';
@@ -78,6 +81,7 @@ export function TrimEditor({
 }) {
   const duration = item.duration;
   const [start, setStart] = useState(item.trimStart);
+  const [snapping, setSnapping] = useState(false);
   const [end, setEnd] = useState(item.trimEnd);
   const [position, setPosition] = useState(item.trimStart);
   const [playing, setPlaying] = useState(false);
@@ -85,6 +89,29 @@ export function TrimEditor({
   const stripRef = useRef<HTMLDivElement>(null);
   const dragging = useRef<Handle | null>(null);
   const frames = useFilmstrip(item.src, duration);
+
+  const snapToBeat = async () => {
+    setSnapping(true);
+    try {
+      const info = await beatsOfFile(item.file);
+      if (!info) {
+        useUiStore.getState().showToast('No beat in that clip', 'info');
+        return;
+      }
+      const snapped = snapRange(info.beats, start, end, MIN_LENGTH, duration);
+      if (!snapped) {
+        useUiStore.getState().showToast('No beat close to this cut', 'info');
+        return;
+      }
+      setStart(snapped.from);
+      setEnd(snapped.to);
+      setPosition(snapped.from);
+    } catch {
+      useUiStore.getState().showToast("Couldn't read the sound", 'error');
+    } finally {
+      setSnapping(false);
+    }
+  };
 
   // The preview shows the frame at `position` (unless it's playing the selection).
   useEffect(() => {
@@ -320,6 +347,9 @@ export function TrimEditor({
           title="End the clip at the white line"
         >
           End here
+        </Button>
+        <Button size="sm" variant="ghost" loading={snapping} onClick={() => void snapToBeat()}>
+          Snap to beats
         </Button>
         {trimmed && (
           <Button

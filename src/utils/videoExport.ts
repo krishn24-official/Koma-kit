@@ -37,7 +37,9 @@ import { getAppearance } from './elementTiming';
 import { clipVolume, fitFades, soundEnd } from './sound';
 import { drawTemplate, loadDrawAssets, type TemplateSnapshot } from './renderToCanvas';
 import {
-  getActiveItem,
+  cellLayers,
+  clipSpeed,
+  fadeInOf,
   getPlayLength,
   getPlayStart,
   getTimelineDuration,
@@ -165,7 +167,8 @@ export async function exportVideo(
         const shownAt: number[] = [];
         for (let f = 0; f < frameCount; f++) {
           const t = from + f / fps;
-          if (getActiveItem(items, t)?.id === item.id) shownAt.push(t);
+          // Also the frames where this clip is the one fading out underneath the next.
+          if (cellLayers(items, t).some((layer) => layer.item.id === item.id)) shownAt.push(t);
         }
         if (shownAt.length === 0) continue;
 
@@ -247,7 +250,8 @@ export async function exportVideo(
         audioClips.push({
           timing: item,
           track,
-          until: next?.start ?? null,
+          // The sound overlaps the next clip for as long as that clip is fading in.
+          until: next ? next.start + fadeInOf(next) : null,
           volume: clipVolume(item),
         });
       }
@@ -307,9 +311,10 @@ export async function exportVideo(
       const t = from + f / fps;
       const wanted: FrameReader[] = [];
       for (const items of visibleCells) {
-        const item = getActiveItem(items, t);
-        const reader = item?.kind === 'video' ? readers.get(item.id) : undefined;
-        if (reader) wanted.push(reader);
+        for (const layer of cellLayers(items, t)) {
+          const reader = layer.item.kind === 'video' ? readers.get(layer.item.id) : undefined;
+          if (reader) wanted.push(reader);
+        }
       }
       for (const post of clipPosts) {
         const reader = readers.get(postReaderKey(post.id));
@@ -428,11 +433,15 @@ function clipSegment(clip: AudioClip, duration: number) {
   const playStart = getPlayStart(item);
   const until = clip.until ?? Infinity;
   // A looping clip repeats until the next item in its box or the end of the video.
+  const speed = clipSpeed(item);
   const end = item.loop
     ? Math.min(duration, until)
     : Math.min(duration, playStart + getPlayLength(item), until);
-  const to = item.loop ? item.trimEnd : item.trimStart + Math.max(0, end - playStart);
-  return { playStart, end, from: item.trimStart, to };
+  // Faster playback uses more of the file per second of timeline.
+  const to = item.loop
+    ? item.trimEnd
+    : Math.min(item.trimEnd, item.trimStart + Math.max(0, end - playStart) * speed);
+  return { playStart, end, from: item.trimStart, to, speed };
 }
 
 /**
@@ -485,12 +494,13 @@ async function writeMixedAudio(
   const mixer = new OfflineAudioContext(MIX_CHANNELS, length, MIX_SAMPLE_RATE);
 
   for (const clip of clips) {
-    const { playStart, end, from, to } = clipSegment(clip, duration);
+    const { playStart, end, from, to, speed } = clipSegment(clip, duration);
     if (end <= playStart) continue;
     const buffer = await readAudioRange(clip.track, from, to, signal);
     if (!buffer) continue;
     const node = mixer.createBufferSource();
     node.buffer = buffer;
+    node.playbackRate.value = speed;
     node.connect(volumeNode(mixer, clip.volume));
     if (clip.timing.loop) {
       // One pass of the trimmed sound, repeated until the clip's end.

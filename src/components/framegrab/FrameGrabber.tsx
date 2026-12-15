@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Download,
   Film,
+  GalleryHorizontal,
   LayoutGrid,
   Pause,
   Play,
@@ -23,12 +24,14 @@ import { canShareFiles } from '@/hooks/useExport';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { useVideoThumbnails } from '@/hooks/useVideoThumbnails';
 import { useCurrentLayout, useFilledCellCount } from '@/store/selectors';
+import { carouselNote, makeFrameCarousel } from '@/store/frameCarousel';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useFrameGrabStore, type GrabMode, type GrabSource } from '@/store/useFrameGrabStore';
 import { useUiStore } from '@/store/useUiStore';
 import type { CellMedia } from '@/types';
 import { cn } from '@/utils/cn';
 import { downloadBlob } from '@/utils/download';
+import { MAX_SLIDES } from '@/utils/slideSplit';
 import { formatTime } from '@/utils/timeline';
 import { AllFrames } from './AllFrames';
 
@@ -225,6 +228,29 @@ function Tray({ seek }: { seek: (t: number) => void }) {
   const [canShare] = useState(canShareFiles);
   const [adding, setAdding] = useState(false);
 
+  const addCarousel = async () => {
+    const store = useFrameGrabStore.getState();
+    const { showToast } = useUiStore.getState();
+    const source = store.source;
+    const files = store.frames.map((frame) => frame.file);
+    setAdding(true);
+    try {
+      const made = await makeFrameCarousel(
+        files,
+        source ? { width: source.width, height: source.height } : { width: 16, height: 9 },
+      );
+      if (!made) {
+        showToast("Couldn't open those frames", 'error');
+        return;
+      }
+      store.takeFrames(files.length - made.left);
+      showToast(carouselNote(made), 'success');
+      if (made.left === 0) store.hide();
+    } finally {
+      setAdding(false);
+    }
+  };
+
   const addToDesign = async () => {
     const { takeFrames, hide } = useFrameGrabStore.getState();
     const { showToast } = useUiStore.getState();
@@ -266,7 +292,7 @@ function Tray({ seek }: { seek: (t: number) => void }) {
   };
 
   return (
-    <div className="space-y-2 border-t border-neutral-800 bg-neutral-900 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+    <div className="shrink-0 space-y-2 border-t border-neutral-800 bg-neutral-900 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
       {frames.length === 0 ? (
         <p className="py-3 text-center text-sm text-neutral-500">
           Grabbed frames show up here.{' '}
@@ -323,6 +349,17 @@ function Tray({ seek }: { seek: (t: number) => void }) {
               <IconButton label="Share frames" icon={<Share2 />} onClick={() => void save(true)} />
             )}
             <IconButton label="Save frames" icon={<Download />} onClick={() => void save(false)} />
+            <Button
+              icon={<GalleryHorizontal />}
+              loading={adding}
+              disabled={frames.length < 2}
+              onClick={() => void addCarousel()}
+              className="basis-full"
+            >
+              {frames.length < 2
+                ? 'Grab one more frame for a carousel'
+                : `Carousel of ${Math.min(frames.length, MAX_SLIDES)}`}
+            </Button>
           </div>
           {frames.length > empty && empty > 0 && (
             <p className="text-xs text-neutral-500">
@@ -555,10 +592,10 @@ function FrameGrabberScreen() {
       ) : mode === 'all' ? (
         <AllFrames key={source.src} source={source} startAt={time} />
       ) : (
-        <>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <VideoBox source={source} videoRef={videoRef} flash={flash} />
 
-          <div className="mx-auto w-full max-w-3xl space-y-3 px-3 pb-3 sm:px-5">
+          <div className="mx-auto w-full max-w-3xl shrink-0 space-y-3 px-3 pb-3 sm:px-5">
             <div className="flex items-center justify-between gap-1">
               <span className="w-20 text-sm text-neutral-300 tabular-nums sm:w-24">
                 {formatTime(time)}
@@ -620,7 +657,7 @@ function FrameGrabberScreen() {
             </Button>
           </div>
           <Tray seek={seek} />
-        </>
+        </div>
       )}
     </div>
   );

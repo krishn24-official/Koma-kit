@@ -43,7 +43,7 @@ import {
   makeCanvas,
 } from './pictureEffects';
 import { strokeShapeBorder } from './stickerShape';
-import { getActiveItem, getTimelineDuration, getVideoLocalTime, postClipTiming } from './timeline';
+import { cellLayers, getTimelineDuration, getVideoLocalTime, postClipTiming } from './timeline';
 
 export interface TemplateSnapshot {
   layout: ResolvedLayout;
@@ -201,13 +201,32 @@ export function drawTemplate(
   drawBackground(ctx, style, size, unit, assets.background);
 
   rects.forEach((rect, i) => {
-    const item = getActiveItem(cells[i], time);
+    const layers = cellLayers(cells[i], time);
+    const under = layers.length > 1 ? layers[0]! : null;
+    const top = layers.length > 0 ? layers[layers.length - 1]! : null;
+    const item = top?.item ?? null;
     const source = item ? resolve(item) : null;
     const fade = boxFades[i];
-    if (!(item && source) && !fade) return;
-    const effects = boxEffects[i];
-    // The box's outline: its slanted shape, or the rectangle with rounded corners.
+    if (!(item && source) && !fade && !under) return;
     const outline = cellOutlinePath(rect, style.radius * unit);
+    // The clip fading out stays underneath, full strength, while the new one appears.
+    if (under) {
+      const underSource = resolve(under.item);
+      if (underSource) {
+        ctx.save();
+        ctx.translate(rect.x, rect.y);
+        ctx.clip(new Path2D(outline));
+        ctx.translate(-rect.x, -rect.y);
+        drawMedia(ctx, rect, under.item, underSource);
+        ctx.restore();
+      }
+    }
+    const fadingIn = top !== null && top.opacity < 1;
+    if (fadingIn) {
+      ctx.save();
+      ctx.globalAlpha *= top.opacity;
+    }
+    const effects = boxEffects[i];
     // While its picture comes in (build-up animation), the whole box moves with it.
     const look = boxAppearance(item, time);
     const moving = look !== AT_REST;
@@ -257,6 +276,7 @@ export function drawTemplate(
       if (look.sparkle !== undefined && look.sparkle < 1) drawStars(ctx, box, look.sparkle, unit);
       ctx.restore();
     }
+    if (fadingIn) ctx.restore();
   });
 
   const end = getTimelineDuration(cells, layout.cells.length, elements, snapshot.sounds);
@@ -296,9 +316,9 @@ export async function renderStill(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas is not supported in this browser');
 
-  const active = snapshot.layout.cells
-    .map((_, i) => getActiveItem(snapshot.cells[i], time))
-    .filter((item): item is CellMedia => item !== null);
+  const active = snapshot.layout.cells.flatMap((_, i) =>
+    cellLayers(snapshot.cells[i], time).map((layer) => layer.item),
+  );
 
   const sources = new Map<string, CanvasImageSource>();
   const videos: HTMLVideoElement[] = [];

@@ -5,6 +5,7 @@
  * draw them from these numbers, so they match frame for frame.
  */
 import type { CanvasElement, CellMedia, PosterFinish } from '@/types';
+import { layoutCurvedText, hasCurve } from './curvedText';
 import { hash01, type Appearance } from './elementTiming';
 import { anchorFraction, stickerHeight } from './elements';
 import { cachedPostLayout } from './post';
@@ -287,6 +288,16 @@ export function elementBox(ctx: Ctx, el: CanvasElement, unit: number): PixelBox 
   switch (el.type) {
     case 'text': {
       const style = getTextRenderStyle(el, unit);
+      // A curved title's box is the arc, not the straight line, so another canvas size
+      // keeps the whole curve inside.
+      if (hasCurve(el) && typeof document !== 'undefined') {
+        try {
+          const box = layoutCurvedText(el, style);
+          return { x: box.left, y: box.top, w: box.width, h: box.height };
+        } catch {
+          // No canvas here: the straight measure below is the fallback.
+        }
+      }
       ctx.save();
       ctx.font = style.cssFont;
       const width = Math.max(1, ...style.lines.map((line) => ctx.measureText(line).width));

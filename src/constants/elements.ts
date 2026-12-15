@@ -85,6 +85,33 @@ export const createText = (patch: Partial<TextElement> = {}): TextElement => ({
   ...patch,
 });
 
+/** A subtitle line: white with a dark edge, near the bottom, shown between two times. */
+export function createSubtitle(text: string, from: number, until: number): TextElement {
+  return createText({
+    text,
+    subtitle: true,
+    x: 0.5,
+    // Above the band Reels and TikTok cover at the bottom of a story.
+    y: 0.78,
+    fontId: 'inter',
+    fontSize: 48,
+    align: 'center',
+    letterSpacing: 0,
+    color: '#ffffff',
+    strokeColor: '#000000',
+    strokeWidth: 16,
+    shadow: true,
+    timing: {
+      from,
+      until,
+      enter: 'fade',
+      exit: 'fade',
+      duration: 0.15,
+      slowZoom: false,
+    },
+  });
+}
+
 /** An empty picture slot; tap it to upload. Width is in design units. */
 export const createSticker = (patch: Partial<StickerElement> = {}): StickerElement => ({
   ...base(),

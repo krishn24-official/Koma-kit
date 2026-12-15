@@ -78,6 +78,16 @@ export interface CellMedia {
    * the timeline, instead of holding its last frame. On by default for GIFs.
    */
   loop?: boolean;
+  /**
+   * Videos only: how fast it plays. 0.5 is half speed, 2 is double. Missing means normal.
+   * The sound plays at the same speed.
+   */
+  speed?: number;
+  /**
+   * Seconds this item takes to fade in over the previous one in the same box.
+   * Missing or 0 is a hard cut.
+   */
+  fadeIn?: number;
   /** Part of the picture/frame used, as fractions of it (x, y, w, h). Full = 0, 0, 1, 1. */
   crop: CellRect;
   /** Part of the source that plays, in seconds into the file. Videos only (0 for images). */
@@ -233,6 +243,8 @@ export interface TextElement extends ElementBase {
   curve?: number;
   /** Letters that move: how the text is revealed and a motion while shown. Missing = still. */
   animation?: TextAnimation;
+  /** A subtitle: white line at the bottom, shown only between its start and end. */
+  subtitle?: boolean;
 }
 
 /** How a text is revealed, letter by letter or word by word. */

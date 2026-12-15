@@ -13,7 +13,7 @@ import { boxFadeCss, clearSpot } from '@/utils/background';
 import { adjustFilter, fadeMaskStyle, outlineFilter, strokeFilter } from '@/utils/pictureEffects';
 import { ToneFilter, useToneFilterId } from './ToneFilter';
 import { AT_REST, boxEnterProgress, boxLookAt } from '@/utils/elementTiming';
-import { formatTime } from '@/utils/timeline';
+import { cellLayers, formatTime } from '@/utils/timeline';
 import { CellImageView } from './CellImageView';
 import { CellVideoView } from './CellVideoView';
 import { EmptyCell } from './EmptyCell';
@@ -66,6 +66,10 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
   const toneId = useToneFilterId();
   const items = useEditorStore((s) => s.cells[index]);
   const item = useActiveItem(index);
+  const time = usePlaybackStore((s) => s.currentTime);
+  const layers = cellLayers(items, time);
+  const under = layers.length > 1 ? layers[0]!.item : null;
+  const topOpacity = layers.length > 0 ? layers[layers.length - 1]!.opacity : 1;
   const isSelected = useEditorStore(
     (s) => s.selection?.kind === 'cell' && s.selection.index === index,
   );
@@ -176,17 +180,30 @@ export function GridCell({ index, rect, radius, unit, polygon }: GridCellProps) 
           onDragLeave={() => setIsDragOver(false)}
           onDrop={handleDrop}
         >
-          {item && (
+          {(item || under) && (
             <div
               className="absolute inset-0"
               style={{ filter: effects ? adjustFilter(effects.adjust, toneId) : undefined }}
             >
               {effects && <ToneFilter id={toneId} adjust={effects.adjust} unit={unit} />}
-              {item.kind === 'video' && (
-                <CellVideoView key={item.id} index={index} item={item} size={size} />
+              {under && !cropItem && (
+                <div className="pointer-events-none absolute inset-0">
+                  {under.kind === 'video' ? (
+                    <CellVideoView key={under.id} index={index} item={under} size={size} />
+                  ) : (
+                    <CellImageView key={under.id} index={index} item={under} size={size} />
+                  )}
+                </div>
               )}
-              {item.kind === 'image' && (
-                <CellImageView key={item.id} index={index} item={item} size={size} />
+              {item && (
+                <div className="absolute inset-0" style={{ opacity: topOpacity }}>
+                  {item.kind === 'video' && (
+                    <CellVideoView key={item.id} index={index} item={item} size={size} />
+                  )}
+                  {item.kind === 'image' && (
+                    <CellImageView key={item.id} index={index} item={item} size={size} />
+                  )}
+                </div>
               )}
             </div>
           )}

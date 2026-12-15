@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { cutAt, MAX_STATS, versusElements } from '@/store/versusPoster';
+import { describe, expect, it, vi } from 'vitest';
+import { releaseReplacedPreview } from '@/components/tools/VersusDialog';
+import { cutAt, leftCut, MAX_STATS, rightCut, versusElements } from '@/store/versusPoster';
 import type { CanvasElement } from '@/types';
 
 const texts = (els: CanvasElement[]) => els.flatMap((e) => (e.type === 'text' ? [e] : []));
@@ -60,5 +61,30 @@ describe('versusElements', () => {
         expect(t.y * height + (t.fontSize * 1.15) / 2).toBeLessThanOrEqual(height);
       }
     }
+  });
+
+  it('puts two VS marks on a three-way poster and no stat bars', () => {
+    const els = versusElements('Gojo', 'Sukuna', [{ label: 'Power', left: 1, right: 2 }], 1350, 'Yuji');
+    const vs = texts(els).filter((t) => t.text === 'VS');
+    expect(vs).toHaveLength(2);
+    expect(vs[0]!.x).toBeCloseTo(leftCut(0.46));
+    expect(vs[1]!.x).toBeCloseTo(rightCut(0.46));
+    expect(texts(els).map((t) => t.text)).toEqual(
+      expect.arrayContaining(['GOJO', 'YUJI', 'SUKUNA']),
+    );
+    expect(shapes(els)).toHaveLength(0);
+  });
+});
+
+describe('device previews', () => {
+  it('keeps the preview until that picture is replaced', () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const file = new File(['x'], 'a.png', { type: 'image/png' });
+    const side = { name: 'A', picture: file, preview: 'blob:old' };
+    releaseReplacedPreview(side, { ...side, name: 'Renamed' });
+    expect(revoke).not.toHaveBeenCalled();
+    releaseReplacedPreview(side, { name: 'A', picture: 'https://cdn/a.jpg', preview: 'https://cdn/a.jpg' });
+    expect(revoke).toHaveBeenCalledWith('blob:old');
+    revoke.mockRestore();
   });
 });

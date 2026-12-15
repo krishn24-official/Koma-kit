@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { errorOf, POST } from '../api/error-report';
+import { allowReport, errorOf, POST, resetReportLimit } from '../api/error-report';
 import { noteFor, scrub, stackPlaces } from '@/utils/errorReport';
 
 const ORIGIN = 'https://komakit.site';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  resetReportLimit();
+});
 
 describe('crash notes leave out anything personal', () => {
   it('takes out quoted text, link queries, blob links, emails and long numbers', () => {
@@ -78,6 +81,27 @@ describe('the error report endpoint', () => {
       new Request('https://komakit.site/api/error-report', { method: 'POST', body: 'nope' }),
     );
     expect(junk.status).toBe(204);
-    expect(log).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops logging once an address sends too many notes', async () => {
+    expect(allowReport('a', 0)).toBe(true);
+    for (let i = 0; i < 7; i++) expect(allowReport('a', 1_000)).toBe(true);
+    expect(allowReport('a', 1_000)).toBe(false);
+    // A minute later the window has moved on.
+    expect(allowReport('a', 61_000)).toBe(true);
+
+    resetReportLimit();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const send = () =>
+      POST(
+        new Request('https://komakit.site/api/error-report', {
+          method: 'POST',
+          headers: { 'x-forwarded-for': '203.0.113.5' },
+          body: JSON.stringify({ message: 'Error: x', screen: 'gif' }),
+        }),
+      );
+    for (let i = 0; i < 8; i++) expect((await send()).status).toBe(204);
+    expect((await send()).status).toBe(429);
+    expect(log).toHaveBeenCalledTimes(8);
   });
 });

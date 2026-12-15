@@ -14,7 +14,7 @@ import {
   type Fighter,
   type Stat,
 } from '@/store/versusPoster';
-import { searchAniList, type SearchResult } from '@/utils/anilistSearch';
+import { savedSearch, searchAniList, type SearchResult } from '@/utils/anilistSearch';
 import { cn } from '@/utils/cn';
 
 const START_STATS: Stat[] = [
@@ -31,6 +31,56 @@ interface Side {
 }
 
 const EMPTY: Side = { name: '', picture: null, preview: null };
+
+/** Lets go of a device preview once another picture replaces it. Closing the dialog keeps it. */
+export function releaseReplacedPreview(previous: Side, next: Side): void {
+  if (
+    previous.picture instanceof File &&
+    previous.preview?.startsWith('blob:') &&
+    previous.preview !== next.preview
+  ) {
+    URL.revokeObjectURL(previous.preview);
+  }
+}
+
+const MEMORY_KEY = 'koma-versus-options';
+
+interface VersusMemory {
+  withStats: boolean;
+  animate: boolean;
+  three: boolean;
+  stats: Stat[];
+}
+
+function readMemory(): VersusMemory {
+  const fallback: VersusMemory = {
+    withStats: false,
+    animate: false,
+    three: false,
+    stats: START_STATS,
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(MEMORY_KEY) ?? 'null') as Partial<VersusMemory>;
+    const stats = Array.isArray(saved.stats)
+      ? saved.stats
+          .filter((s) => s && typeof s.label === 'string')
+          .slice(0, MAX_STATS)
+          .map((s) => ({
+            label: s.label,
+            left: Math.max(0, Math.min(100, Number(s.left) || 0)),
+            right: Math.max(0, Math.min(100, Number(s.right) || 0)),
+          }))
+      : fallback.stats;
+    return {
+      withStats: Boolean(saved.withStats),
+      animate: Boolean(saved.animate),
+      three: Boolean(saved.three),
+      stats: stats.length ? stats : fallback.stats,
+    };
+  } catch {
+    return fallback;
+  }
+}
 
 /** One side: a name, and a picture from AniList (search characters) or the device. */
 function SidePicker({
@@ -55,16 +105,22 @@ function SidePicker({
       setHits([]);
       return;
     }
+    const remembered = savedSearch(q, 'character');
+    if (remembered) {
+      setHits(remembered.slice(0, 12));
+      setError(null);
+    }
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       searchAniList(q, 'character', controller.signal)
         .then((found) => {
+          if (controller.signal.aborted) return;
           setHits(found.slice(0, 12));
           setError(found.length ? null : 'No characters found');
         })
         .catch((e: unknown) => {
-          if (!controller.signal.aborted)
-            setError(e instanceof Error ? e.message : 'Search failed');
+          if (controller.signal.aborted || remembered) return;
+          setError(e instanceof Error ? e.message : 'Search failed');
         });
     }, 400);
     return () => {
@@ -72,14 +128,6 @@ function SidePicker({
       window.clearTimeout(timer);
     };
   }, [query]);
-
-  // The device picture's preview link goes when it's replaced.
-  useEffect(() => {
-    const url = side.picture instanceof File ? side.preview : null;
-    return () => {
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [side.picture, side.preview]);
 
   return (
     <section className="space-y-2 rounded-xl border border-neutral-800 p-3">
@@ -196,11 +244,31 @@ function ValueInput({
 export function VersusDialog() {
   const open = useUiStore((s) => s.versus);
   const close = useCallback(() => useUiStore.getState().setVersus(false), []);
+  const remembered = useState(readMemory)[0];
   const [left, setLeft] = useState<Side>(EMPTY);
   const [right, setRight] = useState<Side>(EMPTY);
-  const [withStats, setWithStats] = useState(false);
-  const [stats, setStats] = useState<Stat[]>(START_STATS);
+  const [middle, setMiddle] = useState<Side>(EMPTY);
+  const [withStats, setWithStats] = useState(remembered.withStats);
+  const [animate, setAnimate] = useState(remembered.animate);
+  const [three, setThree] = useState(remembered.three);
+  const [stats, setStats] = useState<Stat[]>(remembered.stats);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        MEMORY_KEY,
+        JSON.stringify({ withStats, animate, three, stats }),
+      );
+    } catch {
+      // Private mode: kept for this visit.
+    }
+  }, [withStats, animate, three, stats]);
+
+  const changeSide = (current: Side, set: (side: Side) => void) => (next: Side) => {
+    releaseReplacedPreview(current, next);
+    set(next);
+  };
 
   const setStat = (i: number, patch: Partial<Stat>) =>
     setStats((list) => list.map((s, j) => (j === i ? { ...s, ...patch } : s)));
@@ -211,11 +279,16 @@ export function VersusDialog() {
     const ui = useUiStore.getState();
     try {
       const fighter = (s: Side): Fighter => ({ name: s.name, picture: s.picture });
-      const failed = await makeVersusPoster(fighter(left), fighter(right), withStats ? stats : []);
+      const failed = await makeVersusPoster(fighter(left), fighter(right), withStats ? stats : [], {
+        middle: three ? fighter(middle) : null,
+        animate,
+      });
       ui.showToast(
         failed.length
           ? `Couldn't load the ${failed.join(' and ')} picture. Tap the box to add one`
-          : 'Versus poster made. Undo brings your design back',
+          : animate
+            ? 'Versus poster made, and it plays. Undo brings your design back'
+            : 'Versus poster made. Undo brings your design back',
         failed.length ? 'info' : 'success',
       );
       close();
@@ -239,14 +312,31 @@ export function VersusDialog() {
         </Button>
       }
     >
-      <SidePicker title="Left side" color={LEFT_COLOR} side={left} onChange={setLeft} />
-      <SidePicker title="Right side" color={RIGHT_COLOR} side={right} onChange={setRight} />
+      <SidePicker title="Left side" color={LEFT_COLOR} side={left} onChange={changeSide(left, setLeft)} />
+      {three && (
+        <SidePicker
+          title="Middle"
+          color="#facc15"
+          side={middle}
+          onChange={changeSide(middle, setMiddle)}
+        />
+      )}
+      <SidePicker
+        title="Right side"
+        color={RIGHT_COLOR}
+        side={right}
+        onChange={changeSide(right, setRight)}
+      />
       <p className="text-xs text-neutral-500">
         A side without a picture keeps the one already in that box (or tap the box later).
       </p>
 
-      <Toggle label="Compare stats (bars, 0–100)" checked={withStats} onChange={setWithStats} />
-      {withStats && (
+      <Toggle label="Add a third fighter" checked={three} onChange={setThree} />
+      <Toggle label="Play the slash, then VS" checked={animate} onChange={setAnimate} />
+      {!three && (
+        <Toggle label="Compare stats (bars, 0–100)" checked={withStats} onChange={setWithStats} />
+      )}
+      {withStats && !three && (
         <div className="space-y-2">
           {stats.map((stat, i) => (
             <div key={i} className="flex items-center gap-2">

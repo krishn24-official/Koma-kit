@@ -108,18 +108,21 @@ function fingerprint(data: GraphData, look: GraphLook, at?: number): string {
   return hash.digest('hex').slice(0, 16);
 }
 
+let starters: Array<{ id: string; data: GraphData; look: GraphLook }> = [];
+
 beforeAll(async () => {
   // The countdown and calendar count from today: a fixed day keeps them the same.
+  // Starters are built after the clock is frozen. The countdown starter reads the date
+  // while it is created, so building it at import time would follow the real day.
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0));
   vi.stubGlobal('Path2D', FakePath2D);
   await loadWorld();
+  starters = GRAPH_STARTERS.filter((s) => s.id !== 'blank').map((s) => ({
+    id: s.id,
+    ...s.make(),
+  }));
 });
-
-const starters = GRAPH_STARTERS.filter((s) => s.id !== 'blank').map((s) => ({
-  id: s.id,
-  ...s.make(),
-}));
 
 describe('chart drawing', () => {
   it('draws every starter in every theme and shape, through the video', () => {

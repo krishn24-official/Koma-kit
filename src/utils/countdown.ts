@@ -2,6 +2,7 @@
  * Release countdown posters ("Episode 12 · 3 DAYS"): the next episodes from AniList
  * (free, no key, works from the browser) and the words for how long is left.
  */
+import { readAnswer, writeAnswer } from './savedAnswers';
 
 export interface Upcoming {
   id: number;
@@ -79,9 +80,35 @@ export function toUpcoming(hit: MediaHit, now = new Date()): Upcoming {
   };
 }
 
+const upcomingKey = (text: string) => `upcoming:${text.trim().toLowerCase()}`;
+
+function withDates(list: Upcoming[]): Upcoming[] {
+  return list.map((item) => ({
+    ...item,
+    airingAt: item.airingAt ? new Date(item.airingAt) : null,
+  }));
+}
+
+/** The last countdown list for this search, saved on this device. */
+export function savedUpcoming(text: string): Upcoming[] | null {
+  const saved = readAnswer<Upcoming[]>(upcomingKey(text));
+  return saved?.length ? withDates(saved) : null;
+}
+
 /** Shows matching `text`, or the most popular ones airing soon when it's empty. */
 export async function findUpcoming(text: string, signal?: AbortSignal): Promise<Upcoming[]> {
   const q = text.trim();
+  try {
+    return await loadUpcoming(q, signal);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    const saved = savedUpcoming(q);
+    if (saved) return saved;
+    throw error;
+  }
+}
+
+async function loadUpcoming(q: string, signal?: AbortSignal): Promise<Upcoming[]> {
   const response = await fetch('https://graphql.anilist.co', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -95,9 +122,11 @@ export async function findUpcoming(text: string, signal?: AbortSignal): Promise<
   const now = new Date();
   const list = json.data.Page.media.map((m) => toUpcoming(m, now));
   // With nothing typed, the soonest first.
-  return q
+  const found = q
     ? list
     : list.filter((u) => u.airingAt).sort((a, b) => a.airingAt!.getTime() - b.airingAt!.getTime());
+  writeAnswer(upcomingKey(q), found);
+  return found;
 }
 
 /** What's coming, for the poster: "Episode 12", "Movie", "Season premiere". */
@@ -149,6 +178,57 @@ export function whenLine(when: Date, locale?: string): string {
 export function toLocalInput(when: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T${pad(when.getHours())}:${pad(when.getMinutes())}`;
+}
+
+/**
+ * The value of a datetime-local field, as a local date. Built from the parts rather
+ * than `new Date(text)`, which rejects a time with no seconds on older phones.
+ */
+export function parseLocalInput(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const date = new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    Number(match[4]),
+    Number(match[5]),
+  );
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** True when `when` is today or within the next 7 calendar days. */
+export function withinWeek(when: Date, now = new Date()): boolean {
+  const days = calendarDays(now, when);
+  return days >= 0 && days <= 7;
+}
+
+const icsStamp = (when: Date) =>
+  when
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}/, '');
+
+const icsText = (text: string) =>
+  text.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+
+/** An .ics event for one airing (30 minutes), in UTC so calendars show the local time. */
+export function icsEvent(title: string, when: Date, detail: string): string {
+  const end = new Date(when.getTime() + 30 * 60 * 1000);
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Koma Kit//Countdown//EN',
+    'BEGIN:VEVENT',
+    `DTSTAMP:${icsStamp(new Date())}`,
+    `DTSTART:${icsStamp(when)}`,
+    `DTEND:${icsStamp(end)}`,
+    `SUMMARY:${icsText(title.trim() || 'Release')}`,
+    `DESCRIPTION:${icsText(detail.trim())}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  ].join('\r\n');
 }
 
 /** "in 3 days", "tomorrow", for the list. */

@@ -399,5 +399,16 @@ export function useExport() {
     [run, createFiles, showToast],
   );
 
-  return { download, copy, share, busy };
+  const downloadCover = useCallback(
+    () =>
+      run('download', "Couldn't save the cover", async () => {
+        const blob = await renderStillBlob('jpeg');
+        const name = `${sanitizeFileName(useEditorStore.getState().exportOptions.fileName)}-cover.jpg`;
+        downloadBlob(blob, name);
+        showToast('Cover saved from this frame', 'success');
+      }),
+    [run, showToast],
+  );
+
+  return { download, copy, share, busy, downloadCover };
 }

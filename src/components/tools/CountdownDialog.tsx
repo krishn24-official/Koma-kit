@@ -4,15 +4,20 @@ import { Button } from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
 import { Toggle } from '@/components/ui/Toggle';
 import { ToolDialog } from '@/components/ui/ToolDialog';
-import { makeCountdownPoster } from '@/store/countdownPoster';
+import { makeCountdownPoster, makeCountdownPosts, MAX_COUNTDOWN_POSTS } from '@/store/countdownPoster';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
+import { downloadBlob, sanitizeFileName } from '@/utils/download';
 import {
   comingLabel,
   countdownWords,
   findUpcoming,
+  savedUpcoming,
+  icsEvent,
+  parseLocalInput,
   shortWhen,
   toLocalInput,
+  withinWeek,
   type Upcoming,
 } from '@/utils/countdown';
 
@@ -48,16 +53,23 @@ export function CountdownDialog() {
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    setStatus({ kind: 'loading' });
+    const remembered = savedUpcoming(search);
+    if (remembered) {
+      setList(remembered);
+      setStatus({ kind: 'ready' });
+    } else {
+      setStatus({ kind: 'loading' });
+    }
     const timer = window.setTimeout(
       () => {
         findUpcoming(search, controller.signal)
           .then((found) => {
+            if (controller.signal.aborted) return;
             setList(found);
             setStatus({ kind: 'ready' });
           })
           .catch((error: unknown) => {
-            if (controller.signal.aborted) return;
+            if (controller.signal.aborted || remembered) return;
             setStatus({
               kind: 'error',
               message: error instanceof Error ? error.message : "Couldn't get the list",
@@ -80,12 +92,12 @@ export function CountdownDialog() {
     setUseCover(Boolean(u.image));
   };
 
-  const date = when ? new Date(when) : null;
-  const valid = date !== null && !Number.isNaN(date.getTime());
+  const date = when ? parseLocalInput(when) : null;
+  const valid = date !== null;
   const words = valid ? countdownWords(date) : null;
 
   const make = async () => {
-    if (!valid || busy) return;
+    if (!date || busy) return;
     setBusy(true);
     const ui = useUiStore.getState();
     try {
@@ -98,6 +110,48 @@ export function CountdownDialog() {
         ok ? 'success' : 'info',
       );
       close();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveCalendar = () => {
+    if (!date) return;
+    const name = title.trim() || 'Release';
+    const file = new File([icsEvent(name, date, label)], `${sanitizeFileName(name)}.ics`, {
+      type: 'text/calendar',
+    });
+    downloadBlob(file, file.name);
+  };
+
+  const week = list.filter((u) => u.airingAt && withinWeek(u.airingAt));
+
+  const makeWeek = async () => {
+    if (busy || week.length === 0) return;
+    setBusy(true);
+    const ui = useUiStore.getState();
+    try {
+      const made = await makeCountdownPosts(
+        week.slice(0, MAX_COUNTDOWN_POSTS).map((u) => ({
+          title: u.title,
+          label: comingLabel(u),
+          when: u.airingAt!,
+          image: u.image,
+        })),
+      );
+      ui.showToast(
+        made > 1
+          ? `${made} countdown posts. Switch them in the bar above the canvas`
+          : 'Countdown poster made. Undo brings your design back',
+        'success',
+      );
+      if (week.length > MAX_COUNTDOWN_POSTS) {
+        ui.showToast(`The first ${MAX_COUNTDOWN_POSTS} shows were used`, 'info');
+      }
+      close();
+    } catch (error) {
+      console.error(error);
+      ui.showToast("Couldn't make the posts. Please try again", 'error');
     } finally {
       setBusy(false);
     }
@@ -119,15 +173,19 @@ export function CountdownDialog() {
               ? `The poster says: ${[words.number, words.word].filter(Boolean).join(' ')}`
               : 'Pick a day and time'}
           </p>
-          <Button
-            fullWidth
-            variant="primary"
-            disabled={!valid}
-            loading={busy}
-            onClick={() => void make()}
-          >
-            Make poster
-          </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button disabled={!valid || busy} onClick={saveCalendar}>
+              Add to calendar
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!valid}
+              loading={busy}
+              onClick={() => void make()}
+            >
+              Make poster
+            </Button>
+          </div>
         </>
       }
     >
@@ -215,6 +273,11 @@ export function CountdownDialog() {
           />
         )}
       </Field>
+      {!search.trim() && week.length > 0 && (
+        <Button fullWidth disabled={busy} onClick={() => void makeWeek()}>
+          A post for each show airing this week ({Math.min(week.length, MAX_COUNTDOWN_POSTS)})
+        </Button>
+      )}
       <Field label="Day and time (your time zone)">
         {(id) => (
           <input
