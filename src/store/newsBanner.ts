@@ -24,6 +24,7 @@ import {
 import { readMediaFile } from '@/utils/media';
 import { responseBlobCapped } from '@/utils/readCapped';
 import { afterPicturesAdded } from './faceActions';
+import { pieceOf, posterInfo, replacePieces, tagPoster } from './posterPieces';
 import { useEditorStore } from './useEditorStore';
 import { usePostSetStore } from './usePostSetStore';
 import { useTemplatesStore } from './useTemplatesStore';
@@ -252,16 +253,49 @@ export interface BannerResult {
   fromAniList: boolean;
 }
 
+/** Dark at the bottom of the picture, under the words. */
+const fadeFor = (shape: BannerShape) =>
+  shape === 'wide'
+    ? { color: DARK, opacity: 0.92, from: 'bottom' as const, reach: 0.85, hold: 0.25 }
+    : { color: DARK, opacity: 0.95, from: 'bottom' as const, reach: 0.72, hold: 0.3 };
+
+/**
+ * Changes the news banner already in the design (its size or summary): its own words are
+ * made again, its picture and what was added stay. A new size also brings the banner's
+ * dark fade back. Undo brings the old banner back.
+ */
+function updateNewsBanner(article: NewsArticle, shape: BannerShape, withSummary: boolean) {
+  const s = useEditorStore.getState();
+  const before = posterInfo(s.elements, 'news');
+  const words = tagPoster(bannerElements(article, shape, withSummary), {
+    tool: 'news',
+    article,
+    shape,
+    summary: withSummary,
+  });
+  const resized = before?.shape !== shape;
+  if (resized) s.setCanvasSize(BANNER_SIZES[shape]);
+  useEditorStore.setState((now) => ({
+    elements: replacePieces(now.elements, words, pieceOf('news')),
+    ...(resized ? { boxFades: { ...now.boxFades, 0: fadeFor(shape) } } : {}),
+    selection: null,
+    swapSource: null,
+  }));
+  return { noPicture: !s.cells[0]?.length, fromAniList: false };
+}
+
 /**
  * Replaces the design with a news banner for `article`. The texts are ordinary texts
  * (edit them like any), the picture can be replaced by tapping it, and Undo brings the
- * old design back.
+ * old design back. With `update`, changes the banner already in the design instead.
  */
 export async function makeNewsBanner(
   article: NewsArticle,
   shape: BannerShape,
   withSummary: boolean,
+  { update = false }: { update?: boolean } = {},
 ): Promise<BannerResult> {
+  if (update) return updateNewsBanner(article, shape, withSummary);
   const picture = await pictureFor(article);
   let media: CellMedia | null = null;
   if (picture) {
@@ -271,11 +305,13 @@ export async function makeNewsBanner(
       media = null;
     }
   }
-  const words = bannerElements(article, shape, withSummary);
-  const fade =
-    shape === 'wide'
-      ? { color: DARK, opacity: 0.92, from: 'bottom' as const, reach: 0.85, hold: 0.25 }
-      : { color: DARK, opacity: 0.95, from: 'bottom' as const, reach: 0.72, hold: 0.3 };
+  const words = tagPoster(bannerElements(article, shape, withSummary), {
+    tool: 'news',
+    article,
+    shape,
+    summary: withSummary,
+  });
+  const fade = fadeFor(shape);
   useEditorStore.getState().loadTemplate({
     canvasSize: BANNER_SIZES[shape],
     layoutRoot: getPreset('single').root,

@@ -26,6 +26,9 @@ import {
   PersonStanding,
   Blend,
   Swords,
+  Hourglass,
+  CalendarDays,
+  Newspaper,
 } from 'lucide-react';
 import { useRef } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -596,6 +599,51 @@ function BadgeFields({ badge, update }: { badge: BadgeElement; update: Update<Ba
 }
 
 /** Settings for the selected element: type-specific fields, then size/position/order. */
+/** For a piece of a poster made by a tool: open that tool again to change the poster. */
+function PosterEditSection({ element }: { element: CanvasElement }) {
+  const ui = useUiStore.getState();
+  const tool = element.versus ? 'versus' : element.poster?.tool;
+  if (!tool) return null;
+  const { title, text, button, icon, open } = {
+    versus: {
+      title: 'Versus poster',
+      text: 'Change the names, pictures or stats of the poster.',
+      button: 'Edit versus poster',
+      icon: <Swords />,
+      open: () => ui.setVersus(true),
+    },
+    countdown: {
+      title: 'Release countdown',
+      text: 'Change the show, what is coming or the day and time. The days left are counted again.',
+      button: 'Edit countdown poster',
+      icon: <Hourglass />,
+      open: () => ui.setCountdown(true),
+    },
+    today: {
+      title: 'Today in anime',
+      text: 'Add or take away picks. Pictures already on the poster are kept.',
+      button: 'Edit picks',
+      icon: <CalendarDays />,
+      open: () => ui.setTodayAnime(true),
+    },
+    news: {
+      title: 'News banner',
+      text: 'Change the size or the summary. The picture stays.',
+      button: 'Edit news banner',
+      icon: <Newspaper />,
+      open: () => ui.setAnimeNews(true),
+    },
+  }[tool];
+  return (
+    <PanelSection title={title}>
+      <p className="mb-3 text-sm text-neutral-400">{text} Things you added stay.</p>
+      <Button fullWidth variant="primary" icon={icon} onClick={open}>
+        {button}
+      </Button>
+    </PanelSection>
+  );
+}
+
 export function ElementEditor({ element }: { element: CanvasElement }) {
   const updateElement = useEditorStore((s) => s.updateElement);
   const removeElement = useEditorStore((s) => s.removeElement);
@@ -624,21 +672,7 @@ export function ElementEditor({ element }: { element: CanvasElement }) {
 
   return (
     <div className="space-y-6">
-      {element.versus && (
-        <PanelSection title="Versus poster">
-          <p className="mb-3 text-sm text-neutral-400">
-            Change the names, pictures or stats of the poster.
-          </p>
-          <Button
-            fullWidth
-            variant="primary"
-            icon={<Swords />}
-            onClick={() => useUiStore.getState().setVersus(true)}
-          >
-            Edit versus poster
-          </Button>
-        </PanelSection>
-      )}
+      <PosterEditSection element={element} />
       {/* Timed elements: their times come first (that's what's adjusted most). */}
       {element.timing && <TimingSection element={element} />}
       {element.type === 'text' && <TextFields text={element} update={update} />}

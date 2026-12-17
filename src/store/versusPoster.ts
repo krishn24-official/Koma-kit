@@ -16,6 +16,7 @@ import type {
 import { clamp } from '@/utils/math';
 import { readMediaFile } from '@/utils/media';
 import { afterPicturesAdded } from './faceActions';
+import { replacePieces } from './posterPieces';
 import { band, downloadPicture, fitSize, posterText } from './todayPoster';
 import { useEditorStore, type EditorState } from './useEditorStore';
 import { usePlaybackStore } from './usePlaybackStore';
@@ -294,15 +295,6 @@ export function currentVersus(s: Pick<EditorState, 'elements' | 'cells'>): Curre
   return { info, pictures };
 }
 
-/** `fresh` in place of the old poster pieces, where the first of them was. */
-function replacePoster(elements: CanvasElement[], fresh: CanvasElement[]): CanvasElement[] {
-  const at = elements.findIndex((e) => e.versus);
-  const kept = elements.filter((e) => !e.versus);
-  if (at < 0) return [...fresh, ...kept];
-  const before = elements.slice(0, at).filter((e) => !e.versus).length;
-  return [...kept.slice(0, before), ...fresh, ...kept.slice(before)];
-}
-
 /**
  * Replaces the design with a versus poster (Undo brings the old design back), or with
  * `update`, changes the one already there. The gap and outer padding go to zero so the
@@ -381,7 +373,7 @@ export async function makeVersusPoster(
           boxEffects: {},
         }),
     cells,
-    elements: previous ? replacePoster(s.elements, elements) : elements,
+    elements: previous ? replacePieces(s.elements, elements, (e) => !!e.versus) : elements,
     selection: null,
     swapSource: null,
   });

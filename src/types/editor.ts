@@ -1,3 +1,6 @@
+import type { NewsArticle } from '@/utils/animeNews';
+import type { TodayItem } from '@/utils/animeToday';
+
 /** Canvas dimensions in design units (width is always 1080; height follows the shape). */
 export interface AspectRatio {
   width: number;
@@ -168,7 +171,31 @@ interface ElementBase {
   timing?: ElementTiming;
   /** Part of a versus poster: what the poster was made from, so it can be edited again. */
   versus?: VersusInfo;
+  /** Part of a poster made by a tool: what it was made from, so it can be edited again. */
+  poster?: PosterInfo;
 }
+
+/** What a tool's poster was made from (its pictures are the ones in its boxes). */
+export type PosterInfo =
+  | {
+      tool: 'countdown';
+      title: string;
+      /** What's coming: "Episode 12". */
+      label: string;
+      /** ISO date and time it comes out. */
+      when: string;
+    }
+  | {
+      tool: 'today';
+      /** The picks shown, in order. */
+      picks: TodayItem[];
+    }
+  | {
+      tool: 'news';
+      article: NewsArticle;
+      shape: 'wide' | 'post' | 'story';
+      summary: boolean;
+    };
 
 /** One stat row of a versus poster, 0–100 each side. */
 export interface VersusStat {

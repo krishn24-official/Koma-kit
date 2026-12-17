@@ -20,6 +20,7 @@ import { canUpscale } from '@/utils/upscaleSize';
 import { captureDesign } from '@/utils/savedTemplates';
 import { evenGrids, rankLayouts } from '@/utils/smartLayout';
 import { afterPicturesAdded } from './faceActions';
+import { pieceOf, replacePieces, tagPoster } from './posterPieces';
 import { kitTextPatch } from './styleKitActions';
 import { useEditorStore, type EditorState } from './useEditorStore';
 import { usePostSetStore } from './usePostSetStore';
@@ -136,6 +137,11 @@ export interface PosterResult {
 export interface PosterOptions {
   /** Make small pictures larger and sharper first (the upscaler, on this device). */
   sharpen?: boolean;
+  /**
+   * Change the poster already in the design: picks it already shows keep their picture
+   * (not downloaded again), only its own texts are made again, and what was added stays.
+   */
+  update?: boolean;
   /** What's happening, for the dialog. */
   onStatus?: (message: string) => void;
 }
@@ -268,7 +274,7 @@ function posterParts(loaded: Loaded[], canvasSize: EditorState['canvasSize'], st
     cells,
     boxFades: {},
     boxEffects: {},
-    elements,
+    elements: tagPoster(elements, { tool: 'today', picks: items }),
   };
 }
 
@@ -282,18 +288,40 @@ export async function makeTodayPoster(
   picks: TodayItem[],
   options: PosterOptions = {},
 ): Promise<PosterResult> {
-  const { loaded, ...result } = await loadAll(picks, options);
+  const update = options.update ?? false;
+  // The pictures the poster already shows, by the pick they're for.
+  const shown = new Map<string, CellMedia>();
+  if (update) {
+    for (const items of Object.values(useEditorStore.getState().cells)) {
+      for (const media of items ?? []) {
+        if (media.kind === 'image' && media.fileName) shown.set(media.fileName, media);
+      }
+    }
+  }
+  const { loaded: fresh, ...result } = await loadAll(
+    picks.filter((p) => !shown.has(p.name)),
+    options,
+  );
+  const loaded = picks.flatMap((item): Loaded[] => {
+    const media = shown.get(item.name);
+    if (media) return [{ item, media }];
+    return fresh.filter((l) => l.item === item);
+  });
   if (loaded.length === 0) return result;
   const s = useEditorStore.getState();
+  const parts = posterParts(loaded, s.canvasSize, s.style);
   useEditorStore.setState({
-    ...posterParts(loaded, s.canvasSize, s.style),
+    ...parts,
+    elements: update ? replacePieces(s.elements, parts.elements, pieceOf('today')) : parts.elements,
     selection: null,
     swapSource: null,
   });
-  // A different design now: it isn't one of a post set any more.
-  usePostSetStore.getState().leave();
-  useTemplatesStore.getState().clearCurrent();
-  void afterPicturesAdded(loaded.map((l) => l.media.id));
+  if (!update) {
+    // A different design now: it isn't one of a post set any more.
+    usePostSetStore.getState().leave();
+    useTemplatesStore.getState().clearCurrent();
+  }
+  if (fresh.length) void afterPicturesAdded(fresh.map((l) => l.media.id));
   return result;
 }
 
