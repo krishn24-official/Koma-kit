@@ -115,7 +115,7 @@ export function PictureLookDialog<T extends object>({
       const blob = await canvasToBlob(result, 'image/png');
       const base = (picture.file?.name ?? 'picture').replace(/\.[^.]+$/, '');
       const file = new File([blob], `${base}-${fileSuffix}.png`, { type: 'image/png' });
-      putBack(target, picture, file, result.width, result.height);
+      await putBack(target, picture, file, result.width, result.height);
       useUiStore.getState().showToast(doneMessage, 'success');
       onClose();
     } catch {

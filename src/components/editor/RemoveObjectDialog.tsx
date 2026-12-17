@@ -260,7 +260,7 @@ export function RemoveObjectDialog() {
       const file = new File([blob], `${base}-cleaned.${jpeg ? 'jpg' : 'png'}`, {
         type: jpeg ? 'image/jpeg' : 'image/png',
       });
-      putBack(target, picture, file, full.width, full.height);
+      await putBack(target, picture, file, full.width, full.height);
       useUiStore.getState().showToast('Removed', 'success');
       close();
     } catch {

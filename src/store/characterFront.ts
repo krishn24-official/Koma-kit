@@ -1,6 +1,7 @@
 import { toDesignSize } from '@/constants/canvasSizes';
 import { createSticker, createText } from '@/constants/elements';
 import type { CanvasElement, FollowLink, StickerElement } from '@/types';
+import { cutToShape } from '@/utils/cutToShape';
 import { firstPlace, sameLink, syncFollowers } from '@/utils/follow';
 import { kitTextPatch } from './styleKitActions';
 import { useEditorStore } from './useEditorStore';
@@ -107,6 +108,41 @@ export function removeCharacterInFront(link: FollowLink): boolean {
   const copy = followerOf(s.elements, link);
   if (copy) s.removeElement(copy.id);
   return copy !== null;
+}
+
+/**
+ * For pictures edited in place (colours, blur, upscale…: same shape, new pixels): cuts
+ * each one's copy again from the edited picture, with the same outline, so the character
+ * in front matches it. Call before writing the edited pictures, and pass the elements
+ * through the result in that same write (one undo step). A copy that can't be cut again
+ * is taken away rather than left showing the old picture.
+ */
+export async function recutCopies(
+  edits: { link: FollowLink; src: string }[],
+): Promise<(elements: CanvasElement[]) => CanvasElement[]> {
+  const { elements } = useEditorStore.getState();
+  const patches = new Map<string, Pick<StickerElement, 'src' | 'file'> | null>();
+  await Promise.all(
+    edits.map(async ({ link, src }) => {
+      const copy = followerOf(elements, link);
+      if (!copy?.src) return;
+      try {
+        const file = await cutToShape(src, copy.src, copy.naturalWidth, copy.naturalHeight);
+        patches.set(copy.id, { src: URL.createObjectURL(file), file });
+      } catch (error) {
+        console.error(error);
+        patches.set(copy.id, null);
+      }
+    }),
+  );
+  return (list) =>
+    patches.size === 0
+      ? list
+      : list.flatMap((el) => {
+          if (!patches.has(el.id)) return [el];
+          const patch = patches.get(el.id);
+          return patch && el.type === 'sticker' ? [{ ...el, ...patch }] : [];
+        });
 }
 
 /** Moves a text just below the lowest character copy, so it shows behind the character. */
