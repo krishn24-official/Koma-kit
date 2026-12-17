@@ -166,6 +166,25 @@ interface ElementBase {
   locked: boolean;
   /** When it shows on the timeline, and how it comes and goes. Missing = always shown. */
   timing?: ElementTiming;
+  /** Part of a versus poster: what the poster was made from, so it can be edited again. */
+  versus?: VersusInfo;
+}
+
+/** One stat row of a versus poster, 0–100 each side. */
+export interface VersusStat {
+  label: string;
+  left: number;
+  right: number;
+}
+
+/** What a versus poster was made from (its pictures are the ones in its boxes). */
+export interface VersusInfo {
+  left: string;
+  right: string;
+  /** The third fighter's name on a three-way poster, or null. */
+  middle: string | null;
+  stats: VersusStat[];
+  animate: boolean;
 }
 
 /** How an element appears or disappears. */

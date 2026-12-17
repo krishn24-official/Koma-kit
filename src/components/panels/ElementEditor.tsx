@@ -25,6 +25,7 @@ import {
   PencilLine,
   PersonStanding,
   Blend,
+  Swords,
 } from 'lucide-react';
 import { useRef } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -623,6 +624,21 @@ export function ElementEditor({ element }: { element: CanvasElement }) {
 
   return (
     <div className="space-y-6">
+      {element.versus && (
+        <PanelSection title="Versus poster">
+          <p className="mb-3 text-sm text-neutral-400">
+            Change the names, pictures or stats of the poster.
+          </p>
+          <Button
+            fullWidth
+            variant="primary"
+            icon={<Swords />}
+            onClick={() => useUiStore.getState().setVersus(true)}
+          >
+            Edit versus poster
+          </Button>
+        </PanelSection>
+      )}
       {/* Timed elements: their times come first (that's what's adjusted most). */}
       {element.timing && <TimingSection element={element} />}
       {element.type === 'text' && <TextFields text={element} update={update} />}

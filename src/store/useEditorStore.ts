@@ -789,6 +789,8 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       const copy = {
         ...el,
         ...(el.type === 'sticker' ? { src: src ?? el.src } : {}),
+        // A copy is the user's own: editing the versus poster again leaves it alone.
+        versus: undefined,
         id: createId(),
         x: Math.min(1, el.x + 0.03),
         y: Math.min(1, el.y + 0.03),

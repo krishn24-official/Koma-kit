@@ -5,8 +5,10 @@ import { TextInput } from '@/components/ui/Field';
 import { IconButton } from '@/components/ui/IconButton';
 import { Toggle } from '@/components/ui/Toggle';
 import { ToolDialog } from '@/components/ui/ToolDialog';
+import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
 import {
+  currentVersus,
   LEFT_COLOR,
   makeVersusPoster,
   MAX_STATS,
@@ -139,13 +141,21 @@ function SidePicker({
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          aria-label={`${title}: picture from this device`}
-          className="flex aspect-[3/4] w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-dashed border-neutral-700 bg-neutral-950 text-neutral-500 hover:border-neutral-500"
+          aria-label={`${title}: ${side.preview ? 'change the picture' : 'add a picture'} from this device`}
+          className="relative flex aspect-[3/4] w-20 shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border border-dashed border-neutral-700 bg-neutral-950 text-neutral-400 hover:border-neutral-500"
         >
           {side.preview ? (
-            <img src={side.preview} alt="" className="size-full object-cover" />
+            <>
+              <img src={side.preview} alt="" className="size-full object-cover" />
+              <span className="absolute inset-x-0 bottom-0 bg-black/75 py-0.5 text-center text-[11px] font-medium text-white">
+                Change
+              </span>
+            </>
           ) : (
-            <ImagePlus className="size-6" aria-hidden />
+            <>
+              <ImagePlus className="size-6" aria-hidden />
+              <span className="px-1 text-center text-[11px] leading-tight">Add picture</span>
+            </>
           )}
         </button>
         <input
@@ -253,13 +263,41 @@ export function VersusDialog() {
   const [three, setThree] = useState(remembered.three);
   const [stats, setStats] = useState<Stat[]>(remembered.stats);
   const [busy, setBusy] = useState(false);
+  /** Editing the versus poster already in the design (rather than making a new one). */
+  const [editing, setEditing] = useState(false);
+
+  // Opened on a design that is a versus poster: start from that poster.
+  useEffect(() => {
+    if (!open) return;
+    const found = currentVersus(useEditorStore.getState());
+    setEditing(found !== null);
+    if (!found) {
+      // Box pictures shown from an earlier poster aren't in this design.
+      const forget = (previous: Side) =>
+        previous.picture === null && previous.preview ? { ...previous, preview: null } : previous;
+      setLeft(forget);
+      setRight(forget);
+      setMiddle(forget);
+      return;
+    }
+    const { info, pictures } = found;
+    const side = (name: string, preview: string | null) => (previous: Side) => {
+      const next: Side = { name, picture: null, preview };
+      releaseReplacedPreview(previous, next);
+      return next;
+    };
+    setLeft(side(info.left, pictures[0] ?? null));
+    setRight(side(info.right, pictures.at(-1) ?? null));
+    setMiddle(info.middle !== null ? side(info.middle, pictures[1] ?? null) : side('', null));
+    setThree(info.middle !== null);
+    setAnimate(info.animate);
+    setWithStats(info.stats.length > 0);
+    if (info.stats.length > 0) setStats(info.stats.map((st) => ({ ...st })));
+  }, [open]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(
-        MEMORY_KEY,
-        JSON.stringify({ withStats, animate, three, stats }),
-      );
+      localStorage.setItem(MEMORY_KEY, JSON.stringify({ withStats, animate, three, stats }));
     } catch {
       // Private mode: kept for this visit.
     }
@@ -282,13 +320,16 @@ export function VersusDialog() {
       const failed = await makeVersusPoster(fighter(left), fighter(right), withStats ? stats : [], {
         middle: three ? fighter(middle) : null,
         animate,
+        update: editing,
       });
       ui.showToast(
         failed.length
           ? `Couldn't load the ${failed.join(' and ')} picture. Tap the box to add one`
-          : animate
-            ? 'Versus poster made, and it plays. Undo brings your design back'
-            : 'Versus poster made. Undo brings your design back',
+          : editing
+            ? 'Versus poster updated'
+            : animate
+              ? 'Versus poster made, and it plays. Undo brings your design back'
+              : 'Versus poster made. Undo brings your design back',
         failed.length ? 'info' : 'success',
       );
       close();
@@ -308,11 +349,16 @@ export function VersusDialog() {
       onClose={close}
       footer={
         <Button fullWidth variant="primary" loading={busy} onClick={() => void make()}>
-          Make poster
+          {editing ? 'Update poster' : 'Make poster'}
         </Button>
       }
     >
-      <SidePicker title="Left side" color={LEFT_COLOR} side={left} onChange={changeSide(left, setLeft)} />
+      <SidePicker
+        title="Left side"
+        color={LEFT_COLOR}
+        side={left}
+        onChange={changeSide(left, setLeft)}
+      />
       {three && (
         <SidePicker
           title="Middle"
@@ -328,7 +374,9 @@ export function VersusDialog() {
         onChange={changeSide(right, setRight)}
       />
       <p className="text-xs text-neutral-500">
-        A side without a picture keeps the one already in that box (or tap the box later).
+        {editing
+          ? 'Change the names, pictures or stats, then update. Things you added to the poster stay.'
+          : 'A side without a picture keeps the one already in that box (or tap the box later).'}
       </p>
 
       <Toggle label="Add a third fighter" checked={three} onChange={setThree} />
