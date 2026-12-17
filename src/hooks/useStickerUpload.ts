@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { DESIGN_WIDTH, toDesignSize } from '@/constants/canvasSizes';
 import { createSticker, FULL_CROP } from '@/constants/elements';
+import { removeCharacterInFront } from '@/store/characterFront';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { useUiStore } from '@/store/useUiStore';
@@ -48,6 +49,29 @@ async function readSticker(
 }
 
 /**
+ * Puts a picture into an existing sticker (`id`), or adds it as a new sticker (`null`).
+ * True when the sticker had a "character in front" copy, which is taken away: it was cut
+ * out of the old picture.
+ */
+export function placeSticker(id: string | null, picture: StickerPicture, label = 'Picture') {
+  const store = useEditorStore.getState();
+  const current = id ? store.elements.find((e) => e.id === id) : undefined;
+  if (current?.type === 'sticker' && isFrame(current)) {
+    // Frames keep their size and shape: the picture fills them (centred).
+    store.updateElement(current.id, {
+      ...picture,
+      crop: coverCrop(
+        picture.naturalWidth,
+        picture.naturalHeight,
+        current.src ? stickerAspect(current) : current.slotAspect,
+      ),
+    });
+  } else if (id) store.updateElement(id, picture);
+  else store.addElement(createSticker({ ...picture, label }));
+  return id !== null && removeCharacterInFront({ kind: 'element', id });
+}
+
+/**
  * Returns `upload(id, files)` to put a picture into an existing sticker (e.g. an empty
  * logo slot), or `upload(null, files)` to add a new sticker in the middle of the canvas.
  */
@@ -58,20 +82,9 @@ export function useStickerUpload() {
     async (id: string | null, files: File[], label = 'Picture') => {
       const picture = await readSticker(files[0], (message) => showToast(message, 'error'));
       if (!picture) return;
-      const store = useEditorStore.getState();
-      const current = id ? store.elements.find((e) => e.id === id) : undefined;
-      if (current?.type === 'sticker' && isFrame(current)) {
-        // Frames keep their size and shape: the picture fills them (centred).
-        store.updateElement(current.id, {
-          ...picture,
-          crop: coverCrop(
-            picture.naturalWidth,
-            picture.naturalHeight,
-            current.src ? stickerAspect(current) : current.slotAspect,
-          ),
-        });
-      } else if (id) store.updateElement(id, picture);
-      else store.addElement(createSticker({ ...picture, label }));
+      if (placeSticker(id, picture, label)) {
+        showToast('New picture: bring its character to the front again if you want', 'info');
+      }
     },
     [showToast],
   );

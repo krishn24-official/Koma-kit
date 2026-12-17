@@ -69,6 +69,7 @@ export function addCharacterInFront(
     });
     elements = [...elements, title];
   }
+  elements = pictureBelowTexts(elements, link);
   let lastText = -1;
   elements.forEach((e, i) => {
     if (e.type === 'text') lastText = i;
@@ -81,11 +82,31 @@ export function addCharacterInFront(
   return true;
 }
 
-/** Takes the picture's copy away (the texts are then in front again). */
-export function removeCharacterInFront(link: FollowLink): void {
+/**
+ * A picture on the canvas that is above a text would hide that text, and the copy (put
+ * above the texts) would then sit under the picture, unseen. So the picture moves down to
+ * just below the lowest text. Pictures in boxes are always under every element.
+ */
+function pictureBelowTexts(elements: CanvasElement[], link: FollowLink): CanvasElement[] {
+  if (link.kind !== 'element') return elements;
+  const at = elements.findIndex((e) => e.id === link.id);
+  const firstText = elements.findIndex((e) => e.type === 'text');
+  if (at < 0 || firstText < 0 || at < firstText) return elements;
+  const picture = elements[at]!;
+  const rest = elements.filter((_, i) => i !== at);
+  return [...rest.slice(0, firstText), picture, ...rest.slice(firstText)];
+}
+
+/**
+ * Takes the picture's copy away (the texts are then in front again). Also used when the
+ * picture is replaced by another one: the old character must not stay on top of it.
+ * True if there was a copy.
+ */
+export function removeCharacterInFront(link: FollowLink): boolean {
   const s = useEditorStore.getState();
   const copy = followerOf(s.elements, link);
   if (copy) s.removeElement(copy.id);
+  return copy !== null;
 }
 
 /** Moves a text just below the lowest character copy, so it shows behind the character. */
