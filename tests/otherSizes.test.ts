@@ -63,4 +63,26 @@ describe('keepInside', () => {
     expect(out[0]).toBe(fits);
     expect(out[1]).toBe(bleeds);
   });
+  it('moves a title and the card under it together, so they never stack', () => {
+    // A story: a title at the top, a tall card filling most of the rest.
+    const title = createFrame({ width: 200, x: 0.5, y: 0.08, rotation: 0 });
+    const card = createFrame({ width: 1000, x: 0.5, y: 0.58, rotation: 0 });
+    const tH = stickerHeight(title);
+    const cH = stickerHeight(card);
+    // Apart in the story.
+    expect(0.08 * tall.height + tH / 2).toBeLessThan(0.58 * tall.height - cH / 2);
+    for (const to of [
+      { width: 1080, height: 1080 },
+      { width: 1080, height: 1350 },
+    ]) {
+      const [t, c] = keepInside([title, card], tall, to, measure);
+      const titleBottom = t!.y * to.height + stickerHeight(t!) / 2;
+      const cardTop = c!.y * to.height - stickerHeight(c!) / 2;
+      expect(titleBottom).toBeLessThanOrEqual(cardTop + 1);
+      // Both shrink by the same amount and stay inside.
+      expect(t!.width / title.width).toBeCloseTo(c!.width / card.width, 5);
+      expect(c!.y * to.height + stickerHeight(c!) / 2).toBeLessThanOrEqual(to.height);
+      expect(t!.y * to.height - stickerHeight(t!) / 2).toBeGreaterThanOrEqual(0);
+    }
+  });
 });

@@ -1,6 +1,7 @@
 import { toDesignSize } from '@/constants/canvasSizes';
 import { createSticker, createText } from '@/constants/elements';
 import type { CanvasElement, FollowLink, StickerElement } from '@/types';
+import { cutToShape } from '@/utils/cutToShape';
 import { firstPlace, sameLink, syncFollowers } from '@/utils/follow';
 import { kitTextPatch } from './styleKitActions';
 import { useEditorStore } from './useEditorStore';
@@ -69,6 +70,7 @@ export function addCharacterInFront(
     });
     elements = [...elements, title];
   }
+  elements = pictureBelowTexts(elements, link);
   let lastText = -1;
   elements.forEach((e, i) => {
     if (e.type === 'text') lastText = i;
@@ -81,11 +83,66 @@ export function addCharacterInFront(
   return true;
 }
 
-/** Takes the picture's copy away (the texts are then in front again). */
-export function removeCharacterInFront(link: FollowLink): void {
+/**
+ * A picture on the canvas that is above a text would hide that text, and the copy (put
+ * above the texts) would then sit under the picture, unseen. So the picture moves down to
+ * just below the lowest text. Pictures in boxes are always under every element.
+ */
+function pictureBelowTexts(elements: CanvasElement[], link: FollowLink): CanvasElement[] {
+  if (link.kind !== 'element') return elements;
+  const at = elements.findIndex((e) => e.id === link.id);
+  const firstText = elements.findIndex((e) => e.type === 'text');
+  if (at < 0 || firstText < 0 || at < firstText) return elements;
+  const picture = elements[at]!;
+  const rest = elements.filter((_, i) => i !== at);
+  return [...rest.slice(0, firstText), picture, ...rest.slice(firstText)];
+}
+
+/**
+ * Takes the picture's copy away (the texts are then in front again). Also used when the
+ * picture is replaced by another one: the old character must not stay on top of it.
+ * True if there was a copy.
+ */
+export function removeCharacterInFront(link: FollowLink): boolean {
   const s = useEditorStore.getState();
   const copy = followerOf(s.elements, link);
   if (copy) s.removeElement(copy.id);
+  return copy !== null;
+}
+
+/**
+ * For pictures edited in place (colours, blur, upscale…: same shape, new pixels): cuts
+ * each one's copy again from the edited picture, with the same outline, so the character
+ * in front matches it. Call before writing the edited pictures, and pass the elements
+ * through the result in that same write (one undo step). A copy that can't be cut again
+ * is taken away rather than left showing the old picture.
+ */
+export async function recutCopies(
+  edits: { link: FollowLink; src: string }[],
+): Promise<(elements: CanvasElement[]) => CanvasElement[]> {
+  const { elements } = useEditorStore.getState();
+  const patches = new Map<string, Pick<StickerElement, 'src' | 'file'> | null>();
+  await Promise.all(
+    edits.map(async ({ link, src }) => {
+      const copy = followerOf(elements, link);
+      if (!copy?.src) return;
+      try {
+        const file = await cutToShape(src, copy.src, copy.naturalWidth, copy.naturalHeight);
+        patches.set(copy.id, { src: URL.createObjectURL(file), file });
+      } catch (error) {
+        console.error(error);
+        patches.set(copy.id, null);
+      }
+    }),
+  );
+  return (list) =>
+    patches.size === 0
+      ? list
+      : list.flatMap((el) => {
+          if (!patches.has(el.id)) return [el];
+          const patch = patches.get(el.id);
+          return patch && el.type === 'sticker' ? [{ ...el, ...patch }] : [];
+        });
 }
 
 /** Moves a text just below the lowest character copy, so it shows behind the character. */

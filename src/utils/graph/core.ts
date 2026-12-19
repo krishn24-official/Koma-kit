@@ -52,6 +52,8 @@ export interface GraphData {
   /** Series names; one per value column. */
   series: string[];
   rows: GraphRow[];
+  /** Set on a still chart's turned copy (see turned): its rows are the number columns. */
+  turned?: boolean;
 }
 
 export interface GraphLook {
@@ -129,6 +131,11 @@ export interface GraphLook {
   showChange: boolean;
   /** A total line under the title. */
   showTotal: boolean;
+  /**
+   * With several number columns: the total of each color (each number column, e.g. Day 1,
+   * Day 2), or of each item along the bottom (each movie, its days added up).
+   */
+  totalBy: 'colors' | 'items';
   /** Numbers add up as they go: daily numbers become a running total. */
   cumulative: boolean;
   /** Name of the item drawn in color, the rest gray; '' for none. */
@@ -360,6 +367,7 @@ export const DEFAULT_LOOK: GraphLook = {
   across: 'auto',
   showChange: false,
   showTotal: false,
+  totalBy: 'colors',
   cumulative: false,
   highlight: '',
   note: '',
@@ -561,6 +569,7 @@ export function stillAcross(data: GraphData, look: Pick<GraphLook, 'across'>): A
 /** The table turned so the number columns become the rows (and the rows the colors). */
 export function turned(data: GraphData): GraphData {
   return {
+    turned: true,
     series: data.rows.map((r, i) => r.label.trim() || `Row ${i + 1}`),
     rows: data.series.slice(0, MAX_ROWS).map((name, j) => ({
       id: `column-${j}`,
@@ -589,12 +598,25 @@ export function prepare(
   const totals = Array.from({ length: k }, (_, i) =>
     rows.reduce((n, r) => n + (r.values[i] ?? 0), 0),
   );
-  if (look.cumulative) {
+  if (look.cumulative && k > 1 && !data.turned) {
+    // Each row is a movie and the columns its days: add up along the row (Day 1, Day 2…).
+    // A "Total" column already holds the sum.
+    const days = data.series.slice(0, k).map((name) => !/\btotal\b/i.test(name.trim()));
+    rows = rows.map((r) => {
+      let sum = 0;
+      return {
+        ...r,
+        values: r.values.map((v, i) => (v === null || !days[i] ? v : (sum += v))),
+      };
+    });
+  } else if (look.cumulative) {
+    // The rows are the days (one number column, or the table turned): add up down them.
     const sums = new Array<number>(k).fill(0);
-    rows = rows.map((r) => ({
-      ...r,
-      values: r.values.map((v, i) => (v === null ? null : (sums[i]! += v))),
-    }));
+    rows = rows.map((r) =>
+      /\btotal\b/i.test(r.label)
+        ? r
+        : { ...r, values: r.values.map((v, i) => (v === null ? null : (sums[i]! += v))) },
+    );
   }
   if (look.type !== 'line' && look.sort !== 'none') {
     const dir = look.sort === 'desc' ? -1 : 1;

@@ -34,6 +34,8 @@ import {
   Wand2,
   WandSparkles,
   type LucideIcon,
+  MessageSquareQuote,
+  GalleryHorizontal,
 } from 'lucide-react';
 import { openEditor, pickPicturesForNewDesign, startNewDesign } from '@/store/navigation';
 import { useChartStore } from '@/store/useChartStore';
@@ -46,6 +48,8 @@ import { useMosaicStore } from '@/store/useMosaicStore';
 import { useSheetStore } from '@/store/useSheetStore';
 import { useTierStore } from '@/store/useTierStore';
 import { useUiStore } from '@/store/useUiStore';
+import { useEditorStore } from '@/store/useEditorStore';
+import { splitCanvasSize } from '@/utils/slideSplit';
 
 export type CategoryId = 'posts' | 'video' | 'charts' | 'pictures' | 'documents';
 
@@ -95,6 +99,25 @@ export interface Tool {
 
 const ui = () => useUiStore.getState();
 
+/**
+ * "Carousel post": the design becomes one wide canvas cut into slides (an Instagram
+ * carousel to start with; X's 2–4 pictures are a tap away), and the Size tab opens on
+ * its settings. Nothing is cleared: Undo, or "One picture" there, turns it back.
+ */
+function openCarousel() {
+  const editor = useEditorStore.getState();
+  if (!editor.canvasSize.split) {
+    editor.setCanvasSize(splitCanvasSize({ platform: 'instagram', slides: 3, shape: '4:5' }));
+  }
+  openEditor('canvas');
+  // Once the tab is on screen.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() =>
+      document.getElementById('carousel-settings')?.scrollIntoView({ block: 'start' }),
+    ),
+  );
+}
+
 export const TOOLS: readonly Tool[] = [
   // Posts
   {
@@ -120,6 +143,14 @@ export const TOOLS: readonly Tool[] = [
     title: 'Blank design',
     text: 'An empty 2×2 grid to build on',
     open: () => startNewDesign(() => openEditor('layout')),
+  },
+  {
+    id: 'carousel',
+    category: 'posts',
+    icon: GalleryHorizontal,
+    title: 'Carousel post',
+    text: 'One wide design cut into swipeable slides for Instagram, or the 2–4 pictures of an X post',
+    open: openCarousel,
   },
   {
     id: 'today-anime',
@@ -178,6 +209,14 @@ export const TOOLS: readonly Tool[] = [
   },
 
   // Video & animation
+  {
+    id: 'x-post',
+    category: 'video',
+    icon: MessageSquareQuote,
+    title: 'Video from an X post',
+    text: 'Paste a post link: a reel or post with its text, video and likes',
+    open: () => ui().setXPost(true),
+  },
   {
     id: 'manga-video',
     category: 'video',

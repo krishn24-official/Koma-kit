@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { lastDesignRestored } from '@/store/autosave';
-import { addPostFromText } from '@/store/postActions';
+import { findPostLink } from '@/utils/postImport';
 import { useChartStore } from '@/store/useChartStore';
 import { useMangaStore } from '@/store/useMangaStore';
 import { useFlipbookStore } from '@/store/useFlipbookStore';
@@ -35,14 +35,18 @@ const SHARE_PARAMS = ['share_title', 'share_text', 'share_url'];
 
 /**
  * Something shared to the installed app (e.g. Share → Koma Kit on a post in the X app):
- * a link to a post becomes a post card. The X app puts the link in the text or the URL.
+ * "Video from an X post" opens with the link filled in, to make a reel or add the card to
+ * the open design. The X app puts the link in the text or the URL.
  */
 function handleShared(url: URL): boolean {
   const shared = SHARE_PARAMS.map((key) => url.searchParams.get(key) ?? '').join(' ');
   if (!shared.trim()) return false;
-  // Added after the last design is back, or restoring it would replace the new card.
+  // After the last design is back: restoring it would replace a new one, and "Add the card
+  // to my design" needs to see it.
   void lastDesignRestored.then(() => {
-    if (!addPostFromText(shared)) {
+    const link = findPostLink(shared);
+    if (link) useUiStore.getState().setXPost(true, link);
+    else {
       useUiStore
         .getState()
         .showToast("That isn't a link to a post on X. Share a post from the X app", 'info');
@@ -71,6 +75,7 @@ export function useDeepLink(): void {
     if (open === 'mosaic') void useMosaicStore.getState().open();
     else if (open === 'gif') void useGifStore.getState().open();
     else if (open === 'chart') useChartStore.getState().open();
+    else if (open === 'x-post') useUiStore.getState().setXPost(true);
     else if (open === 'news') useUiStore.getState().setAnimeNews(true);
     else if (open === 'captions') useUiStore.getState().setScreenshotCaptions(true);
     else if (open === 'form-photo') useUiStore.getState().setFormPhoto(true);

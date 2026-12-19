@@ -490,4 +490,32 @@ export const HINDI: Readonly<Record<string, string>> = {
   'Paints over what you erase': 'जो आप मिटाते हैं, उसे भर देता है',
   'Places faces in passport photos and frames': 'पासपोर्ट फ़ोटो और फ़्रेम में चेहरे सही जगह रखता है',
   'Makes small pictures sharper': 'छोटी तस्वीरों को ज़्यादा साफ़ बनाता है',
+  // Video from an X post
+  'Video from an X post': 'X पोस्ट से वीडियो',
+  'Paste a post link: a reel or post with its text, video and likes':
+    'पोस्ट का लिंक पेस्ट करें: उसके टेक्स्ट, वीडियो और लाइक्स के साथ रील या पोस्ट',
+  'No link to a post on X in the clipboard. Copy one first':
+    'क्लिपबोर्ड में X पोस्ट का कोई लिंक नहीं है। पहले एक लिंक कॉपी करें',
+  "Couldn't read the clipboard. Paste the link in the box": 'क्लिपबोर्ड नहीं पढ़ सके। लिंक बॉक्स में पेस्ट करें',
+  'Post added with its video': 'पोस्ट उसके वीडियो के साथ जुड़ गई',
+  'Post added': 'पोस्ट जुड़ गई',
+  "Couldn't import that post": 'वह पोस्ट नहीं ला सके',
+  'Getting the post…': 'पोस्ट ला रहे हैं…',
+  'Make it': 'बनाएँ',
+  'Copy a post’s link in X (Share › Copy link) and paste it here. Its text, picture or video and likes come in as a card you can style.':
+    'X में पोस्ट का लिंक कॉपी करें (Share › Copy link) और यहाँ पेस्ट करें। उसका टेक्स्ट, तस्वीर या वीडियो और लाइक्स एक कार्ड में आ जाएँगे, जिसे आप सजा सकते हैं।',
+  'Link to the post': 'पोस्ट का लिंक',
+  Paste: 'पेस्ट करें',
+  "That doesn't look like a link to a post on X": 'यह X पोस्ट का लिंक नहीं लगता',
+  Size: 'साइज़',
+  Reel: 'रील',
+  Post: 'पोस्ट',
+  Square: 'चौकोर',
+  'Add the card to my design instead': 'इसके बजाय कार्ड को मेरे डिज़ाइन में जोड़ें',
+  'Headline (optional)': 'हेडलाइन (वैकल्पिक)',
+  'e.g. THOR': 'जैसे THOR',
+  'Post’s picture behind, blurred': 'पीछे पोस्ट की तस्वीर, धुंधली',
+  'Carousel post': 'कैरोसेल पोस्ट',
+  'One wide design cut into swipeable slides for Instagram, or the 2–4 pictures of an X post':
+    'एक चौड़ा डिज़ाइन, Instagram के लिए स्वाइप होने वाली स्लाइड्स में कटा हुआ, या X पोस्ट की 2–4 तस्वीरें',
 };

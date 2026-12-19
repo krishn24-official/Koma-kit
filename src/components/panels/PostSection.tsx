@@ -1,4 +1,13 @@
-import { ClipboardPaste, Download, ImagePlus, MessageSquareQuote, Trash2 } from 'lucide-react';
+import {
+  ClipboardPaste,
+  Download,
+  ImagePlus,
+  MessageSquareQuote,
+  Plus,
+  Quote,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
@@ -11,7 +20,8 @@ import { createPost } from '@/constants/elements';
 import { canReadClipboardText, pastePostLink } from '@/store/postActions';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
-import type { PostElement, PostPicture, PostTheme, PostVerified } from '@/types';
+import type { PostElement, PostPicture, PostQuote, PostTheme, PostVerified } from '@/types';
+import { MAX_POST_PHOTOS } from '@/utils/post';
 import { isVideoFile } from '@/utils/media';
 import { clipFromBlob, importPost, pictureFromBlob } from '@/utils/postImport';
 import { formatTime } from '@/utils/timeline';
@@ -114,6 +124,159 @@ function PictureField({
   );
 }
 
+/** The grid's 2nd to 4th photos: add more (several at once) or take one out. */
+function MorePhotosField({ post, update }: { post: PostElement; update: Update }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const photos = post.photos ?? [];
+  const room = MAX_POST_PHOTOS - 1 - photos.length;
+  const add = async (files: File[]) => {
+    try {
+      const added = await Promise.all(files.slice(0, room).map((file) => pictureFromBlob(file)));
+      update({ photos: [...photos, ...added] });
+      if (files.length > room) showError(`A post shows up to ${MAX_POST_PHOTOS} photos`);
+    } catch {
+      showError("Couldn't open that picture");
+    }
+  };
+  return (
+    <div>
+      <p className="mb-1.5 text-sm text-neutral-300">
+        More photos ({photos.length + 1} of {MAX_POST_PHOTOS} in the post)
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {photos.map((photo, i) => (
+          <div key={photo.src} className="relative">
+            <img
+              src={photo.src}
+              alt={`Photo ${i + 2}`}
+              draggable={false}
+              className="size-10 rounded-md bg-neutral-800 object-cover"
+            />
+            <button
+              type="button"
+              aria-label={`Remove photo ${i + 2}`}
+              onClick={() => update({ photos: photos.filter((_, j) => j !== i) })}
+              className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-neutral-950 text-neutral-200 ring-1 ring-neutral-700 hover:text-white"
+            >
+              <X className="size-3" aria-hidden />
+            </button>
+          </div>
+        ))}
+        {room > 0 && (
+          <Button size="sm" icon={<Plus />} onClick={() => inputRef.current?.click()}>
+            {photos.length ? 'Add' : 'Add photos'}
+          </Button>
+        )}
+      </div>
+      <HiddenFileInput
+        ref={inputRef}
+        accept="image/*"
+        multiple
+        onFiles={(files) => files.length && void add(files)}
+      />
+    </div>
+  );
+}
+
+const EMPTY_QUOTE: PostQuote = {
+  name: 'Name',
+  handle: 'handle',
+  verified: 'none',
+  avatar: null,
+  text: 'The quoted post.',
+  media: null,
+  date: '',
+};
+
+/** The post it quotes: a smaller box under the card's own. */
+function QuoteSection({ post, update }: { post: PostElement; update: Update }) {
+  const quote = post.quote;
+  if (!quote) {
+    return (
+      <PanelSection title="Quoted post">
+        <Button size="sm" fullWidth icon={<Quote />} onClick={() => update({ quote: EMPTY_QUOTE })}>
+          Add a quoted post
+        </Button>
+      </PanelSection>
+    );
+  }
+  const set = (patch: Partial<PostQuote>) => update({ quote: { ...quote, ...patch } });
+  return (
+    <PanelSection title="Quoted post">
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Name">
+            {(id) => (
+              <TextInput
+                id={id}
+                value={quote.name}
+                onChange={(e) => set({ name: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="Handle">
+            {(id) => (
+              <TextInput
+                id={id}
+                value={quote.handle}
+                onChange={(e) => set({ handle: e.target.value.replace(/^@+/, '') })}
+              />
+            )}
+          </Field>
+        </div>
+        <div>
+          <p className="mb-1.5 text-sm text-neutral-300">Check mark</p>
+          <SegmentedControl
+            ariaLabel="Quoted post's check mark"
+            options={BADGES}
+            value={quote.verified}
+            onChange={(verified) => set({ verified })}
+          />
+        </div>
+        <Field label="Text">
+          {(id) => (
+            <TextArea
+              id={id}
+              rows={3}
+              value={quote.text}
+              onChange={(e) => set({ text: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field label="Date">
+          {(id) => (
+            <TextInput
+              id={id}
+              value={quote.date}
+              placeholder="Mar 22"
+              onChange={(e) => set({ date: e.target.value })}
+            />
+          )}
+        </Field>
+        <PictureField
+          label="Its profile picture"
+          picture={quote.avatar}
+          onChange={(avatar) => set({ avatar })}
+        />
+        <PictureField
+          label="Its picture"
+          picture={quote.media}
+          onChange={(media) => set({ media })}
+        />
+        <Button
+          size="sm"
+          variant="ghost"
+          fullWidth
+          icon={<Trash2 />}
+          onClick={() => update({ quote: null })}
+        >
+          Remove quoted post
+        </Button>
+      </div>
+    </PanelSection>
+  );
+}
+
 /** The post's picture or clip: upload either, replace or remove it, clip settings. */
 function MediaField({ post, update }: { post: PostElement; update: Update }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -166,7 +329,12 @@ function MediaField({ post, update }: { post: PostElement; update: Update }) {
               size="sm"
               variant="ghost"
               icon={<Trash2 />}
-              onClick={() => update({ clip: null, media: null })}
+              onClick={() =>
+                clip
+                  ? update({ clip: null, media: null })
+                  : // The grid's next photo takes the first one's place.
+                    update({ media: post.photos?.[0] ?? null, photos: post.photos?.slice(1) ?? [] })
+              }
             >
               Remove
             </Button>
@@ -253,8 +421,8 @@ export function PostFields({ post, update }: { post: PostElement; update: Update
             {importing ? 'Importing…' : 'Import post'}
           </Button>
           <p className="text-xs text-neutral-400">
-            Fills in the name, profile picture, text, picture, date, replies and likes. X doesn't
-            share views or reposts: type them below if you want them.
+            Fills in the name, profile picture, text, picture or video, date, views, replies,
+            reposts and likes. Any of them can be changed below.
           </p>
         </form>
       </PanelSection>
@@ -306,6 +474,7 @@ export function PostFields({ post, update }: { post: PostElement; update: Update
             onChange={(avatar) => update({ avatar })}
           />
           <MediaField post={post} update={update} />
+          {post.media && !post.clip && <MorePhotosField post={post} update={update} />}
           <Field label="Date">
             {(id) => (
               <TextInput
@@ -355,6 +524,8 @@ export function PostFields({ post, update }: { post: PostElement; update: Update
           )}
         </div>
       </PanelSection>
+
+      <QuoteSection post={post} update={update} />
 
       <PanelSection title="Look">
         <div className="space-y-4">

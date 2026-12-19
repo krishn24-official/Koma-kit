@@ -1,8 +1,18 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { releaseReplacedPreview } from '@/components/tools/VersusDialog';
-import { cutAt, leftCut, MAX_STATS, rightCut, versusElements } from '@/store/versusPoster';
-import type { CanvasElement } from '@/types';
+import { createText } from '@/constants/elements';
+import { useEditorStore } from '@/store/useEditorStore';
+import {
+  currentVersus,
+  cutAt,
+  leftCut,
+  makeVersusPoster,
+  MAX_STATS,
+  rightCut,
+  versusElements,
+} from '@/store/versusPoster';
+import type { CanvasElement, CellMedia } from '@/types';
 
 const texts = (els: CanvasElement[]) => els.flatMap((e) => (e.type === 'text' ? [e] : []));
 const shapes = (els: CanvasElement[]) => els.flatMap((e) => (e.type === 'shape' ? [e] : []));
@@ -64,7 +74,13 @@ describe('versusElements', () => {
   });
 
   it('puts two VS marks on a three-way poster and no stat bars', () => {
-    const els = versusElements('Gojo', 'Sukuna', [{ label: 'Power', left: 1, right: 2 }], 1350, 'Yuji');
+    const els = versusElements(
+      'Gojo',
+      'Sukuna',
+      [{ label: 'Power', left: 1, right: 2 }],
+      1350,
+      'Yuji',
+    );
     const vs = texts(els).filter((t) => t.text === 'VS');
     expect(vs).toHaveLength(2);
     expect(vs[0]!.x).toBeCloseTo(leftCut(0.46));
@@ -83,8 +99,128 @@ describe('device previews', () => {
     const side = { name: 'A', picture: file, preview: 'blob:old' };
     releaseReplacedPreview(side, { ...side, name: 'Renamed' });
     expect(revoke).not.toHaveBeenCalled();
-    releaseReplacedPreview(side, { name: 'A', picture: 'https://cdn/a.jpg', preview: 'https://cdn/a.jpg' });
+    releaseReplacedPreview(side, {
+      name: 'A',
+      picture: 'https://cdn/a.jpg',
+      preview: 'https://cdn/a.jpg',
+    });
     expect(revoke).toHaveBeenCalledWith('blob:old');
     revoke.mockRestore();
+  });
+});
+
+const image = (id: string): CellMedia =>
+  ({
+    id,
+    kind: 'image',
+    src: `blob:${id}`,
+    file: null,
+    fileName: `${id}.png`,
+    naturalWidth: 10,
+    naturalHeight: 10,
+    duration: 0,
+    trimStart: 0,
+    trimEnd: 0,
+    start: 0,
+    delay: 0,
+    muted: false,
+    loop: false,
+    crop: { x: 0, y: 0, w: 1, h: 1 },
+    transform: { scale: 1, x: 0, y: 0, rotation: 0, flipX: false, flipY: false },
+  }) as unknown as CellMedia;
+
+const keep = (name: string) => ({ name, picture: null });
+const textsNow = () => texts(useEditorStore.getState().elements).map((t) => t.text);
+
+describe('editing a versus poster', () => {
+  const start = async () => {
+    useEditorStore.setState({ cells: { 0: [image('kratos')], 1: [image('luffy')] }, elements: [] });
+    await makeVersusPoster(keep('God of War'), keep('Luffy Monkey'), [
+      { label: 'Power', left: 80, right: 70 },
+    ]);
+  };
+
+  it('remembers what the poster was made from', async () => {
+    await start();
+    const found = currentVersus(useEditorStore.getState())!;
+    expect(found.info).toEqual({
+      left: 'God of War',
+      right: 'Luffy Monkey',
+      middle: null,
+      stats: [{ label: 'Power', left: 80, right: 70 }],
+      animate: false,
+    });
+    expect(found.pictures).toEqual(['blob:kratos', 'blob:luffy']);
+    expect(useEditorStore.getState().elements.every((e) => e.versus)).toBe(true);
+  });
+
+  it('is not a versus poster without its pieces', () => {
+    useEditorStore.setState({ elements: [createText({ text: 'Hi' })] });
+    expect(currentVersus(useEditorStore.getState())).toBeNull();
+  });
+
+  it('remakes only its own pieces, keeping what was added and the box colours', async () => {
+    await start();
+    const mine = createText({ text: 'MY CAPTION' });
+    const effects = { 0: { ...useEditorStore.getState().boxEffects[0] } } as never;
+    useEditorStore.setState((s) => ({ elements: [...s.elements, mine], boxEffects: effects }));
+    await makeVersusPoster(
+      keep('Kratos'),
+      keep('Luffy'),
+      [
+        { label: 'Power', left: 95, right: 60 },
+        { label: 'Speed', left: 40, right: 99 },
+      ],
+      { update: true },
+    );
+    const s = useEditorStore.getState();
+    expect(textsNow()).toEqual(
+      expect.arrayContaining(['KRATOS', 'LUFFY', 'POWER', 'SPEED', '95', '99', 'MY CAPTION']),
+    );
+    expect(textsNow()).not.toContain('GOD OF WAR');
+    expect(textsNow()).not.toContain('80');
+    // What the user added stays on top, and only once.
+    expect(s.elements.at(-1)?.id).toBe(mine.id);
+    expect(s.elements.filter((e) => e.id === mine.id)).toHaveLength(1);
+    expect(s.boxEffects).toBe(effects);
+    expect(s.cells[0]![0]!.id).toBe('kratos');
+    expect(currentVersus(s)!.info.stats).toHaveLength(2);
+  });
+
+  it('can take the stats away', async () => {
+    await start();
+    await makeVersusPoster(keep('A'), keep('B'), [], { update: true });
+    const s = useEditorStore.getState();
+    expect(s.elements.some((e) => e.type === 'shape')).toBe(false);
+    expect(currentVersus(s)!.info.stats).toEqual([]);
+  });
+
+  it("moves the right side's picture to the last box when a third fighter joins", async () => {
+    await start();
+    await makeVersusPoster(keep('A'), keep('B'), [], { middle: keep('C'), update: true });
+    let s = useEditorStore.getState();
+    expect(s.presetId).toBe('slash-3');
+    expect(s.cells[0]![0]!.id).toBe('kratos');
+    expect(s.cells[1]).toBeUndefined();
+    expect(s.cells[2]![0]!.id).toBe('luffy');
+    expect(currentVersus(s)!.pictures).toEqual(['blob:kratos', null, 'blob:luffy']);
+    // And back to two.
+    await makeVersusPoster(keep('A'), keep('B'), [], { update: true });
+    s = useEditorStore.getState();
+    expect(s.presetId).toBe('slash-2');
+    expect(s.cells[1]![0]!.id).toBe('luffy');
+    expect(s.cells[2]).toBeUndefined();
+  });
+
+  it("doesn't count a copied piece as part of the poster", async () => {
+    await start();
+    const vs = useEditorStore
+      .getState()
+      .elements.find((e) => e.type === 'text' && e.text === 'VS')!;
+    useEditorStore.getState().duplicateElement(vs.id);
+    const copy = useEditorStore.getState().elements.at(-1)!;
+    expect(copy.versus).toBeUndefined();
+    await makeVersusPoster(keep('A'), keep('B'), [], { update: true });
+    expect(useEditorStore.getState().elements.some((e) => e.id === copy.id)).toBe(true);
   });
 });

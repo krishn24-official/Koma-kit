@@ -6,6 +6,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Toggle } from '@/components/ui/Toggle';
 import { isUpscaleModelSaved } from '@/constants/upscaleModel';
+import { posterInfo } from '@/store/posterPieces';
 import { MAX_GRID, MAX_PICKS, makeTodayPoster, makeTodayPosts } from '@/store/todayPoster';
 import { askModel } from '@/store/modelAsk';
 import { useEditorStore } from '@/store/useEditorStore';
@@ -86,6 +87,16 @@ export function TodayAnimeDialog() {
   const [making, setMaking] = useState<string | null>(null);
   const [sharp, setSharp] = useState(readSharp);
   const [attempt, setAttempt] = useState(0);
+  /** Editing the poster already in the design (rather than making a new one). */
+  const [editing, setEditing] = useState(false);
+
+  // Opened on a Today in anime poster: start from its picks.
+  useEffect(() => {
+    if (!open) return;
+    const info = posterInfo(useEditorStore.getState().elements, 'today');
+    setEditing(info !== null);
+    if (info) setPicks(info.picks.slice(0, MAX_PICKS));
+  }, [open]);
 
   // A day that has gone by since the last visit: back to today.
   useEffect(() => {
@@ -199,7 +210,8 @@ export function TodayAnimeDialog() {
     setMaking('Getting the pictures…');
     const ui = useUiStore.getState();
     try {
-      const options = { sharpen, onStatus: setMaking };
+      const update = editing && !each;
+      const options = { sharpen, onStatus: setMaking, update };
       const { failed, sharpened, sharpenFailed } = each
         ? await makeTodayPosts(chosen, options)
         : await makeTodayPoster(chosen, options);
@@ -218,7 +230,9 @@ export function TodayAnimeDialog() {
       ui.showToast(
         each
           ? `${made} posts made: tap a number above the picture to edit each.${missing}`
-          : `Poster made.${missing || ' Undo brings your design back'}`,
+          : update
+            ? `Poster updated.${missing}`
+            : `Poster made.${missing || ' Undo brings your design back'}`,
         failed.length + sharpenFailed > 0 ? 'info' : 'success',
       );
       setPicks([]);
@@ -426,7 +440,13 @@ export function TodayAnimeDialog() {
                   disabled={picks.length === 0 || tooManyForGrid || making !== null}
                   onClick={() => void make(false)}
                 >
-                  {making ? 'Making…' : picks.length > 1 ? 'One grid poster' : 'Make poster'}
+                  {making
+                    ? 'Making…'
+                    : editing
+                      ? 'Update poster'
+                      : picks.length > 1
+                        ? 'One grid poster'
+                        : 'Make poster'}
                 </Button>
               </div>
             </div>

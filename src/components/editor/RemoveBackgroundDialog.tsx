@@ -199,7 +199,7 @@ export function RemoveBackgroundDialog() {
       const base = (picture.file?.name ?? 'picture').replace(/\.[^.]+$/, '');
       const file = new File([blob], `${base}-cutout.png`, { type: 'image/png' });
       // Same shape, so the crop and zoom (fractions of the picture) still fit.
-      putBack(target, picture, file, result.width, result.height);
+      await putBack(target, picture, file, result.width, result.height);
       useUiStore.getState().showToast('Background removed', 'success');
       close();
     } catch {

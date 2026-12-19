@@ -160,7 +160,7 @@ export function UpscaleDialog() {
       const file = new File([blob], `${base}-${scale}x.${jpeg ? 'jpg' : 'png'}`, {
         type: jpeg ? 'image/jpeg' : 'image/png',
       });
-      putBack(target, picture, file, result.width, result.height);
+      await putBack(target, picture, file, result.width, result.height);
       useUiStore.getState().showToast('Upscaled', 'success');
       close();
     } catch {

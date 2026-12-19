@@ -1,3 +1,4 @@
+import { recutCopies } from '@/store/characterFront';
 import { useEditorStore } from '@/store/useEditorStore';
 import type { ObjectRemoveTarget } from '@/store/useUiStore';
 import type { CellMedia, StickerElement } from '@/types';
@@ -15,8 +16,11 @@ export function usePictureTarget(target: ObjectRemoveTarget | null) {
   });
 }
 
-/** Puts an edited copy of the picture back in its place (one undo step). */
-export function putBack(
+/**
+ * Puts an edited copy of the picture back in its place (one undo step). A character kept
+ * in front of the picture is cut again from the edited one, so it matches.
+ */
+export async function putBack(
   target: ObjectRemoveTarget,
   picture: StickerElement | CellMedia,
   file: File,
@@ -24,11 +28,20 @@ export function putBack(
   h: number,
 ) {
   const src = URL.createObjectURL(file);
-  const store = useEditorStore.getState();
+  const recut = await recutCopies([{ link: target, src }]);
   // Same shape as before, so crops and zoom (fractions of the picture) still fit.
   if (target.kind === 'element') {
-    store.updateElement(target.id, { src, file, naturalWidth: w, naturalHeight: h });
+    useEditorStore.setState((s) => ({
+      elements: recut(
+        s.elements.map((el) =>
+          el.id === target.id && el.type === 'sticker'
+            ? { ...el, src, file, naturalWidth: w, naturalHeight: h }
+            : el,
+        ),
+      ),
+    }));
   } else if ('kind' in picture && picture.kind === 'image') {
+    const store = useEditorStore.getState();
     store.replaceItem(target.index, target.itemId, {
       ...picture,
       src,
@@ -37,6 +50,8 @@ export function putBack(
       naturalWidth: w,
       naturalHeight: h,
     });
+    // Right after, so both are one undo step.
+    useEditorStore.setState((s) => ({ elements: recut(s.elements) }));
   }
 }
 
@@ -80,14 +95,15 @@ export function listDesignPictures(): DesignPicture[] {
 }
 
 /** Puts several edited pictures back at once: one undo step for all of them. */
-export function putBackMany(
+export async function putBackMany(
   edits: { target: ObjectRemoveTarget; file: File; w: number; h: number }[],
 ) {
+  const placed = edits.map((edit) => ({ ...edit, src: URL.createObjectURL(edit.file) }));
+  const recut = await recutCopies(placed.map(({ target, src }) => ({ link: target, src })));
   const s = useEditorStore.getState();
   let cells = s.cells;
   let elements = s.elements;
-  for (const { target, file, w, h } of edits) {
-    const src = URL.createObjectURL(file);
+  for (const { target, file, w, h, src } of placed) {
     if (target.kind === 'element') {
       elements = elements.map((el) =>
         el.id === target.id && el.type === 'sticker'
@@ -107,5 +123,5 @@ export function putBackMany(
       };
     }
   }
-  useEditorStore.setState({ cells, elements });
+  useEditorStore.setState({ cells, elements: recut(elements) });
 }
