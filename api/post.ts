@@ -129,8 +129,8 @@ function pickVideo(
   return (fits ?? mp4s[mp4s.length - 1])?.url ?? null;
 }
 
-/** The post, or null if it doesn't exist or isn't public. */
-export async function fetchPost(id: string): Promise<PostData | null> {
+/** The post from X's embed data, or null if it doesn't exist or isn't public. */
+async function fetchFromEmbed(id: string): Promise<PostData | null> {
   const response = await fetch(
     `https://cdn.syndication.twimg.com/tweet-result?id=${id}&token=${embedToken(id)}&lang=en`,
     { headers: { accept: 'application/json' } },
@@ -170,6 +170,110 @@ export async function fetchPost(id: string): Promise<PostData | null> {
         }
       : null,
   };
+}
+
+interface FxVerification {
+  verified?: boolean;
+  type?: string | null;
+}
+
+interface FxPost {
+  id?: string;
+  url?: string;
+  text?: string;
+  created_at?: string;
+  likes?: number;
+  replies?: number;
+  author?: {
+    name?: string;
+    screen_name?: string;
+    avatar_url?: string;
+    verification?: FxVerification;
+  };
+  media?: {
+    all?: Array<{
+      type?: string;
+      url?: string;
+      thumbnail_url?: string;
+      width?: number;
+      height?: number;
+      variants?: Array<{ content_type?: string; url?: string; bitrate?: number }>;
+    }>;
+  };
+}
+
+/** The verified badge from FxTwitter's "individual" / "business" / "government". */
+function fxVerified(verification: FxVerification | undefined): PostData['verified'] {
+  if (!verification?.verified) return 'none';
+  const type = (verification.type ?? '').toLowerCase();
+  if (type === 'business') return 'gold';
+  if (type === 'government') return 'gray';
+  return 'blue';
+}
+
+/** A post in FxTwitter's shape as a card's data. Null if it has no author. */
+export function postFromFx(raw: FxPost, id: string): PostData | null {
+  const author = raw.author;
+  if (!author) return null;
+  const handle = author.screen_name ?? '';
+  const first = raw.media?.all?.[0];
+  const moving = first?.type === 'video' || first?.type === 'gif';
+  const picture = moving ? first?.thumbnail_url : first?.url;
+  return {
+    id: raw.id ?? id,
+    url: `https://x.com/${handle}/status/${raw.id ?? id}`,
+    name: author.name ?? '',
+    handle,
+    verified: fxVerified(author.verification),
+    avatar: author.avatar_url?.replace(/_(normal|200x200)(\.\w+)$/, '_400x400$2') ?? null,
+    text: decodeEntities(raw.text ?? '').trim(),
+    createdAt: raw.created_at ?? '',
+    likes: raw.likes ?? 0,
+    replies: raw.replies ?? 0,
+    media:
+      first && picture
+        ? {
+            url: picture,
+            width: first.width ?? 0,
+            height: first.height ?? 0,
+            video: moving,
+            videoUrl: moving ? pickVideo(first.variants) : null,
+            gif: first.type === 'gif',
+          }
+        : null,
+  };
+}
+
+/**
+ * The post from FxTwitter (api.fxtwitter.com, a free open-source embed service), used
+ * when X's embed data refuses. Null if it doesn't exist or isn't public.
+ */
+async function fetchFromFx(id: string): Promise<PostData | null> {
+  const response = await fetch(`https://api.fxtwitter.com/status/${id}`, {
+    headers: { accept: 'application/json', 'user-agent': 'komakit-post-card' },
+  });
+  if (response.status === 404 || response.status === 401) return null;
+  if (!response.ok) throw new Error(`FxTwitter answered ${response.status}`);
+  // A post it can't find comes back as its HTML home page.
+  const body = (await response.json().catch(() => null)) as {
+    code?: number;
+    tweet?: FxPost;
+  } | null;
+  if (!body) throw new Error('FxTwitter gave no data');
+  if (body.code === 404 || body.code === 401 || !body.tweet) return null;
+  return postFromFx(body.tweet, id);
+}
+
+/**
+ * The post, or null if it doesn't exist or isn't public. X's own embed data first;
+ * when X refuses (it answers 403 for every post since late 2026), FxTwitter.
+ */
+export async function fetchPost(id: string): Promise<PostData | null> {
+  try {
+    return await fetchFromEmbed(id);
+  } catch {
+    return await fetchFromFx(id);
+  }
 }
 
 const json = (body: unknown, status: number, cache = 'no-store') =>

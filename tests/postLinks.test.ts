@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePostId } from '../api/post';
+import { parsePostId, postFromFx } from '../api/post';
 import { findPostLink, isPostLink } from '@/utils/postImport';
 
 describe('parsePostId', () => {
@@ -51,5 +51,88 @@ describe('findPostLink', () => {
 
   it('is null when there is none', () => {
     expect(findPostLink('no link here')).toBeNull();
+  });
+});
+
+describe('postFromFx', () => {
+  it('turns an FxTwitter video post into card data', () => {
+    const post = postFromFx(
+      {
+        id: '2134159404102799366',
+        text: 'If Doom wasn&#39;t Tony&#39;s variant\n#AvengersDoomsday ',
+        created_at: 'Sat Dec 19 05:30:27 +0000 2026',
+        likes: 12,
+        replies: 3,
+        author: {
+          name: 'Aniverse',
+          screen_name: 'Aniverse_007',
+          avatar_url: 'https://pbs.twimg.com/profile_images/1/a_200x200.jpg',
+          verification: { verified: true, type: 'business' },
+        },
+        media: {
+          all: [
+            {
+              type: 'video',
+              url: 'https://video.twimg.com/v/vid/avc1/1280x720/hd.mp4',
+              thumbnail_url: 'https://pbs.twimg.com/thumb.jpg',
+              width: 1280,
+              height: 720,
+              variants: [
+                { content_type: 'application/x-mpegURL', url: 'https://video.twimg.com/pl.m3u8' },
+                {
+                  content_type: 'video/mp4',
+                  bitrate: 256000,
+                  url: 'https://video.twimg.com/v/vid/avc1/480x270/lo.mp4',
+                },
+                {
+                  content_type: 'video/mp4',
+                  bitrate: 2176000,
+                  url: 'https://video.twimg.com/v/vid/avc1/1280x720/hd.mp4',
+                },
+                {
+                  content_type: 'video/mp4',
+                  bitrate: 9000000,
+                  url: 'https://video.twimg.com/v/vid/avc1/1920x1080/fhd.mp4',
+                },
+              ],
+            },
+          ],
+        },
+      },
+      '2134159404102799366',
+    );
+    expect(post).toMatchObject({
+      url: 'https://x.com/Aniverse_007/status/2134159404102799366',
+      name: 'Aniverse',
+      handle: 'Aniverse_007',
+      verified: 'gold',
+      avatar: 'https://pbs.twimg.com/profile_images/1/a_400x400.jpg',
+      text: "If Doom wasn't Tony's variant\n#AvengersDoomsday",
+      likes: 12,
+      replies: 3,
+      media: {
+        url: 'https://pbs.twimg.com/thumb.jpg',
+        video: true,
+        gif: false,
+        videoUrl: 'https://video.twimg.com/v/vid/avc1/1280x720/hd.mp4',
+      },
+    });
+  });
+
+  it('keeps a photo as the picture and needs an author', () => {
+    const photo = postFromFx(
+      {
+        author: { screen_name: 'a' },
+        media: { all: [{ type: 'photo', url: 'https://pbs.twimg.com/media/p.jpg' }] },
+      },
+      '5',
+    );
+    expect(photo?.media).toMatchObject({
+      url: 'https://pbs.twimg.com/media/p.jpg',
+      video: false,
+      videoUrl: null,
+    });
+    expect(photo?.verified).toBe('none');
+    expect(postFromFx({}, '5')).toBeNull();
   });
 });
