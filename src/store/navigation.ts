@@ -31,7 +31,8 @@ export function goHome(): void {
   useUiStore.getState().setHome(true);
 }
 
-const designStarted = () => {
+/** True when the open design has pictures or texts (starting anew would clear them). */
+export const designStarted = () => {
   const s = useEditorStore.getState();
   return Object.keys(s.cells).length > 0 || s.elements.length > 0;
 };

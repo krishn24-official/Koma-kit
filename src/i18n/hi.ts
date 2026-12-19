@@ -511,4 +511,8 @@ export const HINDI: Readonly<Record<string, string>> = {
   Reel: 'रील',
   Post: 'पोस्ट',
   Square: 'चौकोर',
+  'Add the card to my design instead': 'इसके बजाय कार्ड को मेरे डिज़ाइन में जोड़ें',
+  'Headline (optional)': 'हेडलाइन (वैकल्पिक)',
+  'e.g. THOR': 'जैसे THOR',
+  'Post’s picture behind, blurred': 'पीछे पोस्ट की तस्वीर, धुंधली',
 };

@@ -1,35 +1,49 @@
-import { ClipboardPaste, MessageSquareQuote, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { ClipboardPaste, MessageSquareQuote, Plus, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Toggle } from '@/components/ui/Toggle';
 import { ToolDialog } from '@/components/ui/ToolDialog';
 import { createPost } from '@/constants/elements';
-import { fromPreset, getCanvasPreset } from '@/constants/canvasSizes';
-import { getPreset } from '@/constants/layouts';
 import { useT } from '@/i18n';
-import { openEditor, startNewDesign } from '@/store/navigation';
-import { canReadClipboardText } from '@/store/postActions';
+import { designStarted, openEditor, startNewDesign } from '@/store/navigation';
+import { canReadClipboardText, fillPostDesign, type PostShape } from '@/store/postActions';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
+import type { PostElement } from '@/types';
 import { findPostLink, importPost } from '@/utils/postImport';
 
-type Shape = 'story' | 'ig-post' | 'ig-square';
-
 /**
- * "Video from an X post": paste a post's link, pick a shape, and a new design opens
- * with the post card (its text, picture or clip, and likes) ready to style and download.
+ * "Video from an X post": paste a post's link (or share it from the X app), pick a shape,
+ * add a headline if you like, and a new design opens with the post card (its text,
+ * picture or video, views and likes) over its own picture, blurred. Or add the card to
+ * the design that's open.
  */
 export function XPostDialog() {
   const t = useT();
   const open = useUiStore((s) => s.xPost);
+  const sharedLink = useUiStore((s) => s.xPostLink);
   const close = () => useUiStore.getState().setXPost(false);
   const [link, setLink] = useState('');
-  const [shape, setShape] = useState<Shape>('story');
+  const [shape, setShape] = useState<PostShape>('story');
+  const [headline, setHeadline] = useState('');
+  const [blurBackground, setBlurBackground] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [canPaste] = useState(canReadClipboardText);
+  const [started, setStarted] = useState(designStarted);
   const found = findPostLink(link);
+
+  // Each time it opens: whether there's a design to add to, and the shared link if any.
+  useEffect(() => {
+    if (!open) return;
+    setStarted(designStarted());
+    if (sharedLink) {
+      setLink(sharedLink);
+      setError(null);
+    }
+  }, [open, sharedLink]);
 
   const paste = async () => {
     try {
@@ -43,41 +57,50 @@ export function XPostDialog() {
     }
   };
 
-  const make = async () => {
+  /** Imports the post, then `putIn` puts it in. Errors stay in the window. */
+  const run = async (putIn: (patch: Partial<PostElement>) => void) => {
     if (!found || busy) return;
     setBusy(true);
     setError(null);
     try {
       // Imported first: a wrong link or a missing post keeps the current design.
       const { patch, warning } = await importPost(found);
-      const preset = getCanvasPreset(shape)!;
-      startNewDesign(() => {
-        const editor = useEditorStore.getState();
-        editor.setCanvasSize(fromPreset(preset));
-        // One box behind the card (add a picture or colour to it), no grid lines.
-        const single = getPreset('single');
-        useEditorStore.setState((s) => ({
-          layoutRoot: single.root,
-          presetId: single.id,
-          style: { ...s.style, gap: 0, padding: 0, radius: 0 },
-        }));
-        editor.addElement(createPost(patch));
-        setLink('');
-        close();
-        openEditor('elements');
+      putIn(patch);
+      if (!useUiStore.getState().xPost) {
         useUiStore
           .getState()
           .showToast(
             warning ?? (patch.clip ? t('Post added with its video') : t('Post added')),
             warning ? 'info' : 'success',
           );
-      });
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : t("Couldn't import that post"));
     } finally {
       setBusy(false);
     }
   };
+
+  const done = () => {
+    setLink('');
+    setHeadline('');
+    close();
+    openEditor('elements');
+  };
+
+  const make = () =>
+    run((patch) =>
+      startNewDesign(() => {
+        fillPostDesign(patch, { shape, headline, blurBackground });
+        done();
+      }),
+    );
+
+  const addToDesign = () =>
+    run((patch) => {
+      useEditorStore.getState().addElement(createPost(patch));
+      done();
+    });
 
   if (!open) return null;
 
@@ -89,16 +112,29 @@ export function XPostDialog() {
       busy={busy}
       onClose={close}
       footer={
-        <Button
-          variant="primary"
-          size="lg"
-          fullWidth
-          icon={<Sparkles />}
-          disabled={!found || busy}
-          onClick={() => void make()}
-        >
-          {busy ? t('Getting the post…') : t('Make it')}
-        </Button>
+        <>
+          <Button
+            variant="primary"
+            size="lg"
+            fullWidth
+            icon={<Sparkles />}
+            disabled={!found || busy}
+            onClick={() => void make()}
+          >
+            {busy ? t('Getting the post…') : t('Make it')}
+          </Button>
+          {started && (
+            <Button
+              size="sm"
+              fullWidth
+              icon={<Plus />}
+              disabled={!found || busy}
+              onClick={() => void addToDesign()}
+            >
+              {t('Add the card to my design instead')}
+            </Button>
+          )}
+        </>
       }
     >
       <p className="text-sm text-neutral-400">
@@ -154,6 +190,22 @@ export function XPostDialog() {
         ]}
         value={shape}
         onChange={setShape}
+      />
+      <Field label={t('Headline (optional)')}>
+        {(id) => (
+          <TextInput
+            id={id}
+            maxLength={40}
+            placeholder={t('e.g. THOR')}
+            value={headline}
+            onChange={(e) => setHeadline(e.target.value)}
+          />
+        )}
+      </Field>
+      <Toggle
+        label={t('Post’s picture behind, blurred')}
+        checked={blurBackground}
+        onChange={setBlurBackground}
       />
     </ToolDialog>
   );
