@@ -20,6 +20,9 @@ export interface PostData {
   createdAt: string;
   likes: number;
   replies: number;
+  /** Null where the source doesn't say (X's embed data has neither). */
+  reposts: number | null;
+  views: number | null;
   /** First picture, or a video's cover. */
   media: {
     /** The picture, or the clip's cover. */
@@ -156,6 +159,8 @@ async function fetchFromEmbed(id: string): Promise<PostData | null> {
     createdAt: raw.created_at ?? '',
     likes: raw.favorite_count ?? 0,
     replies: raw.conversation_count ?? 0,
+    reposts: null,
+    views: null,
     media: mediaUrl
       ? {
           url: mediaUrl.includes('/media/') ? `${mediaUrl}?name=large` : mediaUrl,
@@ -184,6 +189,8 @@ interface FxPost {
   created_at?: string;
   likes?: number;
   replies?: number;
+  retweets?: number;
+  views?: number | null;
   author?: {
     name?: string;
     screen_name?: string;
@@ -230,6 +237,8 @@ export function postFromFx(raw: FxPost, id: string): PostData | null {
     createdAt: raw.created_at ?? '',
     likes: raw.likes ?? 0,
     replies: raw.replies ?? 0,
+    reposts: typeof raw.retweets === 'number' ? raw.retweets : null,
+    views: typeof raw.views === 'number' ? raw.views : null,
     media:
       first && picture
         ? {

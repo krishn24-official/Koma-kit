@@ -26,6 +26,9 @@ interface PostData {
   createdAt: string;
   likes: number;
   replies: number;
+  /** Missing or null when the source doesn't say. */
+  reposts?: number | null;
+  views?: number | null;
   media: {
     url: string;
     width: number;
@@ -159,6 +162,9 @@ export async function importPost(link: string): Promise<ImportedPost> {
     date: Number.isNaN(created.getTime()) ? '' : formatPostDate(created),
     replies: compactNumber(post.replies),
     likes: compactNumber(post.likes),
+    // Only when known: an empty box hides views on the card.
+    ...(post.reposts != null ? { reposts: compactNumber(post.reposts) } : {}),
+    ...(post.views != null ? { views: compactNumber(post.views) } : {}),
     sourceUrl: post.url,
     clip: video.clip,
   };

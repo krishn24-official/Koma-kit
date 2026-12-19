@@ -253,8 +253,8 @@ export function PostFields({ post, update }: { post: PostElement; update: Update
             {importing ? 'Importing…' : 'Import post'}
           </Button>
           <p className="text-xs text-neutral-400">
-            Fills in the name, profile picture, text, picture, date, replies and likes. X doesn't
-            share views or reposts: type them below if you want them.
+            Fills in the name, profile picture, text, picture or video, date, views, replies,
+            reposts and likes. Any of them can be changed below.
           </p>
         </form>
       </PanelSection>

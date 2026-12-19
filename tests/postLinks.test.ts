@@ -63,6 +63,8 @@ describe('postFromFx', () => {
         created_at: 'Sat Dec 19 05:30:27 +0000 2026',
         likes: 12,
         replies: 3,
+        retweets: 4,
+        views: 325,
         author: {
           name: 'Aniverse',
           screen_name: 'Aniverse_007',
@@ -110,6 +112,8 @@ describe('postFromFx', () => {
       text: "If Doom wasn't Tony's variant\n#AvengersDoomsday",
       likes: 12,
       replies: 3,
+      reposts: 4,
+      views: 325,
       media: {
         url: 'https://pbs.twimg.com/thumb.jpg',
         video: true,
@@ -133,6 +137,8 @@ describe('postFromFx', () => {
       videoUrl: null,
     });
     expect(photo?.verified).toBe('none');
+    expect(photo?.views).toBeNull();
+    expect(photo?.reposts).toBeNull();
     expect(postFromFx({}, '5')).toBeNull();
   });
 });
