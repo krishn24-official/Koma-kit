@@ -21,7 +21,7 @@ export function MangaCollageSection() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <PanelSection title="Manga collage">
+    <PanelSection title="Manga collage" section="manga-collage">
       <div className="space-y-3">
         <p className="text-xs text-neutral-400">
           Random slanted panels with one big panel. Your first picture goes in the big one. Drag or

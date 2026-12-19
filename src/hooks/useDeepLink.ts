@@ -28,6 +28,10 @@ const PICTURE_TOOLS: Record<string, PictureTool> = {
   'remove-object': 'objectRemove',
   upscale: 'upscale',
   'manga-filter': 'manga',
+  'blur-bg': 'bgBlur',
+  'line-art': 'lineArt',
+  'poster-looks': 'posterLook',
+  'character-front': 'charFront',
 };
 
 /** What the phone's Share menu sends to the installed app (see manifest.webmanifest). */

@@ -68,9 +68,9 @@ export function tableItems(
   });
 }
 
-/** Rows the table shows. */
-export const tableShown = (items: TableItem[], look: GraphLook) =>
-  items.slice(0, Math.max(1, look.barsShown));
+/** Rows the table shows: the first `barsShown`, or a carousel slide's (see GraphData.slide). */
+export const tableShown = (items: TableItem[], look: GraphLook, slide?: GraphData['slide']) =>
+  slide ? items.slice(slide.from, slide.to) : items.slice(0, Math.max(1, look.barsShown));
 
 /**
  * A ranked list: place, picture, name with a thin bar of its size, number and place change.
@@ -85,19 +85,22 @@ export function drawTable(
   g: number,
   pictures?: GraphPictures,
 ) {
-  const items = tableShown(tableItems(data, look, pictures), look);
+  const all = tableItems(data, look, pictures);
+  const items = tableShown(all, look, data.slide);
   const n = items.length;
+  // A carousel slide carries on the places (11, 12…) and the bars' scale of the whole table.
+  const first = data.slide?.from ?? 0;
   const gap = n > 8 ? 8 : 12;
   const rowH = Math.min(130, (box.h - gap * (n - 1)) / n);
   const color = t.series[look.color % t.series.length]!;
   const focus = look.highlight.trim();
-  const max = Math.max(...items.map((it) => Math.abs(it.value)), 1);
+  const max = Math.max(...(data.slide ? all : items).map((it) => Math.abs(it.value)), 1);
   const rankSize = clamp(rowH * 0.36, 18, 44);
   const nameSize = clamp(rowH * 0.28, 16, 34);
   const valueSize = clamp(rowH * 0.28, 16, 34);
   const moveSize = valueSize * 0.78;
   ctx.font = sans(800, rankSize);
-  const rankW = ctx.measureText(String(n)).width + 22;
+  const rankW = ctx.measureText(String(first + n)).width + 22;
   ctx.font = sans(700, valueSize);
   const valueW = look.showValues
     ? Math.max(...items.map((it) => ctx.measureText(formatValue(it.value, look)).width)) + 24
@@ -130,10 +133,10 @@ export function drawTable(
 
     let x = box.x + pad;
     ctx.font = sans(800, rankSize);
-    ctx.fillStyle = i < 3 && !dim ? t.ink : t.ink2;
+    ctx.fillStyle = first + i < 3 && !dim ? t.ink : t.ink2;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(i + 1), x + (rankW - 22) / 2, mid);
+    ctx.fillText(String(first + i + 1), x + (rankW - 22) / 2, mid);
     x += rankW;
     if (picH) {
       if (it.image) picture(ctx, it.image, x, mid - picH / 2, picW, picH);

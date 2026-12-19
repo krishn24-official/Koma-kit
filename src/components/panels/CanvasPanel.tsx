@@ -64,7 +64,7 @@ export function CanvasPanel() {
           Crop for Reels and TikTok
         </Button>
       </PanelSection>
-      <div id="carousel-settings" className="scroll-mt-4">
+      <div data-section="carousel-settings" className="scroll-mt-4">
         <PanelSection title="Carousel & multi-picture posts">
           <SplitSection />
         </PanelSection>

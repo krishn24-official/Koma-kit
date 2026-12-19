@@ -304,15 +304,39 @@ export async function renderStill(
   at: number,
   motion = false,
 ): Promise<HTMLCanvasElement> {
+  let whole: HTMLCanvasElement | null = null;
+  await renderRegions(snapshot, scale, at, motion, [{ x: 0, y: 0, w: 1, h: 1 }], (canvas) => {
+    whole = canvas;
+    return true;
+  });
+  return whole!;
+}
+
+/** A part of the design, as fractions of its width and height. */
+export interface Region {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Renders parts of the design, each on its own canvas, with the pictures loaded once: a
+ * 20-slide carousel comes out slide by slide instead of as one picture 20 slides wide
+ * (too big for many phones). Each edge is rounded the same way, so neighbors meet
+ * exactly. `each` gets every canvas in turn; one it doesn't keep is freed when it returns.
+ */
+export async function renderRegions(
+  snapshot: TemplateSnapshot,
+  scale: number,
+  at: number,
+  motion: boolean,
+  regions: readonly Region[],
+  each: (canvas: HTMLCanvasElement, index: number) => void | boolean | Promise<void | boolean>,
+): Promise<void> {
   const time = at <= 0 ? buildEnd(snapshot) : at;
   const width = Math.round(snapshot.aspectRatio.width * scale);
   const height = Math.round(snapshot.aspectRatio.height * scale);
-
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas is not supported in this browser');
 
   const active = snapshot.layout.cells.flatMap((_, i) =>
     cellLayers(snapshot.cells[i], time).map((layer) => layer.item),
@@ -345,16 +369,27 @@ export async function renderStill(
     ]);
 
     clipFrames.forEach((video, key) => assets.stickers.set(key, video));
-    drawTemplate(
-      ctx,
-      snapshot,
-      { width, height },
-      time,
-      (item) => sources.get(item.id) ?? null,
-      assets,
-      motion,
-    );
-    return canvas;
+    for (const [index, region] of regions.entries()) {
+      const left = Math.round(region.x * width);
+      const top = Math.round(region.y * height);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round((region.x + region.w) * width) - left;
+      canvas.height = Math.round((region.y + region.h) * height) - top;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas is not supported in this browser');
+      ctx.translate(-left, -top);
+      drawTemplate(
+        ctx,
+        snapshot,
+        { width, height },
+        time,
+        (item) => sources.get(item.id) ?? null,
+        assets,
+        motion,
+      );
+      // `true`: the caller keeps the canvas (renderStill); otherwise it's freed (phones).
+      if ((await each(canvas, index)) !== true) canvas.width = canvas.height = 0;
+    }
   } finally {
     videos.forEach(releaseVideo);
   }

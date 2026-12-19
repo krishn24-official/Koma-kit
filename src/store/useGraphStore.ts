@@ -106,6 +106,8 @@ let loading: Promise<void> | null = null;
 
 interface GraphStore {
   active: boolean;
+  /** Download opens on this (the "Chart carousel" tool); read once. */
+  downloadAs: 'carousel' | null;
   /** The kept charts are read (until then the list is just the open one). */
   loaded: boolean;
   /** Every kept chart; the open one's data and look are `data` and `look`. */
@@ -252,6 +254,7 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
 
   return {
     active: false,
+    downloadAs: null,
     loaded: false,
     charts: [first],
     currentId: first.id,

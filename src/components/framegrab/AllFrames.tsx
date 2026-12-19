@@ -16,10 +16,14 @@ import { downloadBlob } from '@/utils/download';
 import type { FrameFormat } from '@/utils/frameSheet';
 import { MAX_SLIDES } from '@/utils/slideSplit';
 import { formatFrameTime, formatTime } from '@/utils/timeline';
+import type { SlideShape } from '@/types';
+import { FrameCarouselMaker } from './FrameCarouselMaker';
 import { FrameViewer } from './FrameViewer';
 
 /** Same as MAX_SHEET_FRAMES in frameSheet (that file loads only when needed). */
 const MAX_SHEET_FRAMES = 1500;
+/** Frames Make carousels takes at once: 10 carousels of 20. */
+const MAX_CAROUSEL_FRAMES = 200;
 /** Length of the part offered first, in seconds. */
 const FIRST_PART = 5;
 
@@ -54,7 +58,8 @@ const isAbort = (error: unknown) => error instanceof DOMException && error.name 
 
 /**
  * Every frame of a part of the clip, as small pictures: tap the ones to keep, then save
- * only those (at full size), share them or put them in the design's empty boxes.
+ * only those (at full size), share them, put them in the design's empty boxes, or make
+ * them into carousels (up to 20 a carousel, as many carousels as it takes).
  */
 export function AllFrames({ source, startAt }: { source: GrabSource; startAt: number }) {
   const fps = useFrameGrabStore((s) => s.fps);
@@ -205,21 +210,35 @@ export function AllFrames({ source, startAt }: { source: GrabSource; startAt: nu
     }
   };
 
-  const addCarousel = async () => {
+  /** The picked frames at full size, for Make carousels (null while it's closed). */
+  const [carouselFiles, setCarouselFiles] = useState<File[] | null>(null);
+
+  const openCarousels = async () => {
     if (work) return;
-    const picked = Math.min(count, MAX_SLIDES);
-    const files = await readPicked(picked);
+    const files = await readPicked(MAX_CAROUSEL_FRAMES);
     if (!files || files.length < 2) {
       if (files) showToast("Couldn't open those frames", 'error');
       return;
     }
-    const made = await makeFrameCarousel(files, { width: source.width, height: source.height });
+    if (count > MAX_CAROUSEL_FRAMES) {
+      showToast(`The first ${MAX_CAROUSEL_FRAMES} picked frames are used`, 'info');
+    }
+    setCarouselFiles(files);
+  };
+
+  const editCarousel = async (files: File[], shape: SlideShape) => {
+    const made = await makeFrameCarousel(
+      files,
+      { width: source.width, height: source.height },
+      shape,
+    );
     if (!made) {
       showToast("Couldn't open those frames", 'error');
       return;
     }
+    setCarouselFiles(null);
     openEditor();
-    showToast(carouselNote({ ...made, left: Math.max(0, count - picked) }), 'success');
+    showToast(carouselNote(made), 'success');
     useFrameGrabStore.getState().hide();
   };
 
@@ -237,6 +256,15 @@ export function AllFrames({ source, startAt }: { source: GrabSource; startAt: nu
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {carouselFiles && (
+        <FrameCarouselMaker
+          files={carouselFiles}
+          frame={{ width: source.width, height: source.height }}
+          baseName={baseName}
+          onEdit={(files, shape) => void editCarousel(files, shape)}
+          onClose={() => setCarouselFiles(null)}
+        />
+      )}
       {viewing !== null && frames[viewing] && (
         <FrameViewer
           file={source.file}
@@ -424,12 +452,14 @@ export function AllFrames({ source, startAt }: { source: GrabSource; startAt: nu
               <Button
                 icon={<GalleryHorizontal />}
                 disabled={count < 2}
-                onClick={() => void addCarousel()}
+                onClick={() => void openCarousels()}
                 className="basis-full"
               >
                 {count < 2
-                  ? 'Pick 2 or more for a carousel'
-                  : `Carousel of ${Math.min(count, MAX_SLIDES)}`}
+                  ? 'Pick 2 or more to make carousels'
+                  : count > MAX_SLIDES
+                    ? `Make ${Math.ceil(Math.min(count, MAX_CAROUSEL_FRAMES) / MAX_SLIDES)} carousels`
+                    : `Make a carousel of ${count}`}
               </Button>
             </div>
           </div>

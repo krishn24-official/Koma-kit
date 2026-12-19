@@ -30,7 +30,8 @@ export type SlideShape = '4:5' | '1:1' | '3:4';
 
 export type SlideSplit =
   | { platform: 'instagram'; slides: number; shape: SlideShape }
-  | { platform: 'x'; pictures: 2 | 3 | 4 };
+  /** 2–4: X's timeline grid; 5–20: a row of pictures of `shape` (default 1:1), swiped through. */
+  | { platform: 'x'; pictures: number; shape?: SlideShape };
 
 export interface CanvasPreset {
   id: string;

@@ -36,8 +36,20 @@ import {
   type LucideIcon,
   MessageSquareQuote,
   GalleryHorizontal,
+  GalleryHorizontalEnd,
+  Aperture,
+  PenLine,
+  Palette,
+  Layers2,
+  Camera,
+  Speech,
+  Music,
+  Play,
+  LayoutDashboard,
+  Presentation,
 } from 'lucide-react';
 import { openEditor, pickPicturesForNewDesign, startNewDesign } from '@/store/navigation';
+import type { PanelId } from '@/store/useUiStore';
 import { useChartStore } from '@/store/useChartStore';
 import { useFlipbookStore } from '@/store/useFlipbookStore';
 import { useFrameGrabStore } from '@/store/useFrameGrabStore';
@@ -95,13 +107,31 @@ export interface Tool {
   open: () => void;
   /** Opens on its own screen (the others are windows over the design editor). */
   screen?: boolean;
+  /** More words search finds it by ("slides swipe" for a carousel). */
+  keywords?: string;
 }
 
 const ui = () => useUiStore.getState();
 
 /**
+ * Opens the editor on `panel`, scrolled to a section (PanelSection's `section`). The
+ * panels are drawn twice (side panel and phone sheet): the one on screen is used.
+ */
+function openEditorAt(panel: PanelId, section: string) {
+  openEditor(panel);
+  // Once the tab is on screen.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() =>
+      [...document.querySelectorAll(`[data-section="${section}"]`)]
+        .find((el) => el.getClientRects().length > 0)
+        ?.scrollIntoView({ block: 'start' }),
+    ),
+  );
+}
+
+/**
  * "Carousel post": the design becomes one wide canvas cut into slides (an Instagram
- * carousel to start with; X's 2–4 pictures are a tap away), and the Size tab opens on
+ * carousel to start with; X's 2–20 pictures are a tap away), and the Size tab opens on
  * its settings. Nothing is cleared: Undo, or "One picture" there, turns it back.
  */
 function openCarousel() {
@@ -109,14 +139,19 @@ function openCarousel() {
   if (!editor.canvasSize.split) {
     editor.setCanvasSize(splitCanvasSize({ platform: 'instagram', slides: 3, shape: '4:5' }));
   }
-  openEditor('canvas');
-  // Once the tab is on screen.
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() =>
-      document.getElementById('carousel-settings')?.scrollIntoView({ block: 'start' }),
-    ),
-  );
+  openEditorAt('canvas', 'carousel-settings');
 }
+
+/** The chart maker, with Download open on Carousel. */
+async function openChartCarousel() {
+  await useGraphStore.getState().open();
+  useGraphStore.setState({ downloadAs: 'carousel' });
+  ui().setDownloadDialogOpen(true);
+}
+
+/** A picture tool on a picture: a new one, or one already in the design. */
+const pictureTool = (tool: Parameters<ReturnType<typeof ui>['setPictureToolStart']>[0]) => () =>
+  ui().setPictureToolStart(tool);
 
 export const TOOLS: readonly Tool[] = [
   // Posts
@@ -149,8 +184,48 @@ export const TOOLS: readonly Tool[] = [
     category: 'posts',
     icon: GalleryHorizontal,
     title: 'Carousel post',
-    text: 'One wide design cut into swipeable slides for Instagram, or the 2–4 pictures of an X post',
+    text: 'One wide design cut into up to 20 swipeable slides for Instagram or an X post',
     open: openCarousel,
+    keywords: 'slides swipe multiple pictures',
+  },
+  {
+    id: 'batch-posts',
+    category: 'posts',
+    icon: GalleryHorizontalEnd,
+    title: 'One post per picture',
+    text: 'Your design as a template: each picture you pick gets its own post',
+    open: () => {
+      openEditor();
+      ui().setBatchPosts(true);
+    },
+    keywords: 'batch many bulk series',
+  },
+  {
+    id: 'character-front',
+    category: 'posts',
+    icon: Layers2,
+    title: 'Character in front of text',
+    text: 'The thumbnail look: the character cut out and put over your title',
+    open: pictureTool('charFront'),
+    keywords: 'thumbnail behind title cut out',
+  },
+  {
+    id: 'manga-bubbles',
+    category: 'posts',
+    icon: Speech,
+    title: 'Speech bubbles & manga effects',
+    text: 'Bubbles, sound effects and action lines on your design',
+    open: () => openEditorAt('elements', 'manga-bubbles'),
+    keywords: 'speech bubble sfx comic',
+  },
+  {
+    id: 'manga-collage',
+    category: 'posts',
+    icon: LayoutDashboard,
+    title: 'Manga panel collage',
+    text: 'Your pictures in slanted manga panels',
+    open: () => openEditorAt('layout', 'manga-collage'),
+    keywords: 'panels comic layout',
   },
   {
     id: 'today-anime',
@@ -216,6 +291,7 @@ export const TOOLS: readonly Tool[] = [
     title: 'Video from an X post',
     text: 'Paste a post link: a reel or post with its text, video and likes',
     open: () => ui().setXPost(true),
+    keywords: 'twitter tweet reel',
   },
   {
     id: 'manga-video',
@@ -251,6 +327,46 @@ export const TOOLS: readonly Tool[] = [
     title: 'Video to frames',
     text: 'Every frame of a clip as photos: pick and save only the ones you want',
     open: () => void useFrameGrabStore.getState().show(undefined, 0, 'all'),
+    keywords: 'screenshots carousel slides',
+  },
+  {
+    id: 'grab-frames',
+    category: 'video',
+    icon: Camera,
+    title: 'Grab frames into my design',
+    text: 'Find the exact moments in a clip or episode: they go straight into your boxes',
+    open: () => {
+      openEditor();
+      void useFrameGrabStore.getState().show();
+    },
+    keywords: 'screenshot episode scene',
+  },
+  {
+    id: 'animate-poster',
+    category: 'video',
+    icon: Play,
+    title: 'Animate the poster',
+    text: 'Pictures and text come in one by one, as a video',
+    open: () => openEditorAt('elements', 'animate-poster'),
+    keywords: 'build up motion intro',
+  },
+  {
+    id: 'subtitles',
+    category: 'video',
+    icon: Subtitles,
+    title: 'Subtitles, slideshow & timed pictures',
+    text: 'Lines that show at the times you type, and pictures that change over time',
+    open: () => openEditorAt('elements', 'for-videos'),
+    keywords: 'captions srt lyrics',
+  },
+  {
+    id: 'sound',
+    category: 'video',
+    icon: Music,
+    title: 'Add music',
+    text: 'A song or sound under your video, trimmed and faded',
+    open: () => openEditorAt('elements', 'sound'),
+    keywords: 'audio song soundtrack',
   },
   {
     id: 'status',
@@ -279,6 +395,17 @@ export const TOOLS: readonly Tool[] = [
     text: 'Box office, views or any numbers as a chart, or a bar chart race video',
     open: () => void useGraphStore.getState().open(),
     screen: true,
+    keywords: 'box office collection graph',
+  },
+  {
+    id: 'chart-carousel',
+    category: 'charts',
+    icon: Presentation,
+    title: 'Chart carousel',
+    text: 'A long ranking or many days shared out over slides to swipe',
+    open: () => void openChartCarousel(),
+    screen: true,
+    keywords: 'slides instagram top 20 ranking',
   },
   {
     id: 'season-chart',
@@ -322,6 +449,45 @@ export const TOOLS: readonly Tool[] = [
     title: 'Manga filter',
     text: 'Turn a photo into black-and-white manga art',
     open: () => ui().setPictureToolStart('manga'),
+  },
+  {
+    id: 'blur-bg',
+    category: 'pictures',
+    icon: Aperture,
+    title: 'Blur background',
+    text: 'Keep the person sharp and blur what is behind them',
+    open: pictureTool('bgBlur'),
+    keywords: 'portrait bokeh',
+  },
+  {
+    id: 'line-art',
+    category: 'pictures',
+    icon: PenLine,
+    title: 'Line art & sketch',
+    text: 'A picture as ink lines or a pencil drawing',
+    open: pictureTool('lineArt'),
+    keywords: 'drawing pencil outline',
+  },
+  {
+    id: 'poster-looks',
+    category: 'pictures',
+    icon: Palette,
+    title: 'Poster looks',
+    text: 'Duotone, glitch or pixel art',
+    open: pictureTool('posterLook'),
+    keywords: 'filter effect retro',
+  },
+  {
+    id: 'batch-remove-bg',
+    category: 'pictures',
+    icon: Eraser,
+    title: 'Remove many backgrounds',
+    text: 'Cut out every picture in your design at once',
+    open: () => {
+      openEditor();
+      ui().setBatchCutout(true);
+    },
+    keywords: 'batch bulk cutout',
   },
   {
     id: 'sticker',

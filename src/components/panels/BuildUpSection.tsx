@@ -178,7 +178,7 @@ export function BuildUpSection() {
   };
 
   return (
-    <PanelSection title="Animate the poster">
+    <PanelSection title="Animate the poster" section="animate-poster">
       <div className="space-y-3">
         <p className="text-xs text-neutral-400">
           The poster starts empty, then each picture and text comes in and lands in its place, one

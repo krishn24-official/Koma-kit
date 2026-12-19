@@ -7,8 +7,8 @@ import { useUiStore } from '@/store/useUiStore';
 import { getExactScale } from '@/constants/canvasSizes';
 import type { ExportFormat, SlideSplit, VideoFormat } from '@/types';
 import { canvasToBlob, downloadBlob, sanitizeFileName } from '@/utils/download';
-import { renderStill } from '@/utils/renderToCanvas';
-import { cutIntoPieces } from '@/utils/slideSplit';
+import { renderRegions, renderStill } from '@/utils/renderToCanvas';
+import { splitPieces } from '@/utils/slideSplit';
 import { reshaped } from '@/utils/otherSizes';
 import { overallProgress, shapeFileName, VIDEO_SHAPES, type SizeChoice } from '@/utils/videoSizes';
 
@@ -119,22 +119,25 @@ export const getActiveSplit = () => {
 async function createSlideBlobs(format: 'png' | 'jpeg', split: SlideSplit): Promise<Blob[]> {
   const { canvasSize, exportOptions } = useEditorStore.getState();
   const time = usePlaybackStore.getState().currentTime;
-  const canvas = await renderStill(
+  const blobs: Blob[] = [];
+  // Slide by slide: 20 slides as one picture would be too big for many phones.
+  await renderRegions(
     getTemplateSnapshot(),
     getExactScale(canvasSize),
     time,
     time > 0,
+    splitPieces(split),
+    async (canvas) => {
+      blobs.push(
+        await canvasToBlob(
+          canvas,
+          EXPORT_MIME[format],
+          format === 'jpeg' ? exportOptions.quality : undefined,
+        ),
+      );
+    },
   );
-  try {
-    return await cutIntoPieces(
-      canvas,
-      split,
-      EXPORT_MIME[format],
-      format === 'jpeg' ? exportOptions.quality : undefined,
-    );
-  } finally {
-    canvas.width = canvas.height = 0; // free the memory right away (phones)
-  }
+  return blobs;
 }
 
 /** Keeps the phone screen on during long exports (where supported). */

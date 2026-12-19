@@ -131,6 +131,14 @@ export {
   withTotalColumn,
   type Collection,
 } from './graph/collections';
+export {
+  canSlide,
+  chartSlides,
+  MAX_CHART_SLIDES,
+  slideItemCount,
+  slideWindows,
+  type ChartSlide,
+} from './graph/slides';
 
 /** Loads a chart's pictures (kept loaded for the next drawing). */
 export async function loadGraphPictures(
@@ -177,7 +185,7 @@ export function growItems(data: GraphData, look: GraphLook): number {
   if (isSingle(look.type)) return 1;
   if (look.type === 'rank') return Math.max(1, rankItems(data, look, t).moments.length);
   if (look.type === 'map') return mapItems(data, look).length;
-  if (look.type === 'table') return tableShown(tableItems(data, look), look).length;
+  if (look.type === 'table') return tableShown(tableItems(data, look), look, data.slide).length;
   if (look.type === 'score') return scoreItems(data).length;
   if (look.type === 'verdict') return verdictItems(data, look).length;
   if (look.type === 'calendar') return calendarDays(data, look).length;
@@ -376,7 +384,10 @@ function drawChart(
   const bars = look.type === 'bar' || look.type === 'column';
   const behind = bars && layoutOf(p, look) === 'behind';
   // Behind: the first number column in front of the second (the rest aren't drawn).
-  if (behind) p.series = p.series.slice(0, 2);
+  if (behind) {
+    p.series = p.series.slice(0, 2);
+    if (p.whole) p.whole.series = p.whole.series.slice(0, 2);
+  }
   // Side by side or stacked only make sense for bars and columns.
   if (!bars && look.multi !== 'grouped') look = { ...look, multi: 'grouped' };
   const slices = pie
@@ -525,7 +536,7 @@ function drawChart(
         : pie || treemap
           ? slices.map((s) => s.label)
           : table
-            ? tableShown(tableItems(data, look), look)
+            ? tableShown(tableItems(data, look), look, data.slide)
                 .map((it) => it.label)
                 .reverse()
             : p.labels;

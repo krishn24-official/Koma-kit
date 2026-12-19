@@ -54,6 +54,11 @@ export interface GraphData {
   rows: GraphRow[];
   /** Set on a still chart's turned copy (see turned): its rows are the number columns. */
   turned?: boolean;
+  /**
+   * One slide of a carousel (see graph/slides): only the items along the bottom from
+   * `from` up to `to` are drawn, sorted, added up and scaled as in the whole chart.
+   */
+  slide?: { from: number; to: number };
 }
 
 export interface GraphLook {
@@ -546,6 +551,8 @@ export interface Prepared {
   series: Series[];
   /** Place of the highlighted item, or -1. */
   focus: number;
+  /** On a carousel slide: the whole chart, so every slide uses the same scale. */
+  whole?: Prepared;
 }
 
 /**
@@ -570,6 +577,7 @@ export function stillAcross(data: GraphData, look: Pick<GraphLook, 'across'>): A
 export function turned(data: GraphData): GraphData {
   return {
     turned: true,
+    ...(data.slide ? { slide: data.slide } : {}),
     series: data.rows.map((r, i) => r.label.trim() || `Row ${i + 1}`),
     rows: data.series.slice(0, MAX_ROWS).map((name, j) => ({
       id: `column-${j}`,
@@ -627,7 +635,7 @@ export function prepare(
   const focus = look.highlight.trim()
     ? rows.findIndex((r) => r.label === look.highlight.trim())
     : -1;
-  return {
+  const whole: Prepared = {
     labels: rows.map((r) => r.label),
     images: rows.map((r) => r.image),
     itemColors: rows.map((r) =>
@@ -644,6 +652,20 @@ export function prepare(
       total: totals[i]!,
       typed: rows.map((r) => r.typed[i] ?? null),
     })),
+  };
+  return data.slide ? slideOf(whole, data.slide) : whole;
+}
+
+/** The items of one carousel slide; totals stay the whole chart's. */
+function slideOf(whole: Prepared, { from, to }: { from: number; to: number }): Prepared {
+  const cut = <T>(list: T[]) => list.slice(from, to);
+  return {
+    labels: cut(whole.labels),
+    images: cut(whole.images),
+    itemColors: cut(whole.itemColors),
+    focus: whole.focus >= from && whole.focus < to ? whole.focus - from : -1,
+    series: whole.series.map((s) => ({ ...s, values: cut(s.values), typed: cut(s.typed) })),
+    whole,
   };
 }
 
