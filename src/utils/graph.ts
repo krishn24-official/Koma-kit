@@ -122,6 +122,15 @@ export {
 export { loadWorld, unplacedNames } from './graph/map';
 export { raceDuration, raceStepAt, raceSteps } from './graph/race';
 export { verdictOf } from './graph/verdict';
+export {
+  changeText,
+  collections,
+  collectionsText,
+  daysAreColumns,
+  isTotalColumn,
+  withTotalColumn,
+  type Collection,
+} from './graph/collections';
 
 /** Loads a chart's pictures (kept loaded for the next drawing). */
 export async function loadGraphPictures(

@@ -13,6 +13,8 @@ import {
   type GraphData,
   type GraphLook,
   type GraphRow,
+  unitScale,
+  withTotalColumn,
 } from '@/utils/graph';
 import { cleanData, cleanLook } from '@/utils/graphLook';
 import { starterById } from '@/utils/graphStarters';
@@ -139,6 +141,8 @@ interface GraphStore {
   updateLook: (patch: Partial<GraphLook>) => void;
   setSeriesName: (index: number, name: string) => void;
   addSeries: () => void;
+  /** Adds a "Total" number column: each row's days added up (see withTotalColumn). */
+  addTotalColumn: () => void;
   removeSeries: (index: number) => void;
   addRow: () => void;
   setLabel: (rowId: string, label: string) => void;
@@ -370,6 +374,11 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
               series: [...d.series, `Series ${d.series.length + 1}`],
               rows: d.rows.map((r) => ({ ...r, values: [...r.values, ''] })),
             },
+      ),
+
+    addTotalColumn: () =>
+      changeData((d) =>
+        d.series.length >= MAX_COLUMNS ? d : withTotalColumn(d, unitScale(get().look)),
       ),
 
     removeSeries: (index) =>
