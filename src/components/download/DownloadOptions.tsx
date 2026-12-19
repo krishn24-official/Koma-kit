@@ -1,5 +1,5 @@
 import { Copy, Download, Share2, Smile } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useUiStore } from '@/store/useUiStore';
 import { Button } from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
@@ -35,6 +35,7 @@ import { describeSplit, splitPieces } from '@/utils/slideSplit';
 import { formatTime } from '@/utils/timeline';
 import { videoSize } from '@/utils/videoSize';
 import { matchingShape, orderedShapes, type SizeChoice } from '@/utils/videoSizes';
+import { DesignPostText } from './DesignPostText';
 import { OtherSizes } from './OtherSizes';
 
 /** "each 1080×1350" for the slides of a split. */
@@ -130,6 +131,10 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
   // A carousel canvas downloads as its slides (pictures only).
   const split = canvasSize.split ?? null;
   const pieces = split && !isVideo && !options.keepWhole ? splitPieces(split).length : 0;
+  const slideRegions = useMemo(
+    () => (split && pieces > 0 ? splitPieces(split) : null),
+    [split, pieces],
+  );
   // Video sizes: the design's own shape (named after the standard shape it matches, if
   // any), and other shapes made from it too.
   const ownShape = matchingShape(canvasSize.width, canvasSize.height);
@@ -416,10 +421,19 @@ export function DownloadOptions({ onDone }: DownloadOptionsProps) {
       </div>
 
       {isVideo && (
-        <Button icon={<Download />} loading={busy === 'download'} onClick={() => void downloadCover()}>
+        <Button
+          icon={<Download />}
+          loading={busy === 'download'}
+          onClick={() => void downloadCover()}
+        >
           Save this frame as the cover
         </Button>
       )}
+      <DesignPostText
+        regions={slideRegions}
+        at={!isVideo && hasTimeline ? currentTime : null}
+        itemName={split?.platform === 'x' ? 'Picture' : 'Slide'}
+      />
       {!isVideo && pieces === 0 && <OtherSizes format={format === 'jpeg' ? 'jpeg' : 'png'} />}
       {!isVideo && pieces === 0 && <MakeSticker onDone={onDone} />}
     </div>

@@ -1,5 +1,6 @@
 import { Download, LayoutGrid, Share2 } from 'lucide-react';
 import { useState } from 'react';
+import { PostTextBox } from '@/components/download/PostTextBox';
 import { Button } from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
@@ -8,6 +9,7 @@ import { usePaste } from '@/hooks/usePaste';
 import { useTierStore } from '@/store/useTierStore';
 import { useUiStore } from '@/store/useUiStore';
 import { canvasToBlob, downloadBlob, sanitizeFileName } from '@/utils/download';
+import { tierAltText, tierPostText } from '@/utils/listText';
 import { renderTierList } from '@/utils/tierList';
 
 type Format = 'png' | 'jpeg';
@@ -119,6 +121,25 @@ export function TierDownloadOptions({ onDone }: { onDone: () => void }) {
       >
         Use in design
       </Button>
+      <TierPostText />
     </div>
+  );
+}
+
+/** Caption and alt text made from the tier list's rows. */
+function TierPostText() {
+  const [text] = useState(() => {
+    const { rows, items, look } = useTierStore.getState();
+    return { post: tierPostText(rows, items, look), alt: tierAltText(rows, items, look) };
+  });
+  return (
+    <PostTextBox
+      post={text.post}
+      alts={[text.alt]}
+      hashtagsKey="koma-tier-hashtags"
+      hashtagsHint="Hashtags, kept for next time: #anime #tierlist"
+      madeFrom="the tier list's rows and names"
+      complete
+    />
   );
 }

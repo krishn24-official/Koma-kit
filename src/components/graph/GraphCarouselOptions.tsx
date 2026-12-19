@@ -17,6 +17,7 @@ import {
   SHAPE_HEIGHT,
   slideItemCount,
 } from '@/utils/graph';
+import { GraphPostText } from './GraphPostText';
 
 type Format = 'png' | 'jpeg';
 const FORMATS = [
@@ -190,6 +191,7 @@ export function GraphCarouselOptions({ onDone }: { onDone: () => void }) {
         Share sends them in order straight to Instagram or X on a phone. Pick them in the same order
         when you post.
       </p>
+      <GraphPostText slides={slides} />
     </div>
   );
 }

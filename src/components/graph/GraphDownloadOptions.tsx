@@ -53,7 +53,7 @@ export function GraphDownloadOptions({ onDone }: { onDone: () => void }) {
       ) : (
         <PictureOptions onDone={onDone} />
       )}
-      <GraphPostText />
+      {(race || kind !== 'carousel') && <GraphPostText />}
     </div>
   );
 }
