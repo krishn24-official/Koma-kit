@@ -45,6 +45,8 @@ export function GraphDayTotals() {
   const hasTotal = data.series.some(isTotalColumn);
   const timeline = isTimeline(look.type) || look.type === 'rank';
   const canAddTotal = columns && !hasTotal && !timeline && data.series.length < MAX_COLUMNS;
+  // Charts that draw a total line under the title.
+  const canShowTotals = ['bar', 'column', 'line', 'versus'].includes(look.type);
   const canAddUp =
     !isSingle(look.type) &&
     !['pie', 'donut', 'treemap', 'table', 'score', 'verdict', 'calendar', 'rank', 'map'].includes(
@@ -76,6 +78,25 @@ export function GraphDayTotals() {
           label="Show the total so far on the chart"
           checked={look.cumulative}
           onChange={(cumulative) => useGraphStore.getState().updateLook({ cumulative })}
+        />
+      )}
+      {canShowTotals && (
+        <Toggle
+          label={
+            columns && list.length > 1
+              ? "Each movie's total under the title"
+              : 'Total under the title'
+          }
+          checked={look.showTotal && (!columns || look.totalBy === 'items')}
+          onChange={(on) =>
+            useGraphStore
+              .getState()
+              .updateLook(
+                on
+                  ? { showTotal: true, ...(columns ? { totalBy: 'items' as const } : {}) }
+                  : { showTotal: false },
+              )
+          }
         />
       )}
       {canAddUp && look.cumulative && (

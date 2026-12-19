@@ -47,6 +47,7 @@ const CHOICES: Partial<Record<keyof GraphLook, readonly string[]>> = {
   countStyle: ['count', 'roll', 'flip'],
   multi: ['grouped', 'stacked', 'behind'],
   across: ['auto', 'rows', 'columns'],
+  totalBy: ['colors', 'items'],
 };
 
 /** Numbers kept within [min, max]. */

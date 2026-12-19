@@ -131,6 +131,11 @@ export interface GraphLook {
   showChange: boolean;
   /** A total line under the title. */
   showTotal: boolean;
+  /**
+   * With several number columns: the total of each color (each number column, e.g. Day 1,
+   * Day 2), or of each item along the bottom (each movie, its days added up).
+   */
+  totalBy: 'colors' | 'items';
   /** Numbers add up as they go: daily numbers become a running total. */
   cumulative: boolean;
   /** Name of the item drawn in color, the rest gray; '' for none. */
@@ -362,6 +367,7 @@ export const DEFAULT_LOOK: GraphLook = {
   across: 'auto',
   showChange: false,
   showTotal: false,
+  totalBy: 'colors',
   cumulative: false,
   highlight: '',
   note: '',

@@ -1085,6 +1085,36 @@ export function GraphChartPanel() {
               onChange={(showTotal) => update({ showTotal })}
             />
           )}
+          {look.showTotal &&
+            !pie &&
+            !race &&
+            !counter &&
+            !table &&
+            !verdict &&
+            !rank &&
+            !score &&
+            colorsShown > 1 && (
+              <div>
+                <p className="mb-1.5 text-sm text-neutral-300">Totals for</p>
+                <SegmentedControl
+                  ariaLabel="Totals for"
+                  options={[
+                    {
+                      value: 'colors',
+                      label: 'Each color',
+                      hint: across === 'columns' ? rowNames : columnNames,
+                    },
+                    {
+                      value: 'items',
+                      label: 'Each item',
+                      hint: across === 'columns' ? columnNames : rowNames,
+                    },
+                  ]}
+                  value={look.totalBy}
+                  onChange={(totalBy) => update({ totalBy })}
+                />
+              </div>
+            )}
           {(counter || (look.showTotal && !race && !table && !verdict && !rank)) && (
             <div>
               <p className="mb-1.5 text-sm text-neutral-300">

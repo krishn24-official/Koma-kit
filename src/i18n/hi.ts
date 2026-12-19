@@ -515,4 +515,7 @@ export const HINDI: Readonly<Record<string, string>> = {
   'Headline (optional)': 'हेडलाइन (वैकल्पिक)',
   'e.g. THOR': 'जैसे THOR',
   'Post’s picture behind, blurred': 'पीछे पोस्ट की तस्वीर, धुंधली',
+  'Carousel post': 'कैरोसेल पोस्ट',
+  'One wide design cut into swipeable slides for Instagram, or the 2–4 pictures of an X post':
+    'एक चौड़ा डिज़ाइन, Instagram के लिए स्वाइप होने वाली स्लाइड्स में कटा हुआ, या X पोस्ट की 2–4 तस्वीरें',
 };
