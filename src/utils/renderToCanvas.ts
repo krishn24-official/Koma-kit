@@ -44,6 +44,7 @@ import {
 } from './pictureEffects';
 import { strokeShapeBorder } from './stickerShape';
 import { cellLayers, getTimelineDuration, getVideoLocalTime, postClipTiming } from './timeline';
+import { postPictures } from './post';
 
 export interface TemplateSnapshot {
   layout: ResolvedLayout;
@@ -151,12 +152,9 @@ export async function loadDrawAssets(snapshot: TemplateSnapshot): Promise<DrawAs
         return [loadImage(el.src).then((img) => [el.id, img] as const)];
       }
       if (el.type === 'post') {
-        return (['avatar', 'media'] as const).flatMap((which) => {
-          const picture = el[which];
-          return picture
-            ? [loadImage(picture.src).then((img) => [postImageKey(el.id, which), img] as const)]
-            : [];
-        });
+        return postPictures(el).map(([key, picture]) =>
+          loadImage(picture.src).then((img) => [postImageKey(el.id, key), img] as const),
+        );
       }
       return [];
     }),

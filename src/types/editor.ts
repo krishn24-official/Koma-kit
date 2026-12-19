@@ -531,6 +531,20 @@ export interface PostClip {
 export type PostTheme = 'light' | 'dim' | 'dark';
 export type PostVerified = 'none' | 'blue' | 'gold' | 'gray';
 
+/** A post quoted inside a post card, drawn as a smaller box under it. */
+export interface PostQuote {
+  name: string;
+  /** Without the @. */
+  handle: string;
+  verified: PostVerified;
+  avatar: PostPicture | null;
+  text: string;
+  /** Its first picture (a video's cover). */
+  media: PostPicture | null;
+  /** Shown as typed after the handle, e.g. "Mar 22"; empty hides it. */
+  date: string;
+}
+
 /** A social post card (name, handle, text, picture, date, counts), e.g. a post on X. */
 export interface PostElement extends ElementBase {
   type: 'post';
@@ -542,6 +556,13 @@ export interface PostElement extends ElementBase {
   avatar: PostPicture | null;
   /** Picture attached to the post (for a video post, its cover). */
   media: PostPicture | null;
+  /**
+   * More pictures after `media` (the 2nd to the 4th), shown together in a grid. Not shown
+   * with a clip. Missing in older designs.
+   */
+  photos?: PostPicture[];
+  /** A quoted post, under the card's own. Missing in older designs. */
+  quote?: PostQuote | null;
   /**
    * Video attached to the post, shown instead of the picture. It plays from when the
    * card appears (the start of the timeline, or the card's "show from" time).

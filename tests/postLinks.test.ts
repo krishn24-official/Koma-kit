@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsePostId, postFromFx } from '../api/post';
-import { findPostLink, isPostLink } from '@/utils/postImport';
+import { findPostLink, isPostLink, shortPostDate } from '@/utils/postImport';
 
 describe('parsePostId', () => {
   it('reads the number from links on x.com, twitter.com and mirrors', () => {
@@ -140,5 +140,87 @@ describe('postFromFx', () => {
     expect(photo?.views).toBeNull();
     expect(photo?.reposts).toBeNull();
     expect(postFromFx({}, '5')).toBeNull();
+  });
+});
+
+describe('postFromFx with several photos and a quote', () => {
+  const photo = (n: number) => ({
+    type: 'photo',
+    url: `https://pbs.twimg.com/media/p${n}.jpg`,
+    width: 1200,
+    height: 800,
+  });
+
+  it('keeps the 2nd to 4th photos, and reads the quoted post', () => {
+    const post = postFromFx(
+      {
+        author: { name: 'A', screen_name: 'a' },
+        media: { all: [photo(1), photo(2), photo(3), photo(4), photo(5)] },
+        quote: {
+          text: 'Season 2 &amp; a movie',
+          created_at: 'Sat Dec 19 05:30:27 +0000 2026',
+          author: {
+            name: 'Studio',
+            screen_name: 'studio',
+            avatar_url: 'https://pbs.twimg.com/profile_images/2/s_normal.jpg',
+            verification: { verified: true, type: 'business' },
+          },
+          media: {
+            all: [
+              {
+                type: 'video',
+                url: 'https://video.twimg.com/v.mp4',
+                thumbnail_url: 'https://pbs.twimg.com/cover.jpg',
+                width: 1280,
+                height: 720,
+              },
+            ],
+          },
+        },
+      },
+      '1',
+    )!;
+    expect(post.media?.url).toBe('https://pbs.twimg.com/media/p1.jpg');
+    expect(post.photos.map((p) => p.url)).toEqual([
+      'https://pbs.twimg.com/media/p2.jpg',
+      'https://pbs.twimg.com/media/p3.jpg',
+      'https://pbs.twimg.com/media/p4.jpg',
+    ]);
+    expect(post.quote).toEqual({
+      name: 'Studio',
+      handle: 'studio',
+      verified: 'gold',
+      avatar: 'https://pbs.twimg.com/profile_images/2/s_400x400.jpg',
+      text: 'Season 2 & a movie',
+      createdAt: 'Sat Dec 19 05:30:27 +0000 2026',
+      // A quoted video shows its cover.
+      media: { url: 'https://pbs.twimg.com/cover.jpg', width: 1280, height: 720 },
+    });
+  });
+
+  it('has no grid for a video post, and no quote when there is none', () => {
+    const post = postFromFx(
+      {
+        author: { screen_name: 'a' },
+        media: {
+          all: [
+            { type: 'video', thumbnail_url: 'https://pbs.twimg.com/c.jpg', variants: [] },
+            photo(2),
+          ],
+        },
+      },
+      '1',
+    )!;
+    expect(post.photos).toEqual([]);
+    expect(post.quote).toBeNull();
+  });
+});
+
+describe('shortPostDate', () => {
+  it('leaves the year out this year', () => {
+    const now = new Date(2026, 11, 19);
+    expect(shortPostDate(new Date(2026, 2, 22), now)).toBe('Mar 22');
+    expect(shortPostDate(new Date(2025, 2, 22), now)).toBe('Mar 22, 2025');
+    expect(shortPostDate(new Date('nope'), now)).toBe('');
   });
 });

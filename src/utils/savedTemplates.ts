@@ -17,6 +17,7 @@ import { resolveLayout } from './layoutTree';
 import { renderStill } from './renderToCanvas';
 import { toDesignSize } from '@/constants/canvasSizes';
 import { savedSounds } from './sound';
+import { mapPostPictures } from './post';
 
 export interface SavedTemplate {
   id: string;
@@ -43,12 +44,7 @@ const stripPicture = <T extends { src: string }>(picture: T | null): T | null =>
 const stripElement = (el: CanvasElement): CanvasElement => {
   if (el.type === 'sticker' && el.src) return { ...el, src: el.file ? '' : null };
   if (el.type === 'post') {
-    return {
-      ...el,
-      avatar: stripPicture(el.avatar),
-      media: stripPicture(el.media),
-      clip: stripPicture(el.clip),
-    };
+    return { ...mapPostPictures(el, (p) => ({ ...p, src: '' })), clip: stripPicture(el.clip) };
   }
   return el;
 };
@@ -100,10 +96,7 @@ export function restoreDesign({ voiceNote, ...design }: TemplateDesign): Templat
       if (copy.type === 'sticker' && copy.file) copy.src = url(copy.file);
       if (copy.type === 'post') {
         return {
-          ...createPost(),
-          ...copy,
-          avatar: copy.avatar && { ...copy.avatar, src: url(copy.avatar.file) },
-          media: copy.media && { ...copy.media, src: url(copy.media.file) },
+          ...mapPostPictures({ ...createPost(), ...copy }, (p) => ({ ...p, src: url(p.file) })),
           clip: copy.clip ? { ...copy.clip, src: url(copy.clip.file) } : null,
         };
       }

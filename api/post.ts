@@ -35,7 +35,33 @@ export interface PostData {
     /** GIFs loop and have no sound. */
     gif: boolean;
   } | null;
+  /** With several photos: the 2nd to the 4th (the first is `media`). */
+  photos: PostPhoto[];
+  /** The post it quotes, if any. */
+  quote: QuotedPost | null;
 }
+
+export interface PostPhoto {
+  url: string;
+  width: number;
+  height: number;
+}
+
+/** A quoted post: what its small box inside the card shows. */
+export interface QuotedPost {
+  name: string;
+  handle: string;
+  verified: PostData['verified'];
+  avatar: string | null;
+  text: string;
+  /** ISO time. */
+  createdAt: string;
+  /** Its first picture, or a video's cover. */
+  media: PostPhoto | null;
+}
+
+/** Most photos a post shows. */
+const MAX_PHOTOS = 4;
 
 /** The post number in a link (x.com, twitter.com, fxtwitter…) or on its own. */
 export function parsePostId(input: string): string | null {
@@ -73,6 +99,7 @@ interface RawPost {
     verified_type?: string;
     profile_image_url_https?: string;
   };
+  quoted_tweet?: RawPost;
   mediaDetails?: Array<{
     type?: string;
     media_url_https?: string;
@@ -147,6 +174,13 @@ async function fetchFromEmbed(id: string): Promise<PostData | null> {
   const first = raw.mediaDetails?.[0];
   const mediaUrl = first?.media_url_https;
   const handle = user.screen_name ?? '';
+  const photos =
+    first?.type === 'photo'
+      ? (raw.mediaDetails ?? [])
+          .filter((m) => m.type === 'photo' && m.media_url_https)
+          .slice(1, MAX_PHOTOS)
+          .map((m) => embedPhoto(m)!)
+      : [];
   return {
     id: raw.id_str ?? id,
     url: `https://x.com/${handle}/status/${raw.id_str ?? id}`,
@@ -154,7 +188,7 @@ async function fetchFromEmbed(id: string): Promise<PostData | null> {
     handle,
     verified: verifiedOf(user),
     // The bigger profile picture ("_normal" is 48 px).
-    avatar: user.profile_image_url_https?.replace(/_normal(\.\w+)$/, '_400x400$1') ?? null,
+    avatar: bigAvatar(user.profile_image_url_https),
     text: postText(raw),
     createdAt: raw.created_at ?? '',
     likes: raw.favorite_count ?? 0,
@@ -174,6 +208,37 @@ async function fetchFromEmbed(id: string): Promise<PostData | null> {
           gif: first.type === 'animated_gif',
         }
       : null,
+    photos,
+    quote: raw.quoted_tweet ? quoteFromEmbed(raw.quoted_tweet) : null,
+  };
+}
+
+type RawMedia = NonNullable<RawPost['mediaDetails']>[number];
+
+/** A picture from X's embed data, at a large size. */
+function embedPhoto(m: RawMedia | undefined): PostPhoto | null {
+  const url = m?.media_url_https;
+  if (!url) return null;
+  return {
+    url: url.includes('/media/') ? `${url}?name=large` : url,
+    width: m.original_info?.width ?? 0,
+    height: m.original_info?.height ?? 0,
+  };
+}
+
+const bigAvatar = (url: string | undefined) =>
+  url?.replace(/_(normal|200x200)(\.\w+)$/, '_400x400$2') ?? null;
+
+function quoteFromEmbed(raw: RawPost): QuotedPost | null {
+  if (!raw.user || raw.__typename === 'TweetTombstone') return null;
+  return {
+    name: raw.user.name ?? '',
+    handle: raw.user.screen_name ?? '',
+    verified: verifiedOf(raw.user),
+    avatar: bigAvatar(raw.user.profile_image_url_https),
+    text: postText(raw),
+    createdAt: raw.created_at ?? '',
+    media: embedPhoto(raw.mediaDetails?.[0]),
   };
 }
 
@@ -207,6 +272,28 @@ interface FxPost {
       variants?: Array<{ content_type?: string; url?: string; bitrate?: number }>;
     }>;
   };
+  quote?: FxPost;
+}
+
+type FxMedia = NonNullable<NonNullable<FxPost['media']>['all']>[number];
+
+/** A picture from FxTwitter: a photo, or a video's cover. */
+function fxPhoto(m: FxMedia | undefined): PostPhoto | null {
+  const url = m?.type === 'video' || m?.type === 'gif' ? m.thumbnail_url : m?.url;
+  return url ? { url, width: m?.width ?? 0, height: m?.height ?? 0 } : null;
+}
+
+function quoteFromFx(raw: FxPost): QuotedPost | null {
+  if (!raw.author) return null;
+  return {
+    name: raw.author.name ?? '',
+    handle: raw.author.screen_name ?? '',
+    verified: fxVerified(raw.author.verification),
+    avatar: bigAvatar(raw.author.avatar_url),
+    text: decodeEntities(raw.text ?? '').trim(),
+    createdAt: raw.created_at ?? '',
+    media: fxPhoto(raw.media?.all?.[0]),
+  };
 }
 
 /** The verified badge from FxTwitter's "individual" / "business" / "government". */
@@ -232,7 +319,7 @@ export function postFromFx(raw: FxPost, id: string): PostData | null {
     name: author.name ?? '',
     handle,
     verified: fxVerified(author.verification),
-    avatar: author.avatar_url?.replace(/_(normal|200x200)(\.\w+)$/, '_400x400$2') ?? null,
+    avatar: bigAvatar(author.avatar_url),
     text: decodeEntities(raw.text ?? '').trim(),
     createdAt: raw.created_at ?? '',
     likes: raw.likes ?? 0,
@@ -250,6 +337,14 @@ export function postFromFx(raw: FxPost, id: string): PostData | null {
             gif: first.type === 'gif',
           }
         : null,
+    photos:
+      first?.type === 'photo'
+        ? (raw.media?.all ?? [])
+            .filter((m) => m.type === 'photo' && m.url)
+            .slice(1, MAX_PHOTOS)
+            .map((m) => fxPhoto(m)!)
+        : [],
+    quote: raw.quote ? quoteFromFx(raw.quote) : null,
   };
 }
 

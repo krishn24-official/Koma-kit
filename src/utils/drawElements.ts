@@ -11,7 +11,7 @@ import {
   lookPolygon,
 } from './animeFx';
 import { drawManga } from './manga';
-import { cachedPostLayout, drawPost } from './post';
+import { cachedPostLayout, drawPost, postImagesFrom, type PostPictureKey } from './post';
 import { anchorFraction } from './elements';
 import { renderStickerLayer } from './pictureEffects';
 import { hasCurve, layoutCurvedText } from './curvedText';
@@ -260,7 +260,7 @@ function drawBadge(ctx: Ctx, badge: BadgeElement, unit: number) {
 }
 
 /** Key of a post card's picture in the loaded pictures map. */
-export const postImageKey = (id: string, which: 'avatar' | 'media'): string => `${id}:${which}`;
+export const postImageKey = (id: string, which: PostPictureKey): string => `${id}:${which}`;
 
 /**
  * Draws every element in order (later ones on top), as it looks at timeline time `time`
@@ -309,10 +309,7 @@ export function drawElements(
         ctx,
         el,
         unit,
-        {
-          avatar: stickers.get(postImageKey(el.id, 'avatar')),
-          media: stickers.get(postImageKey(el.id, 'media')),
-        },
+        postImagesFrom((key) => stickers.get(postImageKey(el.id, key))),
         cachedPostLayout(el),
       );
     } else drawBadge(ctx, el, unit);

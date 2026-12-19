@@ -37,6 +37,27 @@ interface PostData {
     videoUrl: string | null;
     gif: boolean;
   } | null;
+  /** Missing from an older server. */
+  photos?: Array<{ url: string; width: number; height: number }>;
+  quote?: {
+    name: string;
+    handle: string;
+    verified: PostElement['verified'];
+    avatar: string | null;
+    text: string;
+    createdAt: string;
+    media: { url: string } | null;
+  } | null;
+}
+
+/** "Mar 22" this year, "Mar 22, 2025" before: how a quoted post's date reads. */
+export function shortPostDate(date: Date, now = new Date()): string {
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+  });
 }
 
 /** A card's content from a link, and anything the user should know about it. */
@@ -144,12 +165,16 @@ export async function importPost(link: string): Promise<ImportedPost> {
     throw new Error(body?.error ?? "Couldn't import that post");
   }
   const post = body as PostData;
-  const [avatar, media, video] = await Promise.all([
+  const q = post.quote ?? null;
+  const [avatar, media, video, photos, quoteAvatar, quoteMedia] = await Promise.all([
     downloadPicture(post.avatar),
     downloadPicture(post.media?.url),
     post.media?.videoUrl
       ? downloadClip(post.media.videoUrl, post.media.gif)
       : Promise.resolve({ clip: null, warning: null }),
+    Promise.all((post.photos ?? []).map((photo) => downloadPicture(photo.url))),
+    downloadPicture(q?.avatar),
+    downloadPicture(q?.media?.url),
   ]);
   const created = new Date(post.createdAt);
   const patch: Partial<PostElement> = {
@@ -167,6 +192,19 @@ export async function importPost(link: string): Promise<ImportedPost> {
     ...(post.views != null ? { views: compactNumber(post.views) } : {}),
     sourceUrl: post.url,
     clip: video.clip,
+    // Photos that didn't download are left out of the grid.
+    photos: photos.filter((photo): photo is NonNullable<typeof photo> => photo !== null),
+    quote: q
+      ? {
+          name: q.name,
+          handle: q.handle,
+          verified: q.verified,
+          avatar: quoteAvatar,
+          text: q.text,
+          media: quoteMedia,
+          date: shortPostDate(new Date(q.createdAt)),
+        }
+      : null,
   };
   return { patch, warning: video.warning };
 }
