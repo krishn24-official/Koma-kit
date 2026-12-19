@@ -118,6 +118,11 @@ const StatusMakerDialog = lazy(() =>
     default: mod.StatusMakerDialog,
   })),
 );
+const XPostDialog = lazy(() =>
+  import('@/components/tools/XPostDialog').then((mod) => ({
+    default: mod.XPostDialog,
+  })),
+);
 const CompressImageDialog = lazy(() =>
   import('@/components/editor/CompressImageDialog').then((mod) => ({
     default: mod.CompressImageDialog,
@@ -250,6 +255,7 @@ export default function App() {
       screenshotCaptions: Boolean(s.screenshotCaptions),
       screentone: Boolean(s.screentone),
       statusMaker: Boolean(s.statusMaker),
+      xPost: Boolean(s.xPost),
       stickerMaker: Boolean(s.stickerMaker),
       todayAnime: Boolean(s.todayAnime),
       upscale: Boolean(s.upscale),
@@ -437,6 +443,9 @@ export default function App() {
       </Deferred>
       <Deferred when={ui.statusMaker}>
         <StatusMakerDialog />
+      </Deferred>
+      <Deferred when={ui.xPost}>
+        <XPostDialog />
       </Deferred>
       <Deferred when={ui.compressImage}>
         <CompressImageDialog />

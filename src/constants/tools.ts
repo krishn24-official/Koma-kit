@@ -34,6 +34,7 @@ import {
   Wand2,
   WandSparkles,
   type LucideIcon,
+  MessageSquareQuote,
 } from 'lucide-react';
 import { openEditor, pickPicturesForNewDesign, startNewDesign } from '@/store/navigation';
 import { useChartStore } from '@/store/useChartStore';
@@ -178,6 +179,14 @@ export const TOOLS: readonly Tool[] = [
   },
 
   // Video & animation
+  {
+    id: 'x-post',
+    category: 'video',
+    icon: MessageSquareQuote,
+    title: 'Video from an X post',
+    text: 'Paste a post link: a reel or post with its text, video and likes',
+    open: () => ui().setXPost(true),
+  },
   {
     id: 'manga-video',
     category: 'video',
