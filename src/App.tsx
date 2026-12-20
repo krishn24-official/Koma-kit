@@ -123,6 +123,16 @@ const XPostDialog = lazy(() =>
     default: mod.XPostDialog,
   })),
 );
+const SharedPictureDialog = lazy(() =>
+  import('@/components/tools/SharedPictureDialog').then((mod) => ({
+    default: mod.SharedPictureDialog,
+  })),
+);
+const WallpaperDialog = lazy(() =>
+  import('@/components/tools/WallpaperDialog').then((mod) => ({
+    default: mod.WallpaperDialog,
+  })),
+);
 const CompressImageDialog = lazy(() =>
   import('@/components/editor/CompressImageDialog').then((mod) => ({
     default: mod.CompressImageDialog,
@@ -240,6 +250,8 @@ export default function App() {
       bgRemove: Boolean(s.bgRemove),
       charFront: Boolean(s.charFront),
       compressImage: Boolean(s.compressImage),
+      wallpaper: Boolean(s.wallpaper),
+      sharedPictures: Boolean(s.sharedPictures),
       downloadDialogOpen: Boolean(s.downloadDialogOpen),
       emojiPicker: Boolean(s.emojiPicker),
       formPhoto: Boolean(s.formPhoto),
@@ -449,6 +461,12 @@ export default function App() {
       </Deferred>
       <Deferred when={ui.compressImage}>
         <CompressImageDialog />
+      </Deferred>
+      <Deferred when={ui.wallpaper}>
+        <WallpaperDialog />
+      </Deferred>
+      <Deferred when={ui.sharedPictures}>
+        <SharedPictureDialog />
       </Deferred>
       <Deferred when={ui.posterLook}>
         <PosterLooksDialog />

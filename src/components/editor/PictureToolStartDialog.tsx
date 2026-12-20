@@ -10,7 +10,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
 import { IconButton } from '@/components/ui/IconButton';
@@ -94,6 +94,14 @@ export function PictureToolStartDialog() {
   const inputRef = useRef<HTMLInputElement>(null);
   const uploadSticker = useStickerUpload();
   const [loading, setLoading] = useState(false);
+  // A picture shared to the app goes straight in, instead of asking for one.
+  const startFile = useUiStore((s) => s.pictureToolStartFile);
+  const addRef = useRef<((files: File[]) => Promise<void>) | null>(null);
+  useEffect(() => {
+    if (!tool || !startFile) return;
+    useUiStore.setState({ pictureToolStartFile: null });
+    void addRef.current?.([startFile]);
+  }, [tool, startFile]);
   if (!tool) return null;
 
   const info = TOOLS[tool];
@@ -140,6 +148,7 @@ export function PictureToolStartDialog() {
       setLoading(false);
     }
   };
+  addRef.current = addPicture;
 
   return (
     <div

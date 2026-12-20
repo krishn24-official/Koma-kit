@@ -8,7 +8,7 @@ import { Slider } from '@/components/ui/Slider';
 import { BACKGROUND_LIMITS, BACKGROUND_SWATCHES, GRADIENT_PRESETS } from '@/constants/editor';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
-import type { BackgroundType } from '@/types';
+import type { BackgroundFit, BackgroundType } from '@/types';
 import { cn } from '@/utils/cn';
 import { readMediaFile, revokeMedia } from '@/utils/media';
 
@@ -17,6 +17,12 @@ const TYPE_OPTIONS = [
   { value: 'gradient', label: 'Gradient' },
   { value: 'image', label: 'Picture' },
 ] as const satisfies ReadonlyArray<{ value: BackgroundType; label: string }>;
+
+const FIT_OPTIONS = [
+  { value: 'cover', label: 'Fill' },
+  { value: 'contain', label: 'Whole' },
+  { value: 'contain-blur', label: 'Whole + blur' },
+] as const satisfies ReadonlyArray<{ value: BackgroundFit; label: string }>;
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -77,6 +83,7 @@ function ImageControls() {
   const showToast = useUiStore((s) => s.showToast);
   const inputRef = useRef<HTMLInputElement>(null);
   const image = style.backgroundImage;
+  const fit = style.backgroundFit ?? 'cover';
 
   const handleFiles = async ([file]: File[]) => {
     if (!file) return;
@@ -131,8 +138,38 @@ function ImageControls() {
           Choose background picture
         </Button>
       )}
+      <div className="space-y-1.5">
+        <SegmentedControl
+          ariaLabel="How the picture fits"
+          options={FIT_OPTIONS}
+          value={fit}
+          onChange={(backgroundFit) =>
+            updateStyle(
+              // A blurred copy at 0 blur would just look like the picture cropped.
+              backgroundFit === 'contain-blur' && style.backgroundBlur === 0
+                ? { backgroundFit, backgroundBlur: 12 }
+                : { backgroundFit },
+            )
+          }
+        />
+        <p className="text-xs text-neutral-400">
+          {fit === 'cover'
+            ? 'Fills the design; the edges of the picture may be cut off.'
+            : fit === 'contain'
+              ? 'The whole picture, nothing cut off; the background color fills the rest.'
+              : 'The whole picture, nothing cut off, over a blurred copy of itself.'}
+        </p>
+      </div>
+      {fit === 'contain' && (
+        <ColorPicker
+          label="Color around the picture"
+          value={style.backgroundColor}
+          swatches={BACKGROUND_SWATCHES}
+          onChange={(backgroundColor) => updateStyle({ backgroundColor })}
+        />
+      )}
       <Slider
-        label="Blur"
+        label={fit === 'contain-blur' ? 'Blur behind' : 'Blur'}
         {...BACKGROUND_LIMITS.blur}
         value={style.backgroundBlur}
         onChange={(backgroundBlur) => updateStyle({ backgroundBlur })}

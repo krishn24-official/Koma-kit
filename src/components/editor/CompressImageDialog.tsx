@@ -77,6 +77,18 @@ export function CompressImageDialog() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
+  // Pictures shared to the app start the list.
+  const startFiles = useUiStore((s) => s.compressFiles);
+  useEffect(() => {
+    if (!open || !startFiles) return;
+    useUiStore.setState({ compressFiles: null });
+    const pictures = startFiles.filter((f) => f.type.startsWith('image/'));
+    setItems((list) => [
+      ...list,
+      ...pictures.map((file) => ({ id: nextId++, file, image: null, result: null, error: '' })),
+    ]);
+  }, [open, startFiles]);
+
   const customKb = Number(custom);
   const maxKb = custom.trim() !== '' && customKb > 0 ? customKb : target;
 

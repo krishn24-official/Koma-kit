@@ -93,6 +93,9 @@ export const HINDI: Readonly<Record<string, string>> = {
   'Compress images': 'फ़ोटो का साइज़ कम करें',
   'Make pictures under 20 KB, 100 KB or any size you need':
     'फ़ोटो को 20 KB, 100 KB या जितना चाहिए उससे छोटा करें',
+  Wallpaper: 'वॉलपेपर',
+  'The whole picture fitted to your laptop or phone screen, nothing cut off':
+    'पूरी तस्वीर आपके लैपटॉप या फ़ोन की स्क्रीन पर फ़िट, कुछ भी नहीं कटेगा',
   'Card sheet': 'कार्ड शीट',
   'Several designs side by side on one page': 'एक पेज पर कई डिज़ाइन साथ-साथ',
 
@@ -320,6 +323,86 @@ export const HINDI: Readonly<Record<string, string>> = {
   'Other size': 'दूसरा साइज़',
   'cm or pixels': 'cm या पिक्सेल',
   pixels: 'पिक्सेल',
+
+  // Wallpaper
+  Laptop: 'लैपटॉप',
+  Monitor: 'मॉनिटर',
+  Phone: 'फ़ोन',
+  Tablet: 'टैबलेट',
+  'Choose picture': 'तस्वीर चुनें',
+  'Change picture': 'तस्वीर बदलें',
+  'Choose a picture, not a video': 'वीडियो नहीं, तस्वीर चुनें',
+  "Couldn't make the wallpaper": 'वॉलपेपर नहीं बन पाया',
+  'Download {w} × {h}': '{w} × {h} डाउनलोड करें',
+  'Wallpaper preview': 'वॉलपेपर का प्रीव्यू',
+  Screen: 'स्क्रीन',
+  'This screen ({w} × {h})': 'यही स्क्रीन ({w} × {h})',
+  'Other size…': 'दूसरा साइज़…',
+  'Open this page on the laptop or phone you want the wallpaper for.':
+    'यह पेज उसी लैपटॉप या फ़ोन पर खोलें जिसके लिए वॉलपेपर चाहिए।',
+  'Width (px)': 'चौड़ाई (px)',
+  'Height (px)': 'ऊँचाई (px)',
+  'How the picture fits': 'तस्वीर कैसे फ़िट हो',
+  'Whole + blur': 'पूरी + ब्लर',
+  'Whole + color': 'पूरी + रंग',
+  'Fill screen': 'पूरी स्क्रीन भरें',
+  'The whole picture, over a blurred copy of itself.':
+    'पूरी तस्वीर, उसी की धुंधली कॉपी के ऊपर।',
+  'The whole picture, with a color around it.': 'पूरी तस्वीर, चारों ओर एक रंग के साथ।',
+  'Fills the screen; the edges of the picture are cut off. Zoom out to bring them back.':
+    'पूरी स्क्रीन भरती है; तस्वीर के किनारे कट जाते हैं। उन्हें वापस लाने के लिए ज़ूम आउट करें।',
+  'Drag the picture to move it. Drag a side to stretch only that side, or a corner to resize.':
+    'तस्वीर को खिसकाने के लिए खींचें। सिर्फ़ एक तरफ़ खींचने के लिए किनारा खींचें, या साइज़ बदलने के लिए कोना।',
+  'Blur behind': 'पीछे का ब्लर',
+  'What do you want to make?': 'क्या बनाना चाहते हैं?',
+  '{n} pictures shared. Tools that take one picture use the first.':
+    '{n} तस्वीरें शेयर हुईं। एक तस्वीर वाले टूल पहली तस्वीर लेते हैं।',
+  '1 picture shared. Pick what to make with it.': '1 तस्वीर शेयर हुई। चुनें कि इससे क्या बनाना है।',
+  'All {n} pictures': 'सभी {n} तस्वीरें',
+  'Zoom out': 'ज़ूम आउट',
+  'Edit picture': 'तस्वीर एडिट करें',
+  Crop: 'क्रॉप',
+  'Turn left': 'बाएँ घुमाएँ',
+  'Turn right': 'दाएँ घुमाएँ',
+  Flip: 'पलटें',
+  Invert: 'रंग उलटें',
+  'Undo all edits': 'सारे बदलाव हटाएँ',
+  Brightness: 'चमक',
+  Contrast: 'कंट्रास्ट',
+  Color: 'रंग',
+  Cancel: 'रद्द करें',
+  'Whole picture': 'पूरी तस्वीर',
+  'Picture to crop': 'क्रॉप करने वाली तस्वीर',
+  'Drag the edges or corners to crop, or drag the middle to move the crop.':
+    'क्रॉप करने के लिए किनारे या कोने खींचें, या क्रॉप खिसकाने के लिए बीच से खींचें।',
+  'Show the lock screen': 'लॉक स्क्रीन दिखाएँ',
+  'Keep the picture clear of the clock and shortcuts':
+    'तस्वीर को घड़ी और शॉर्टकट से दूर रखें',
+  'The clock and buttons on the preview show where your phone puts them. They are not in the download.':
+    'प्रीव्यू पर घड़ी और बटन दिखाते हैं कि आपका फ़ोन उन्हें कहाँ रखता है। ये डाउनलोड में नहीं आते।',
+  'Add text or speech bubbles': 'टेक्स्ट या स्पीच बबल जोड़ें',
+  Taskbar: 'टास्कबार',
+  'Keep the picture above the taskbar': 'तस्वीर टास्कबार के ऊपर रखें',
+  Sharpness: 'शार्पनेस',
+  'Upscaled {n}× to {w} × {h}, so it stays sharp on the screen.':
+    '{n}× बड़ा करके {w} × {h} किया, ताकि स्क्रीन पर साफ़ दिखे।',
+  'The picture is {w} × {h} and is shown {n}× larger, so it may look soft. Upscale it to keep lines and text sharp.':
+    'तस्वीर {w} × {h} की है और {n}× बड़ी दिख रही है, इसलिए धुंधली लग सकती है। लाइनें और टेक्स्ट साफ़ रखने के लिए इसे अपस्केल करें।',
+  'The picture is {w} × {h}, sharp enough for this screen.':
+    'तस्वीर {w} × {h} की है, इस स्क्रीन के लिए काफ़ी साफ़।',
+  'Use the original': 'ओरिजिनल इस्तेमाल करें',
+  'How much larger': 'कितना बड़ा',
+  'Downloading the model… {n}%': 'मॉडल डाउनलोड हो रहा है… {n}%',
+  'Upscaling… {n}%': 'अपस्केल हो रहा है… {n}%',
+  'Upscale {n}×': '{n}× अपस्केल करें',
+  "Couldn't download the model. Check the connection and try again":
+    'मॉडल डाउनलोड नहीं हो पाया। इंटरनेट देखें और फिर से कोशिश करें',
+  "Couldn't upscale it on this device": 'इस डिवाइस पर अपस्केल नहीं हो पाया',
+  'Zoom in': 'ज़ूम इन',
+  Reset: 'रीसेट',
+  'Darken behind': 'पीछे का अँधेरा',
+  'Color around the picture': 'तस्वीर के चारों ओर का रंग',
+  'Made on your device. Nothing is uploaded.': 'आपके डिवाइस पर बना। कुछ भी अपलोड नहीं होता।',
 
   // Compress images
   'Only pictures can be compressed here': 'यहाँ सिर्फ़ तस्वीरें छोटी की जा सकती हैं',

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { lastDesignRestored } from '@/store/autosave';
 import { findPostLink } from '@/utils/postImport';
+import { takeSharedPictures } from '@/utils/sharedFiles';
 import { useChartStore } from '@/store/useChartStore';
 import { useMangaStore } from '@/store/useMangaStore';
 import { useFlipbookStore } from '@/store/useFlipbookStore';
@@ -60,6 +61,31 @@ function handleShared(url: URL): boolean {
 }
 
 /**
+ * A picture shared to the installed app (Share → Koma Kit in the gallery): the service
+ * worker kept it and opened /?shared=pictures; the app asks what to make with it. "again"
+ * means it arrived before the service worker was running, so nothing was kept.
+ */
+function handleSharedPictures(url: URL): boolean {
+  const shared = url.searchParams.get('shared');
+  if (!shared) return false;
+  void lastDesignRestored.then(async () => {
+    const ui = useUiStore.getState();
+    if (shared === 'again') {
+      ui.showToast('Koma Kit was just getting ready. Please share the picture again', 'info');
+      return;
+    }
+    const pictures = await takeSharedPictures();
+    if (pictures.length === 0) {
+      ui.showToast("The shared picture didn't arrive. Please share it again", 'info');
+      return;
+    }
+    // Asks what to make with them (SharedPictureDialog).
+    ui.setSharedPictures(pictures);
+  });
+  return true;
+}
+
+/**
  * Links like komakit.site/?open=mosaic open that tool straight away (used by the
  * search landing pages), and things shared to the installed app arrive here too. The
  * parameters are removed from the address afterwards, so a reload or a shared link
@@ -68,6 +94,11 @@ function handleShared(url: URL): boolean {
 export function useDeepLink(): void {
   useEffect(() => {
     const url = new URL(window.location.href);
+    if (handleSharedPictures(url)) {
+      url.searchParams.delete('shared');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      return;
+    }
     if (handleShared(url)) {
       SHARE_PARAMS.forEach((key) => url.searchParams.delete(key));
       window.history.replaceState(null, '', url.pathname + url.search + url.hash);
@@ -86,6 +117,7 @@ export function useDeepLink(): void {
     else if (open === 'passport') useUiStore.getState().setPassportPhoto(true);
     else if (open === 'sticker') useUiStore.getState().setStickerMaker(true);
     else if (open === 'compress') useUiStore.getState().setCompressImage(true);
+    else if (open === 'wallpaper') useUiStore.getState().setWallpaper(true);
     else if (open === 'pdf') useUiStore.getState().setPhotoPdf(true);
     else if (open === 'qr') useUiStore.getState().setQrPoster(true);
     else if (open === 'status') useUiStore.getState().setStatusMaker(true);

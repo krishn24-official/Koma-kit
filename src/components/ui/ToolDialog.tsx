@@ -10,6 +10,11 @@ interface Props {
   icon: ReactNode;
   /** While true, the dialog can't be closed (work in progress). */
   busy: boolean;
+  /**
+   * While true, a tap outside the dialog doesn't close it (so a slip after adjusting
+   * something doesn't throw the work away); the close button and Escape still do.
+   */
+  keepOnOutsideTap?: boolean;
   onClose: () => void;
   /** Buttons at the bottom (kept in view while the rest scrolls). */
   footer?: ReactNode;
@@ -17,7 +22,16 @@ interface Props {
 }
 
 /** A tool in a sheet: rises from the bottom on phones, centred on bigger screens. */
-export function ToolDialog({ id, title, icon, busy, onClose, footer, children }: Props) {
+export function ToolDialog({
+  id,
+  title,
+  icon,
+  busy,
+  keepOnOutsideTap = false,
+  onClose,
+  footer,
+  children,
+}: Props) {
   const t = useT();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -31,7 +45,7 @@ export function ToolDialog({ id, title, icon, busy, onClose, footer, children }:
     <div
       className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 sm:items-center sm:p-4"
       onPointerDown={(e) => {
-        if (e.target === e.currentTarget && !busy) onClose();
+        if (e.target === e.currentTarget && !busy && !keepOnOutsideTap) onClose();
       }}
     >
       <div

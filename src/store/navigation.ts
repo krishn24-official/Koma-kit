@@ -67,6 +67,18 @@ export function registerPicturePicker(open: (() => void) | null): void {
   picturePicker = open;
 }
 
+let pictureUpload: ((files: File[]) => void) | null = null;
+
+/** What fills a new design's boxes with files (registered by PicturePicker). */
+export function registerPictureUpload(upload: ((files: File[]) => void) | null): void {
+  pictureUpload = upload;
+}
+
+/** Fills the (new) design's boxes with these pictures, e.g. ones shared to the app. */
+export function addPicturesToDesign(files: File[]): void {
+  pictureUpload?.(files);
+}
+
 /** Asks for pictures and clips; they fill a new design's boxes. */
 export function pickPicturesForNewDesign(): void {
   picturePicker?.();

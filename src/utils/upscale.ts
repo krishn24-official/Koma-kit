@@ -20,8 +20,13 @@ import { downloadModel } from './modelDownload';
 
 ort.env.wasm.wasmPaths = { wasm: new URL(wasmUrl, window.location.href).href };
 
-/** Tile size (before upscaling) and how much is added around it for context. */
+/**
+ * Tile size (before upscaling) and how much is added around it for context. On the
+ * processor each tile runs on the page's own thread, so they're smaller there: a big
+ * one takes seconds and the browser would call the page unresponsive.
+ */
 const TILE = 192;
+const PROCESSOR_TILE = 64;
 const PAD = 12;
 const MODEL_SCALE = 4;
 
@@ -108,6 +113,9 @@ function bleedIntoTransparent(rgba: Uint8ClampedArray, w: number, h: number): bo
   return true;
 }
 
+/** Waits for the browser's next turn (a resolved promise alone doesn't let it draw). */
+const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 export type UpscaleProgress =
   { step: 'download'; progress: number } | { step: 'run'; progress: number };
 
@@ -137,7 +145,10 @@ export async function upscalePicture(
   const rgba = inputCtx.getImageData(0, 0, iw, ih).data;
   const transparent = bleedIntoTransparent(rgba, iw, ih);
 
-  let s = await loadSession((progress) => onProgress({ step: 'download', progress }));
+  const s = await loadSession((progress) => onProgress({ step: 'download', progress }));
+  onProgress({ step: 'run', progress: 0 });
+  await nextTask();
+  const tile = processorOnly ? PROCESSOR_TILE : TILE;
 
   const big = document.createElement('canvas');
   big.width = iw * MODEL_SCALE;
@@ -146,17 +157,16 @@ export async function upscalePicture(
 
   // Every tile is the same size (moved inward at the edges), so the GPU doesn't have
   // to prepare the model again for each new shape.
-  const winW = Math.min(TILE + PAD * 2, iw);
-  const winH = Math.min(TILE + PAD * 2, ih);
+  const winW = Math.min(tile + PAD * 2, iw);
+  const winH = Math.min(tile + PAD * 2, ih);
   const tiles: { x0: number; y0: number; x1: number; y1: number }[] = [];
-  for (let y0 = 0; y0 < ih; y0 += TILE) {
-    for (let x0 = 0; x0 < iw; x0 += TILE) {
-      tiles.push({ x0, y0, x1: Math.min(iw, x0 + TILE), y1: Math.min(ih, y0 + TILE) });
+  for (let y0 = 0; y0 < ih; y0 += tile) {
+    for (let x0 = 0; x0 < iw; x0 += tile) {
+      tiles.push({ x0, y0, x1: Math.min(iw, x0 + tile), y1: Math.min(ih, y0 + tile) });
     }
   }
   const plane = winW * winH;
   const data = new Float32Array(plane * 3);
-  onProgress({ step: 'run', progress: 0 });
 
   for (let t = 0; t < tiles.length; t++) {
     const { x0, y0, x1, y1 } = tiles[t]!;
@@ -185,11 +195,12 @@ export async function upscalePicture(
       values = await run();
     } catch (error) {
       if (processorOnly) throw error;
-      // The GPU started it but couldn't run it: once more on the processor.
+      // The GPU started it but couldn't run it: again from the start on the processor,
+      // in its smaller tiles.
       processorOnly = true;
       session = null;
-      s = await loadSession(() => undefined);
-      values = await run();
+      big.width = 0; // frees its memory right away
+      return upscalePicture(picture, w, h, scale, onProgress);
     }
 
     // Keep only this tile's part of the result (the padding was just for context).
@@ -212,6 +223,8 @@ export async function upscalePicture(
     }
     bigCtx.putImageData(part, x0 * MODEL_SCALE, y0 * MODEL_SCALE);
     onProgress({ step: 'run', progress: (t + 1) / tiles.length });
+    // Lets the page draw the progress and answer taps between tiles.
+    await nextTask();
   }
 
   let result = big;

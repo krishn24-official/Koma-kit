@@ -14,6 +14,7 @@ import {
   FilePlus2,
   FileText,
   Film,
+  MonitorSmartphone,
   Hourglass,
   IdCard,
   ImagePlus,
@@ -513,6 +514,14 @@ export const TOOLS: readonly Tool[] = [
     title: 'Compress images',
     text: 'Make pictures under 20 KB, 100 KB or any size you need',
     open: () => ui().setCompressImage(true),
+  },
+  {
+    id: 'wallpaper',
+    category: 'pictures',
+    icon: MonitorSmartphone,
+    title: 'Wallpaper',
+    text: 'The whole picture fitted to your laptop or phone screen, nothing cut off',
+    open: () => ui().setWallpaper(true),
   },
 
   // Documents & print
