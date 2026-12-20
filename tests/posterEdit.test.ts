@@ -63,7 +63,14 @@ describe('replacePieces', () => {
 });
 
 describe('editing a countdown poster', () => {
-  const inDays = (days: number) => new Date(Date.now() + days * 86_400_000 + 3_600_000);
+  // Noon, `days` dates from today: countdowns count calendar days, so "now + 3 days"
+  // late at night would land on the 4th date and the test would fail before midnight.
+  const inDays = (days: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    d.setHours(12, 0, 0, 0);
+    return d;
+  };
 
   it('remembers what it was made from, and an update keeps what was added', async () => {
     await makeCountdownPoster({
