@@ -265,6 +265,16 @@ export function WallpaperDialog() {
     }
   };
 
+  // A picture shared to the app (Share → Koma Kit in the gallery) starts it.
+  const sharedFile = useUiStore((st) => st.wallpaperFile);
+  useEffect(() => {
+    if (!sharedFile) return;
+    useUiStore.setState({ wallpaperFile: null });
+    void choose([sharedFile]);
+    // choose is recreated each render; only a new shared file matters here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedFile]);
+
   /** The wallpaper at full size, as a PNG file. */
   const render = async (): Promise<File> => {
     if (!picture || !source || !natural) throw new Error('No picture');

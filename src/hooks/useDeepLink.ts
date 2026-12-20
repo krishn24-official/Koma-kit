@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { lastDesignRestored } from '@/store/autosave';
 import { findPostLink } from '@/utils/postImport';
+import { takeSharedPictures } from '@/utils/sharedFiles';
 import { useChartStore } from '@/store/useChartStore';
 import { useMangaStore } from '@/store/useMangaStore';
 import { useFlipbookStore } from '@/store/useFlipbookStore';
@@ -60,6 +61,31 @@ function handleShared(url: URL): boolean {
 }
 
 /**
+ * A picture shared to the installed app (Share → Koma Kit in the gallery): the service
+ * worker kept it and opened /?shared=pictures; it starts the Wallpaper tool. "again"
+ * means it arrived before the service worker was running, so nothing was kept.
+ */
+function handleSharedPictures(url: URL): boolean {
+  const shared = url.searchParams.get('shared');
+  if (!shared) return false;
+  void lastDesignRestored.then(async () => {
+    const ui = useUiStore.getState();
+    if (shared === 'again') {
+      ui.showToast('Koma Kit was just getting ready. Please share the picture again', 'info');
+      return;
+    }
+    const [first, ...more] = await takeSharedPictures();
+    if (!first) {
+      ui.showToast("The shared picture didn't arrive. Please share it again", 'info');
+      return;
+    }
+    ui.setWallpaper(true, first);
+    if (more.length > 0) ui.showToast('Only the first picture is used for a wallpaper', 'info');
+  });
+  return true;
+}
+
+/**
  * Links like komakit.site/?open=mosaic open that tool straight away (used by the
  * search landing pages), and things shared to the installed app arrive here too. The
  * parameters are removed from the address afterwards, so a reload or a shared link
@@ -68,6 +94,11 @@ function handleShared(url: URL): boolean {
 export function useDeepLink(): void {
   useEffect(() => {
     const url = new URL(window.location.href);
+    if (handleSharedPictures(url)) {
+      url.searchParams.delete('shared');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      return;
+    }
     if (handleShared(url)) {
       SHARE_PARAMS.forEach((key) => url.searchParams.delete(key));
       window.history.replaceState(null, '', url.pathname + url.search + url.hash);

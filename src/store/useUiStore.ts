@@ -146,6 +146,8 @@ interface UiStore {
   /** Compress images to a file size. */
   compressImage: boolean;
   wallpaper: boolean;
+  /** A picture to start the wallpaper with (shared to the app from the gallery). */
+  wallpaperFile: File | null;
   /** What this app keeps on the device: models to delete, or erase everything. */
   storage: boolean;
   /** Earlier versions of the design, to open one. */
@@ -191,7 +193,7 @@ interface UiStore {
   setStatusMaker: (open: boolean) => void;
   setXPost: (open: boolean, link?: string) => void;
   setCompressImage: (open: boolean) => void;
-  setWallpaper: (open: boolean) => void;
+  setWallpaper: (open: boolean, file?: File | null) => void;
   setStorage: (open: boolean) => void;
   setVersions: (open: boolean) => void;
   setReadyToShare: (file: File | File[] | null) => void;
@@ -262,6 +264,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   xPostLink: '',
   compressImage: false,
   wallpaper: false,
+  wallpaperFile: null,
   storage: false,
   versions: false,
   readyToShare: null,
@@ -302,7 +305,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setStatusMaker: (statusMaker) => set({ statusMaker }),
   setXPost: (xPost, link = '') => set({ xPost, xPostLink: link }),
   setCompressImage: (compressImage) => set({ compressImage }),
-  setWallpaper: (wallpaper) => set({ wallpaper }),
+  setWallpaper: (wallpaper, file = null) => set({ wallpaper, wallpaperFile: file }),
   setStorage: (storage) => set({ storage }),
   setVersions: (versions) => set({ versions }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),

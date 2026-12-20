@@ -1,4 +1,4 @@
-/* global self, caches, fetch, URL, Response */
+/* global self, caches, fetch, URL, URLSearchParams, Response, File */
 /**
  * Koma Kit's offline copy. Built into dist/sw.js by the plugin in vite.config.ts, which
  * puts this build's file list in place of BUILD below.
@@ -11,6 +11,9 @@
  * - Google Fonts: the saved copy, refreshed in the background.
  * - Everything else (the /api/ functions, AniList, AI models…) isn't touched here; the
  *   models have caches of their own.
+ * - Except what the phone's Share menu sends (POST /api/share, see manifest.webmanifest):
+ *   a picture is kept in SHARED for the page to pick up; a link goes on to the page in
+ *   its address, as before. api/share.ts does the same for links when this isn't running.
  */
 const BUILD = self.__BUILD__;
 
@@ -18,6 +21,9 @@ const SHELL = `koma-kit-shell-${BUILD.version}`;
 const ASSETS = 'koma-kit-assets';
 const FONTS = 'koma-kit-fonts';
 const SHELL_PREFIX = 'koma-kit-shell-';
+/** Pictures shared to the app, until the page takes them (src/utils/sharedFiles.ts). */
+const SHARED = 'koma-kit-shared';
+const SHARE_PATH = '/api/share';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -109,8 +115,47 @@ async function savedThenRefresh(event, cacheName) {
   return (await fresh) ?? Response.error();
 }
 
+/** A share from the phone: pictures kept for the page, then the app opened. */
+async function share(request) {
+  const form = await request.formData().catch(() => null);
+  if (!form) return Response.redirect('/', 303);
+  const pictures = form
+    .getAll('share_files')
+    .filter((f) => f instanceof File && f.size > 0 && f.type.startsWith('image/'));
+  if (pictures.length > 0) {
+    await caches.delete(SHARED);
+    const cache = await caches.open(SHARED);
+    await Promise.all(
+      pictures.map((file, i) =>
+        cache.put(
+          `/shared/${i}`,
+          new Response(file, {
+            headers: {
+              'Content-Type': file.type,
+              'X-File-Name': encodeURIComponent(file.name || `picture-${i + 1}`),
+            },
+          }),
+        ),
+      ),
+    );
+    return Response.redirect('/?shared=pictures', 303);
+  }
+  // Text and links: to the page as before (e.g. a post shared from the X app).
+  const params = new URLSearchParams();
+  for (const key of ['share_title', 'share_text', 'share_url']) {
+    const value = form.get(key);
+    if (typeof value === 'string' && value.trim()) params.set(key, value);
+  }
+  const query = params.toString();
+  return Response.redirect(query ? `/?${query}` : '/', 303);
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+  if (request.method === 'POST' && new URL(request.url).pathname === SHARE_PATH) {
+    event.respondWith(share(request));
+    return;
+  }
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
 
