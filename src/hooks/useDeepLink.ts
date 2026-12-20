@@ -86,6 +86,7 @@ export function useDeepLink(): void {
     else if (open === 'passport') useUiStore.getState().setPassportPhoto(true);
     else if (open === 'sticker') useUiStore.getState().setStickerMaker(true);
     else if (open === 'compress') useUiStore.getState().setCompressImage(true);
+    else if (open === 'wallpaper') useUiStore.getState().setWallpaper(true);
     else if (open === 'pdf') useUiStore.getState().setPhotoPdf(true);
     else if (open === 'qr') useUiStore.getState().setQrPoster(true);
     else if (open === 'status') useUiStore.getState().setStatusMaker(true);

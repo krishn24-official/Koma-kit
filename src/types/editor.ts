@@ -106,6 +106,13 @@ export interface CellMedia {
 
 export type BackgroundType = 'solid' | 'gradient' | 'image';
 
+/**
+ * How the background picture fits the canvas: 'cover' fills it (cropping the
+ * edges), 'contain' shows the whole picture with the background color around it,
+ * 'contain-blur' shows the whole picture over a blurred copy of itself.
+ */
+export type BackgroundFit = 'cover' | 'contain' | 'contain-blur';
+
 export interface BackgroundImage {
   src: string;
   file: File;
@@ -127,6 +134,8 @@ export interface CanvasStyle {
   gradientAngle: number;
   backgroundImage: BackgroundImage | null;
   backgroundBlur: number;
+  /** Missing in older designs = 'cover'. */
+  backgroundFit?: BackgroundFit;
   /** Darkening over the image, 0–1, so the boxes stand out. */
   backgroundDim: number;
   /** Darker edges over the whole design, 0–1. Missing in older designs. */

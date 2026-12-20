@@ -145,6 +145,7 @@ interface UiStore {
   xPostLink: string;
   /** Compress images to a file size. */
   compressImage: boolean;
+  wallpaper: boolean;
   /** What this app keeps on the device: models to delete, or erase everything. */
   storage: boolean;
   /** Earlier versions of the design, to open one. */
@@ -190,6 +191,7 @@ interface UiStore {
   setStatusMaker: (open: boolean) => void;
   setXPost: (open: boolean, link?: string) => void;
   setCompressImage: (open: boolean) => void;
+  setWallpaper: (open: boolean) => void;
   setStorage: (open: boolean) => void;
   setVersions: (open: boolean) => void;
   setReadyToShare: (file: File | File[] | null) => void;
@@ -259,6 +261,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   xPost: false,
   xPostLink: '',
   compressImage: false,
+  wallpaper: false,
   storage: false,
   versions: false,
   readyToShare: null,
@@ -299,6 +302,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setStatusMaker: (statusMaker) => set({ statusMaker }),
   setXPost: (xPost, link = '') => set({ xPost, xPostLink: link }),
   setCompressImage: (compressImage) => set({ compressImage }),
+  setWallpaper: (wallpaper) => set({ wallpaper }),
   setStorage: (storage) => set({ storage }),
   setVersions: (versions) => set({ versions }),
   setReadyToShare: (readyToShare) => set({ readyToShare }),

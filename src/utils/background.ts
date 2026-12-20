@@ -1,5 +1,5 @@
 import type { BoxFade, CanvasStyle, PixelRect, Size } from '@/types';
-import { getCoverScale } from './imageTransform';
+import { getContainScale, getCoverScale } from './imageTransform';
 
 /** CSS for the gradient background (the editor preview). */
 export const gradientCss = (style: CanvasStyle): string =>
@@ -36,6 +36,14 @@ export function getBackgroundImageRect(image: Size, canvas: Size, margin: number
   };
 }
 
+/** Where the whole background picture sits: as large as fits, centred, nothing cut off. */
+export function getWholeImageRect(image: Size, canvas: Size): PixelRect {
+  const scale = getContainScale(image, canvas);
+  const width = image.width * scale;
+  const height = image.height * scale;
+  return { x: (canvas.width - width) / 2, y: (canvas.height - height) / 2, width, height };
+}
+
 /** Margin for a blur radius, in the same units. */
 export const blurMargin = (blur: number) => blur * 2;
 
@@ -62,15 +70,27 @@ export function drawBackground(
 
   if (style.backgroundType === 'image' && style.backgroundImage && image) {
     const blur = style.backgroundBlur * unit;
-    const rect = getBackgroundImageRect(
-      { width: style.backgroundImage.naturalWidth, height: style.backgroundImage.naturalHeight },
-      size,
-      blurMargin(blur),
-    );
-    ctx.save();
-    if (blur > 0) ctx.filter = `blur(${blur}px)`;
-    ctx.drawImage(image, rect.x, rect.y, rect.width, rect.height);
-    ctx.restore();
+    const fit = style.backgroundFit ?? 'cover';
+    const natural = {
+      width: style.backgroundImage.naturalWidth,
+      height: style.backgroundImage.naturalHeight,
+    };
+    // Filling the canvas: the picture itself, or the blurred copy behind the whole picture.
+    if (fit !== 'contain') {
+      const rect = getBackgroundImageRect(natural, size, blurMargin(blur));
+      ctx.save();
+      if (blur > 0) ctx.filter = `blur(${blur}px)`;
+      ctx.drawImage(image, rect.x, rect.y, rect.width, rect.height);
+      ctx.restore();
+    }
+    if (fit !== 'cover') {
+      const rect = getWholeImageRect(natural, size);
+      ctx.save();
+      // On its own the whole picture takes the blur; over a blurred copy it stays sharp.
+      if (fit === 'contain' && blur > 0) ctx.filter = `blur(${blur}px)`;
+      ctx.drawImage(image, rect.x, rect.y, rect.width, rect.height);
+      ctx.restore();
+    }
 
     if (style.backgroundDim > 0) {
       ctx.fillStyle = `rgba(0, 0, 0, ${style.backgroundDim})`;
