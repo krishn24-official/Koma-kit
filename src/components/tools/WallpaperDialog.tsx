@@ -8,8 +8,17 @@ import {
   RotateCcw,
   ZoomIn,
   ZoomOut,
+  Crop,
+  RotateCcwSquare,
+  RotateCwSquare,
+  FlipHorizontal2,
+  Moon,
+  SlidersHorizontal,
+  Check,
+  X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { CropFrame } from '@/components/editor/CropFrame';
 import { Button } from '@/components/ui/Button';
 import { ColorPicker } from '@/components/ui/ColorPicker';
 import { Field, TextInput } from '@/components/ui/Field';
@@ -29,6 +38,16 @@ import { useUiStore } from '@/store/useUiStore';
 import type { Size } from '@/types';
 import { canvasToBlob, downloadBlob } from '@/utils/download';
 import { readMediaFile, revokeMedia } from '@/utils/media';
+import {
+  editPicture,
+  FULL_CROP,
+  isUnedited,
+  NO_EDITS,
+  turnBy,
+  turnPicture,
+  type CropShare,
+  type PictureEdits,
+} from '@/utils/pictureEdit';
 import type { UpscaleProgress } from '@/utils/upscale';
 import { canUpscale, upscaledSize } from '@/utils/upscaleSize';
 import {
@@ -104,6 +123,9 @@ export function WallpaperDialog() {
   const [sharp, setSharp] = useState<Sharp | null>(null);
   const [upScale, setUpScale] = useState<number | null>(null);
   const [upscaling, setUpscaling] = useState<UpscaleProgress | null>(null);
+  const [edits, setEdits] = useState<PictureEdits>(NO_EDITS);
+  /** The crop being chosen (crop mode), in shares of the turned picture. */
+  const [cropDraft, setCropDraft] = useState<CropShare | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -140,19 +162,35 @@ export function WallpaperDialog() {
     ? { top: lock.top, bottom: Math.max(lock.bottom, taskbar) }
     : { top: 0, bottom: taskbar };
 
-  /** What is drawn: the upscaled picture once made, else the picture itself. */
-  const source: CanvasImageSource | null = sharp?.canvas ?? picture?.bitmap ?? null;
-  const natural = picture
+  /** The picture before edits: the upscaled one once made, else the picture itself. */
+  const unedited: CanvasImageSource | null = sharp?.canvas ?? picture?.bitmap ?? null;
+  const uneditedSize = picture
     ? sharp
       ? { width: sharp.canvas.width, height: sharp.canvas.height }
       : { width: picture.bitmap.width, height: picture.bitmap.height }
     : null;
+  // Color sliders redraw a large picture: done a moment after they move, not on every step.
+  const appliedEdits = useDeferredValue(edits);
+  const edited = useMemo(
+    () =>
+      unedited && uneditedSize && !isUnedited(appliedEdits)
+        ? editPicture(unedited, uneditedSize, appliedEdits)
+        : null,
+    // uneditedSize follows unedited.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [unedited, appliedEdits],
+  );
+  /** What is drawn: the picture with its edits. */
+  const source: CanvasImageSource | null = edited ?? unedited;
+  const natural = edited ? { width: edited.width, height: edited.height } : uneditedSize;
   const base = natural ? defaultPlacement(natural, size, options.fit, insets) : null;
   const place = options.place ?? base;
   const zoom = place && base ? placementZoom(place, base) : 1;
 
   // A new screen shape or fit starts the picture where that fit puts it.
-  const shape = `${size.width}x${size.height}x${insets.top}x${insets.bottom}`;
+  // (and so does a new shape of picture, after cropping or turning it).
+  const pictureShape = natural ? (natural.width / natural.height).toFixed(3) : '';
+  const shape = `${size.width}x${size.height}x${insets.top}x${insets.bottom}x${pictureShape}`;
   useEffect(() => {
     setOptions((o) => (o.place ? { ...o, place: null } : o));
   }, [shape]);
@@ -259,6 +297,8 @@ export function WallpaperDialog() {
       setPicture({ file, bitmap });
       setSharp(null);
       setUpScale(null);
+      setEdits(NO_EDITS);
+      setCropDraft(null);
       setOptions((o) => ({ ...o, place: null }));
     } catch {
       useUiStore.getState().showToast(tNow("Couldn't open this picture"), 'error');
@@ -425,88 +465,188 @@ export function WallpaperDialog() {
     >
       {picture ? (
         <>
-          <div className="flex justify-center overflow-hidden rounded-lg bg-neutral-950 p-4">
-            <div className="relative max-w-full">
-              <canvas
-                ref={previewRef}
-                className="block h-auto max-w-full rounded border border-neutral-800"
-                style={{ aspectRatio: `${size.width} / ${size.height}` }}
-                aria-label={t('Wallpaper preview')}
-              />
-              {place && (
-                <div
-                  ref={overlayRef}
-                  className="absolute inset-0 touch-none"
-                  onPointerMove={onDrag}
-                  onPointerUp={endDrag}
-                  onPointerCancel={endDrag}
-                >
-                  {portrait && lockGuides && <LockScreenGuides />}
-                  {taskbar > 0 && (
-                    // Where the taskbar will sit: what's under it won't be seen.
-                    <div
-                      className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center bg-neutral-900/75 text-[10px] font-medium text-neutral-300"
-                      style={{ height: `${(taskbar / size.height) * 100}%` }}
-                    >
-                      {t('Taskbar')}
-                    </div>
-                  )}
+          {cropDraft && unedited && uneditedSize && (
+            <CropEditor
+              source={unedited}
+              size={uneditedSize}
+              edits={edits}
+              crop={cropDraft}
+              onChange={setCropDraft}
+              onDone={() => {
+                setEdits((e) => ({ ...e, crop: cropDraft }));
+                setCropDraft(null);
+              }}
+              onCancel={() => setCropDraft(null)}
+            />
+          )}
+          {/* Hidden, not removed, while cropping: it keeps its drawing and wheel zoom. */}
+          <div className={cropDraft ? 'hidden' : 'space-y-4'}>
+            <div className="flex justify-center overflow-hidden rounded-lg bg-neutral-950 p-4">
+              <div className="relative max-w-full">
+                <canvas
+                  ref={previewRef}
+                  className="block h-auto max-w-full rounded border border-neutral-800"
+                  style={{ aspectRatio: `${size.width} / ${size.height}` }}
+                  aria-label={t('Wallpaper preview')}
+                />
+                {place && (
                   <div
-                    role="presentation"
-                    className="absolute cursor-move outline outline-1 outline-brand-400/90"
-                    style={{
-                      left: `${place.x * 100}%`,
-                      top: `${place.y * 100}%`,
-                      width: `${place.w * 100}%`,
-                      height: `${place.h * 100}%`,
-                    }}
-                    onPointerDown={startDrag('move')}
-                  />
-                  {HANDLES.map((h) => {
-                    // Kept on the screen, so a zoomed-in picture can still be stretched.
-                    const left = clamp01(place.x + place.w * h.x);
-                    const top = clamp01(place.y + place.h * h.y);
-                    return (
-                      <span
-                        key={h.id}
-                        aria-hidden
-                        className="absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-sm border-2 border-brand-400 bg-white shadow"
-                        style={{ left: `${left * 100}%`, top: `${top * 100}%`, cursor: h.cursor }}
-                        onPointerDown={startDrag(h.id)}
-                      />
-                    );
-                  })}
-                </div>
-              )}
+                    ref={overlayRef}
+                    className="absolute inset-0 touch-none"
+                    onPointerMove={onDrag}
+                    onPointerUp={endDrag}
+                    onPointerCancel={endDrag}
+                  >
+                    {portrait && lockGuides && <LockScreenGuides />}
+                    {taskbar > 0 && (
+                      // Where the taskbar will sit: what's under it won't be seen.
+                      <div
+                        className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center bg-neutral-900/75 text-[10px] font-medium text-neutral-300"
+                        style={{ height: `${(taskbar / size.height) * 100}%` }}
+                      >
+                        {t('Taskbar')}
+                      </div>
+                    )}
+                    <div
+                      role="presentation"
+                      className="absolute cursor-move outline outline-1 outline-brand-400/90"
+                      style={{
+                        left: `${place.x * 100}%`,
+                        top: `${place.y * 100}%`,
+                        width: `${place.w * 100}%`,
+                        height: `${place.h * 100}%`,
+                      }}
+                      onPointerDown={startDrag('move')}
+                    />
+                    {HANDLES.map((h) => {
+                      // Kept on the screen, so a zoomed-in picture can still be stretched.
+                      const left = clamp01(place.x + place.w * h.x);
+                      const top = clamp01(place.y + place.h * h.y);
+                      return (
+                        <span
+                          key={h.id}
+                          aria-hidden
+                          className="absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-sm border-2 border-brand-400 bg-white shadow"
+                          style={{ left: `${left * 100}%`, top: `${top * 100}%`, cursor: h.cursor }}
+                          onPointerDown={startDrag(h.id)}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-          <p className="text-xs text-neutral-400">
-            {t(
-              'Drag the picture to move it. Drag a side to stretch only that side, or a corner to resize.',
-            )}
-          </p>
-          <div className="flex items-center gap-2">
-            <IconButton label={t('Zoom out')} icon={<ZoomOut />} onClick={() => zoomBy(1 / 1.15)} />
-            <Slider
-              label={t('Zoom')}
-              hideLabel
-              min={ZOOM.min}
-              max={ZOOM.max}
-              step={0.01}
-              value={Math.min(ZOOM.max, Math.max(ZOOM.min, zoom))}
-              onChange={(v) => zoomBy(v / zoom)}
-              formatValue={(v) => `${Math.round(v * 100)}%`}
-            />
-            <IconButton label={t('Zoom in')} icon={<ZoomIn />} onClick={() => zoomBy(1.15)} />
-            <IconButton
-              label={t('Reset')}
-              icon={<RotateCcw />}
-              onClick={() => set({ place: null })}
-            />
+            <p className="text-xs text-neutral-400">
+              {t(
+                'Drag the picture to move it. Drag a side to stretch only that side, or a corner to resize.',
+              )}
+            </p>
+            <div className="flex items-center gap-2">
+              <IconButton
+                label={t('Zoom out')}
+                icon={<ZoomOut />}
+                onClick={() => zoomBy(1 / 1.15)}
+              />
+              <Slider
+                label={t('Zoom')}
+                hideLabel
+                min={ZOOM.min}
+                max={ZOOM.max}
+                step={0.01}
+                value={Math.min(ZOOM.max, Math.max(ZOOM.min, zoom))}
+                onChange={(v) => zoomBy(v / zoom)}
+                formatValue={(v) => `${Math.round(v * 100)}%`}
+              />
+              <IconButton label={t('Zoom in')} icon={<ZoomIn />} onClick={() => zoomBy(1.15)} />
+              <IconButton
+                label={t('Reset')}
+                icon={<RotateCcw />}
+                onClick={() => set({ place: null })}
+              />
+            </div>
           </div>
           <Button size="sm" icon={<RefreshCw />} onClick={() => inputRef.current?.click()}>
             {t('Change picture')}
           </Button>
+
+          <div className="space-y-3 rounded-lg border border-neutral-800 p-3">
+            <p className="flex items-center gap-2 text-sm font-medium text-neutral-200">
+              <SlidersHorizontal className="size-4 text-brand-400" aria-hidden />
+              {t('Edit picture')}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                icon={<Crop />}
+                disabled={!!cropDraft}
+                onClick={() => setCropDraft(edits.crop ?? FULL_CROP)}
+              >
+                {t('Crop')}
+              </Button>
+              <IconButton
+                label={t('Turn left')}
+                icon={<RotateCcwSquare />}
+                // The crop was chosen on the picture as it was turned: it starts over.
+                onClick={() => setEdits((e) => ({ ...e, turn: turnBy(e.turn, false), crop: null }))}
+              />
+              <IconButton
+                label={t('Turn right')}
+                icon={<RotateCwSquare />}
+                onClick={() => setEdits((e) => ({ ...e, turn: turnBy(e.turn, true), crop: null }))}
+              />
+              <IconButton
+                label={t('Flip')}
+                icon={<FlipHorizontal2 />}
+                onClick={() => setEdits((e) => ({ ...e, flip: !e.flip, crop: null }))}
+              />
+              <Button
+                size="sm"
+                variant={edits.invert ? 'primary' : undefined}
+                icon={<Moon />}
+                aria-pressed={edits.invert}
+                onClick={() => setEdits((e) => ({ ...e, invert: !e.invert }))}
+              >
+                {t('Invert')}
+              </Button>
+              {!isUnedited(edits) && (
+                <IconButton
+                  label={t('Undo all edits')}
+                  icon={<RotateCcw />}
+                  onClick={() => {
+                    setEdits(NO_EDITS);
+                    setCropDraft(null);
+                  }}
+                />
+              )}
+            </div>
+            <Slider
+              label={t('Brightness')}
+              min={0.4}
+              max={1.6}
+              step={0.02}
+              value={edits.brightness}
+              onChange={(brightness) => setEdits((e) => ({ ...e, brightness }))}
+              formatValue={(v) => `${Math.round(v * 100)}%`}
+            />
+            <Slider
+              label={t('Contrast')}
+              min={0.4}
+              max={1.8}
+              step={0.02}
+              value={edits.contrast}
+              onChange={(contrast) => setEdits((e) => ({ ...e, contrast }))}
+              formatValue={(v) => `${Math.round(v * 100)}%`}
+            />
+            <Slider
+              label={t('Color')}
+              min={0}
+              max={2}
+              step={0.05}
+              value={edits.saturation}
+              onChange={(saturation) => setEdits((e) => ({ ...e, saturation }))}
+              formatValue={(v) => `${Math.round(v * 100)}%`}
+            />
+          </div>
 
           <div className="space-y-2 rounded-lg border border-neutral-800 p-3">
             <p className="flex items-center gap-2 text-sm font-medium text-neutral-200">
@@ -769,6 +909,95 @@ function LockScreenGuides() {
         <span className="absolute left-[8cqw] top-[22%] size-[11cqw] rounded-full bg-black/45 ring-1 ring-white/70" />
         <span className="absolute right-[8cqw] top-[22%] size-[11cqw] rounded-full bg-black/45 ring-1 ring-white/70" />
         <span className="absolute bottom-[10%] left-1/2 h-[1.2cqw] w-[30cqw] -translate-x-1/2 rounded-full bg-white/85" />
+      </div>
+    </div>
+  );
+}
+
+/** Largest the crop view is, in CSS pixels. */
+const CROP_VIEW_MAX = { width: 520, height: 360 };
+
+/**
+ * Crop mode: the whole picture (turned, flipped and colored as it will be) with a crop
+ * frame over it. Done keeps the crop; Cancel leaves it as it was.
+ */
+function CropEditor({
+  source,
+  size,
+  edits,
+  crop,
+  onChange,
+  onDone,
+  onCancel,
+}: {
+  source: CanvasImageSource;
+  size: Size;
+  edits: PictureEdits;
+  crop: CropShare;
+  onChange: (crop: CropShare) => void;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const t = useT();
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const turned = useMemo(
+    () => turnPicture(source, size, edits, edits),
+    // Only what changes the picture shown; the crop itself doesn't.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      source,
+      size.width,
+      size.height,
+      edits.turn,
+      edits.flip,
+      edits.brightness,
+      edits.contrast,
+      edits.saturation,
+      edits.invert,
+    ],
+  );
+  const k = Math.min(CROP_VIEW_MAX.width / turned.width, CROP_VIEW_MAX.height / turned.height, 1);
+  const view = { width: Math.round(turned.width * k), height: Math.round(turned.height * k) };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(view.width * dpr);
+    canvas.height = Math.round(view.height * dpr);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(turned, 0, 0, canvas.width, canvas.height);
+  }, [turned, view.width, view.height]);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-center rounded-lg bg-neutral-950 p-4">
+        <div className="relative" style={{ width: view.width, height: view.height }}>
+          <canvas ref={canvasRef} className="block size-full" aria-label={t('Picture to crop')} />
+          <CropFrame
+            rect={crop}
+            onChange={onChange}
+            size={view}
+            minSize={0.05}
+            label={`${Math.round(crop.w * turned.width)} × ${Math.round(crop.h * turned.height)}`}
+          />
+        </div>
+      </div>
+      <p className="text-xs text-neutral-400">
+        {t('Drag the edges or corners to crop, or drag the middle to move the crop.')}
+      </p>
+      <div className="flex gap-2">
+        <Button size="sm" icon={<X />} onClick={onCancel}>
+          {t('Cancel')}
+        </Button>
+        <Button size="sm" icon={<RotateCcw />} onClick={() => onChange(FULL_CROP)}>
+          {t('Whole picture')}
+        </Button>
+        <Button size="sm" variant="primary" icon={<Check />} onClick={onDone}>
+          {t('Done')}
+        </Button>
       </div>
     </div>
   );

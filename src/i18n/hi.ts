@@ -354,7 +354,27 @@ export const HINDI: Readonly<Record<string, string>> = {
   'Drag the picture to move it. Drag a side to stretch only that side, or a corner to resize.':
     'तस्वीर को खिसकाने के लिए खींचें। सिर्फ़ एक तरफ़ खींचने के लिए किनारा खींचें, या साइज़ बदलने के लिए कोना।',
   'Blur behind': 'पीछे का ब्लर',
+  'What do you want to make?': 'क्या बनाना चाहते हैं?',
+  '{n} pictures shared. Tools that take one picture use the first.':
+    '{n} तस्वीरें शेयर हुईं। एक तस्वीर वाले टूल पहली तस्वीर लेते हैं।',
+  '1 picture shared. Pick what to make with it.': '1 तस्वीर शेयर हुई। चुनें कि इससे क्या बनाना है।',
+  'All {n} pictures': 'सभी {n} तस्वीरें',
   'Zoom out': 'ज़ूम आउट',
+  'Edit picture': 'तस्वीर एडिट करें',
+  Crop: 'क्रॉप',
+  'Turn left': 'बाएँ घुमाएँ',
+  'Turn right': 'दाएँ घुमाएँ',
+  Flip: 'पलटें',
+  Invert: 'रंग उलटें',
+  'Undo all edits': 'सारे बदलाव हटाएँ',
+  Brightness: 'चमक',
+  Contrast: 'कंट्रास्ट',
+  Color: 'रंग',
+  Cancel: 'रद्द करें',
+  'Whole picture': 'पूरी तस्वीर',
+  'Picture to crop': 'क्रॉप करने वाली तस्वीर',
+  'Drag the edges or corners to crop, or drag the middle to move the crop.':
+    'क्रॉप करने के लिए किनारे या कोने खींचें, या क्रॉप खिसकाने के लिए बीच से खींचें।',
   'Show the lock screen': 'लॉक स्क्रीन दिखाएँ',
   'Keep the picture clear of the clock and shortcuts':
     'तस्वीर को घड़ी और शॉर्टकट से दूर रखें',

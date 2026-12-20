@@ -111,6 +111,10 @@ interface UiStore {
   batchCutout: boolean;
   /** Asking which picture to open in this tool (a link opened it), or null. */
   pictureToolStart: PictureTool | null;
+  /** A picture to start that tool with (shared to the app), instead of asking for one. */
+  pictureToolStartFile: File | null;
+  /** Pictures shared to the app from the gallery, while asking what to make with them. */
+  sharedPictures: File[] | null;
   /** One post per picture: open or not. */
   batchPosts: boolean;
   /** The emoji picker: open or not. */
@@ -145,6 +149,8 @@ interface UiStore {
   xPostLink: string;
   /** Compress images to a file size. */
   compressImage: boolean;
+  /** Pictures to start Compress images with (shared to the app). */
+  compressFiles: File[] | null;
   wallpaper: boolean;
   /** A picture to start the wallpaper with (shared to the app from the gallery). */
   wallpaperFile: File | null;
@@ -177,7 +183,8 @@ interface UiStore {
   setCharFront: (target: ObjectRemoveTarget | null) => void;
   setPosterLook: (target: ObjectRemoveTarget | null) => void;
   setBatchCutout: (open: boolean) => void;
-  setPictureToolStart: (tool: PictureTool | null) => void;
+  setPictureToolStart: (tool: PictureTool | null, file?: File | null) => void;
+  setSharedPictures: (files: File[] | null) => void;
   setBatchPosts: (open: boolean) => void;
   setEmojiPicker: (open: boolean) => void;
   setTodayAnime: (open: boolean) => void;
@@ -192,7 +199,7 @@ interface UiStore {
   setVersus: (open: boolean) => void;
   setStatusMaker: (open: boolean) => void;
   setXPost: (open: boolean, link?: string) => void;
-  setCompressImage: (open: boolean) => void;
+  setCompressImage: (open: boolean, files?: File[] | null) => void;
   setWallpaper: (open: boolean, file?: File | null) => void;
   setStorage: (open: boolean) => void;
   setVersions: (open: boolean) => void;
@@ -246,6 +253,8 @@ export const useUiStore = create<UiStore>()((set) => ({
   posterLook: null,
   batchCutout: false,
   pictureToolStart: null,
+  pictureToolStartFile: null,
+  sharedPictures: null,
   batchPosts: false,
   emojiPicker: false,
   todayAnime: false,
@@ -263,6 +272,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   xPost: false,
   xPostLink: '',
   compressImage: false,
+  compressFiles: null,
   wallpaper: false,
   wallpaperFile: null,
   storage: false,
@@ -288,7 +298,9 @@ export const useUiStore = create<UiStore>()((set) => ({
   setCharFront: (charFront) => set({ charFront }),
   setPosterLook: (posterLook) => set({ posterLook }),
   setBatchCutout: (batchCutout) => set({ batchCutout }),
-  setPictureToolStart: (pictureToolStart) => set({ pictureToolStart }),
+  setPictureToolStart: (pictureToolStart, file = null) =>
+    set({ pictureToolStart, pictureToolStartFile: pictureToolStart ? file : null }),
+  setSharedPictures: (sharedPictures) => set({ sharedPictures }),
   setBatchPosts: (batchPosts) => set({ batchPosts }),
   setEmojiPicker: (emojiPicker) => set({ emojiPicker }),
   setTodayAnime: (todayAnime) => set({ todayAnime }),
@@ -304,7 +316,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setVersus: (versus) => set({ versus }),
   setStatusMaker: (statusMaker) => set({ statusMaker }),
   setXPost: (xPost, link = '') => set({ xPost, xPostLink: link }),
-  setCompressImage: (compressImage) => set({ compressImage }),
+  setCompressImage: (compressImage, files = null) => set({ compressImage, compressFiles: files }),
   setWallpaper: (wallpaper, file = null) => set({ wallpaper, wallpaperFile: file }),
   setStorage: (storage) => set({ storage }),
   setVersions: (versions) => set({ versions }),

@@ -62,7 +62,7 @@ function handleShared(url: URL): boolean {
 
 /**
  * A picture shared to the installed app (Share → Koma Kit in the gallery): the service
- * worker kept it and opened /?shared=pictures; it starts the Wallpaper tool. "again"
+ * worker kept it and opened /?shared=pictures; the app asks what to make with it. "again"
  * means it arrived before the service worker was running, so nothing was kept.
  */
 function handleSharedPictures(url: URL): boolean {
@@ -74,13 +74,13 @@ function handleSharedPictures(url: URL): boolean {
       ui.showToast('Koma Kit was just getting ready. Please share the picture again', 'info');
       return;
     }
-    const [first, ...more] = await takeSharedPictures();
-    if (!first) {
+    const pictures = await takeSharedPictures();
+    if (pictures.length === 0) {
       ui.showToast("The shared picture didn't arrive. Please share it again", 'info');
       return;
     }
-    ui.setWallpaper(true, first);
-    if (more.length > 0) ui.showToast('Only the first picture is used for a wallpaper', 'info');
+    // Asks what to make with them (SharedPictureDialog).
+    ui.setSharedPictures(pictures);
   });
   return true;
 }
