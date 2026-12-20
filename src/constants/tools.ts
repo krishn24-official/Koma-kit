@@ -515,6 +515,14 @@ export const TOOLS: readonly Tool[] = [
     text: 'Make pictures under 20 KB, 100 KB or any size you need',
     open: () => ui().setCompressImage(true),
   },
+  {
+    id: 'wallpaper',
+    category: 'pictures',
+    icon: MonitorSmartphone,
+    title: 'Wallpaper',
+    text: 'The whole picture fitted to your laptop or phone screen, nothing cut off',
+    open: () => ui().setWallpaper(true),
+  },
 
   // Documents & print
   {
@@ -554,14 +562,6 @@ export const TOOLS: readonly Tool[] = [
     category: 'documents',
     icon: LayoutGrid,
     title: 'Card sheet',
-  {
-    id: 'wallpaper',
-    category: 'pictures',
-    icon: MonitorSmartphone,
-    title: 'Wallpaper',
-    text: 'The whole picture fitted to your laptop or phone screen, nothing cut off',
-    open: () => ui().setWallpaper(true),
-  },
     text: 'Several designs side by side on one page',
     open: () => void useSheetStore.getState().open(),
     screen: true,
