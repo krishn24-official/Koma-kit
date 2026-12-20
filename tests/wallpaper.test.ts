@@ -4,6 +4,8 @@ import {
   defaultPlacement,
   deviceScreenSize,
   deviceTaskbar,
+  isPortraitScreen,
+  lockScreenInsets,
   placementZoom,
   resizePlacement,
   wallpaperFileName,
@@ -92,8 +94,26 @@ describe('wallpaper taskbar', () => {
   it('puts the whole picture above the taskbar', () => {
     const page = { width: 1231, height: 1107 };
     const screen = { width: 1920, height: 1080 };
-    const p = defaultPlacement(page, screen, 'color', 48);
+    const p = defaultPlacement(page, screen, 'color', { top: 0, bottom: 48 });
     expect(p.y).toBeCloseTo(0);
     expect((p.y + p.h) * 1080).toBeCloseTo(1032);
+  });
+});
+
+describe('wallpaper lock screen', () => {
+  it('keeps a whole picture between the clock and the shortcuts', () => {
+    const phone = { width: 1080, height: 2400 };
+    const insets = lockScreenInsets(phone);
+    // A tall page, so it would reach the top and bottom without the insets.
+    const p = defaultPlacement({ width: 800, height: 2000 }, phone, 'color', insets);
+    expect(p.y * 2400).toBeCloseTo(insets.top);
+    expect((p.y + p.h) * 2400).toBeCloseTo(2400 - insets.bottom);
+    expect(p.x).toBeGreaterThan(0);
+  });
+
+  it('treats only upright screens as phones', () => {
+    expect(isPortraitScreen({ width: 1080, height: 2400 })).toBe(true);
+    expect(isPortraitScreen({ width: 1920, height: 1080 })).toBe(false);
+    expect(isPortraitScreen({ width: 1600, height: 1700 })).toBe(false);
   });
 });

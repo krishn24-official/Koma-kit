@@ -355,6 +355,11 @@ export const HINDI: Readonly<Record<string, string>> = {
     'तस्वीर को खिसकाने के लिए खींचें। सिर्फ़ एक तरफ़ खींचने के लिए किनारा खींचें, या साइज़ बदलने के लिए कोना।',
   'Blur behind': 'पीछे का ब्लर',
   'Zoom out': 'ज़ूम आउट',
+  'Show the lock screen': 'लॉक स्क्रीन दिखाएँ',
+  'Keep the picture clear of the clock and shortcuts':
+    'तस्वीर को घड़ी और शॉर्टकट से दूर रखें',
+  'The clock and buttons on the preview show where your phone puts them. They are not in the download.':
+    'प्रीव्यू पर घड़ी और बटन दिखाते हैं कि आपका फ़ोन उन्हें कहाँ रखता है। ये डाउनलोड में नहीं आते।',
   'Add text or speech bubbles': 'टेक्स्ट या स्पीच बबल जोड़ें',
   Taskbar: 'टास्कबार',
   'Keep the picture above the taskbar': 'तस्वीर टास्कबार के ऊपर रखें',

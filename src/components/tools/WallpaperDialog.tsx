@@ -36,6 +36,9 @@ import {
   defaultPlacement,
   deviceScreenSize,
   deviceTaskbar,
+  isPortraitScreen,
+  LOCK_SCREEN,
+  lockScreenInsets,
   drawWallpaper,
   SCREEN_PRESETS,
   WALLPAPER_DEFAULTS,
@@ -44,6 +47,7 @@ import {
   wallpaperFileName,
   zoomPlacement,
   type Handle,
+  type Insets,
   type Placement,
   type WallpaperFit,
   type WallpaperOptions,
@@ -95,6 +99,8 @@ export function WallpaperDialog() {
   const [options, setOptions] = useState<WallpaperOptions>(WALLPAPER_DEFAULTS);
   const [busy, setBusy] = useState(false);
   const [aboveTaskbar, setAboveTaskbar] = useState(true);
+  const [lockGuides, setLockGuides] = useState(true);
+  const [clearOfClock, setClearOfClock] = useState(true);
   const [sharp, setSharp] = useState<Sharp | null>(null);
   const [upScale, setUpScale] = useState<number | null>(null);
   const [upscaling, setUpscaling] = useState<UpscaleProgress | null>(null);
@@ -125,6 +131,15 @@ export function WallpaperDialog() {
     return preset ? { width: preset.width, height: preset.height } : device;
   }, [screenId, custom, device]);
 
+  // Phones: the lock screen's clock and shortcuts. A whole picture is kept between them;
+  // a filling one goes behind them (that's what filling means).
+  const portrait = isPortraitScreen(size);
+  const lockClear = portrait && clearOfClock && options.fit !== 'fill';
+  const lock = lockScreenInsets(size);
+  const insets: Insets = lockClear
+    ? { top: lock.top, bottom: Math.max(lock.bottom, taskbar) }
+    : { top: 0, bottom: taskbar };
+
   /** What is drawn: the upscaled picture once made, else the picture itself. */
   const source: CanvasImageSource | null = sharp?.canvas ?? picture?.bitmap ?? null;
   const natural = picture
@@ -132,12 +147,12 @@ export function WallpaperDialog() {
       ? { width: sharp.canvas.width, height: sharp.canvas.height }
       : { width: picture.bitmap.width, height: picture.bitmap.height }
     : null;
-  const base = natural ? defaultPlacement(natural, size, options.fit, taskbar) : null;
+  const base = natural ? defaultPlacement(natural, size, options.fit, insets) : null;
   const place = options.place ?? base;
   const zoom = place && base ? placementZoom(place, base) : 1;
 
   // A new screen shape or fit starts the picture where that fit puts it.
-  const shape = `${size.width}x${size.height}x${taskbar}`;
+  const shape = `${size.width}x${size.height}x${insets.top}x${insets.bottom}`;
   useEffect(() => {
     setOptions((o) => (o.place ? { ...o, place: null } : o));
   }, [shape]);
@@ -224,17 +239,13 @@ export function WallpaperDialog() {
     canvas.style.width = `${preview.width}px`;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    drawWallpaper(
-      ctx,
-      source,
-      natural,
-      { width: canvas.width, height: canvas.height },
-      options,
-      (taskbar * canvas.height) / size.height,
-    );
+    drawWallpaper(ctx, source, natural, { width: canvas.width, height: canvas.height }, options, {
+      top: (insets.top * canvas.height) / size.height,
+      bottom: (insets.bottom * canvas.height) / size.height,
+    });
     // natural follows source; listing it would redraw on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, size, options, taskbar]);
+  }, [source, size, options, shape]);
 
   const choose = async ([file]: File[]) => {
     if (!file) return;
@@ -262,7 +273,7 @@ export function WallpaperDialog() {
     canvas.height = size.height;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('No canvas');
-    drawWallpaper(ctx, source, natural, size, options, taskbar);
+    drawWallpaper(ctx, source, natural, size, options, insets);
     const blob = await canvasToBlob(canvas, 'image/png');
     return new File([blob], wallpaperFileName(picture.file.name, size), { type: 'image/png' });
   };
@@ -420,6 +431,7 @@ export function WallpaperDialog() {
                   onPointerUp={endDrag}
                   onPointerCancel={endDrag}
                 >
+                  {portrait && lockGuides && <LockScreenGuides />}
                   {taskbar > 0 && (
                     // Where the taskbar will sit: what's under it won't be seen.
                     <div
@@ -590,6 +602,29 @@ export function WallpaperDialog() {
             onChange={setAboveTaskbar}
           />
         )}
+        {portrait && (
+          <>
+            <Toggle
+              label={t('Show the lock screen')}
+              checked={lockGuides}
+              onChange={setLockGuides}
+            />
+            {options.fit !== 'fill' && (
+              <Toggle
+                label={t('Keep the picture clear of the clock and shortcuts')}
+                checked={clearOfClock}
+                onChange={setClearOfClock}
+              />
+            )}
+            {lockGuides && (
+              <p className="text-xs text-neutral-400">
+                {t(
+                  'The clock and buttons on the preview show where your phone puts them. They are not in the download.',
+                )}
+              </p>
+            )}
+          </>
+        )}
         {screenId === 'device' && (
           <p className="text-xs text-neutral-400">
             {t('Open this page on the laptop or phone you want the wallpaper for.')}
@@ -673,5 +708,58 @@ export function WallpaperDialog() {
         {t('Made on your device. Nothing is uploaded.')}
       </p>
     </ToolDialog>
+  );
+}
+
+/**
+ * A plain lock screen over the preview (status bar, big clock and date, shortcut buttons
+ * and gesture bar), so it's clear what they will cover. Generic shapes, no brand; not
+ * part of the download.
+ */
+function LockScreenGuides() {
+  const now = new Date();
+  const time = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: false });
+  const date = now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  const pct = (share: number) => `${share * 100}%`;
+  const shadow = { textShadow: '0 0 6px rgba(0,0,0,0.7)' };
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 text-white"
+      style={{ containerType: 'size' }}
+    >
+      {/* Status bar */}
+      <div
+        className="absolute inset-x-0 top-0 flex items-center justify-between bg-black/35 px-[4cqw] text-[3cqw] font-medium"
+        style={{ height: pct(LOCK_SCREEN.statusBar) }}
+      >
+        <span>{time}</span>
+        <span className="flex items-center gap-[1cqw]">
+          <span className="h-[2cqw] w-[2.5cqw] rounded-[0.5cqw] bg-white/90" />
+          <span className="h-[2cqw] w-[4.5cqw] rounded-[0.5cqw] border border-white/90" />
+        </span>
+      </div>
+      {/* Clock and date */}
+      <div
+        className="absolute inset-x-0 flex flex-col items-center justify-center bg-black/20 leading-none"
+        style={{
+          top: pct(LOCK_SCREEN.clockTop),
+          height: pct(LOCK_SCREEN.clockBottom - LOCK_SCREEN.clockTop),
+          ...shadow,
+        }}
+      >
+        <span className="text-[20cqw] font-light tracking-tight">{time}</span>
+        <span className="mt-[2cqw] text-[4cqw]">{date}</span>
+      </div>
+      {/* Shortcuts and gesture bar */}
+      <div
+        className="absolute inset-x-0 bottom-0 bg-black/20"
+        style={{ height: pct(1 - LOCK_SCREEN.shortcutsTop) }}
+      >
+        <span className="absolute left-[8cqw] top-[22%] size-[11cqw] rounded-full bg-black/45 ring-1 ring-white/70" />
+        <span className="absolute right-[8cqw] top-[22%] size-[11cqw] rounded-full bg-black/45 ring-1 ring-white/70" />
+        <span className="absolute bottom-[10%] left-1/2 h-[1.2cqw] w-[30cqw] -translate-x-1/2 rounded-full bg-white/85" />
+      </div>
+    </div>
   );
 }

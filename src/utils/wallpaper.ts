@@ -39,26 +39,61 @@ export type Handle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 const MIN_SHARE = 0.03;
 
 /**
- * Where the fit puts the picture: whole (nothing cut off) or filling the screen. With a
- * taskbar (its height in screen pixels, along the bottom), the picture goes in the
- * part above it, so the taskbar doesn't cover any of it.
+ * Parts of the screen covered by the system, in screen pixels: a taskbar along the
+ * bottom, or a phone lock screen's clock at the top and its shortcuts at the bottom.
+ */
+export interface Insets {
+  top: number;
+  bottom: number;
+}
+
+export const NO_INSETS: Insets = { top: 0, bottom: 0 };
+
+/**
+ * Where the fit puts the picture: whole (nothing cut off) or filling the screen, in the
+ * part of the screen between the insets, so nothing there covers any of it.
  */
 export function defaultPlacement(
   natural: Size,
   size: Size,
   fit: WallpaperFit,
-  taskbar = 0,
+  insets: Insets = NO_INSETS,
 ): Placement {
-  const area = { width: size.width, height: Math.max(1, size.height - Math.max(0, taskbar)) };
+  const top = Math.max(0, insets.top);
+  const area = {
+    width: size.width,
+    height: Math.max(1, size.height - top - Math.max(0, insets.bottom)),
+  };
   const rect =
     fit === 'fill' ? getBackgroundImageRect(natural, area, 0) : getWholeImageRect(natural, area);
   return {
     x: rect.x / size.width,
-    y: rect.y / size.height,
+    y: (rect.y + top) / size.height,
     w: rect.width / size.width,
     h: rect.height / size.height,
   };
 }
+
+/**
+ * Where things sit on a phone's lock screen, as shares of its height (Android and
+ * iPhone are close enough to share these): the status bar, the big clock and date,
+ * and the shortcut buttons and gesture bar at the bottom.
+ */
+export const LOCK_SCREEN = {
+  statusBar: 0.035,
+  clockTop: 0.075,
+  clockBottom: 0.25,
+  shortcutsTop: 0.87,
+} as const;
+
+/** A screen taller than it is wide is treated as a phone (or tablet held upright). */
+export const isPortraitScreen = (size: Size) => size.height > size.width * 1.2;
+
+/** The lock screen's clock and shortcuts, as insets for a screen this size. */
+export const lockScreenInsets = (size: Size): Insets => ({
+  top: Math.round(size.height * LOCK_SCREEN.clockBottom),
+  bottom: Math.round(size.height * (1 - LOCK_SCREEN.shortcutsTop)),
+});
 
 /**
  * Height of this screen's taskbar (or dock) along the bottom, in real pixels: the part
@@ -199,8 +234,8 @@ export function drawWallpaper(
   natural: Size,
   size: Size,
   options: WallpaperOptions,
-  /** Taskbar height in screen pixels (see defaultPlacement). */
-  taskbar = 0,
+  /** What the system covers, in screen pixels (see defaultPlacement). */
+  insets: Insets = NO_INSETS,
 ): void {
   ctx.save();
   ctx.imageSmoothingQuality = 'high';
@@ -222,7 +257,7 @@ export function drawWallpaper(
   }
 
   const rect = toPixels(
-    options.place ?? defaultPlacement(natural, size, options.fit, taskbar),
+    options.place ?? defaultPlacement(natural, size, options.fit, insets),
     size,
   );
   ctx.drawImage(image, rect.x, rect.y, rect.width, rect.height);
