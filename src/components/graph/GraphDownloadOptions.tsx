@@ -1,5 +1,5 @@
 import { Download, LayoutGrid, Share2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
@@ -10,6 +10,7 @@ import { useGraphStore } from '@/store/useGraphStore';
 import { useUiStore } from '@/store/useUiStore';
 import { canvasToBlob, downloadBlob, sanitizeFileName } from '@/utils/download';
 import { GRAPH_WIDTH, isTimeline, renderGraph, SHAPE_HEIGHT } from '@/utils/graph';
+import { GraphCarouselOptions } from './GraphCarouselOptions';
 import { GraphPostText } from './GraphPostText';
 import { VideoOptions } from './VideoOptions';
 
@@ -23,13 +24,23 @@ const WIDTHS = [1080, 1600, 2048] as const;
 
 const KINDS = [
   { value: 'picture', label: 'Picture', hint: 'PNG or JPG' },
+  { value: 'carousel', label: 'Carousel', hint: 'Slides to swipe' },
   { value: 'video', label: 'Video', hint: 'MP4 or GIF, grows in' },
 ] as const;
 
-/** The chart maker's Download: a picture or a video of it growing in; a race is a video. */
+/**
+ * The chart maker's Download: a picture, a carousel (its items over several slides) or a
+ * video of it growing in; a race is a video.
+ */
 export function GraphDownloadOptions({ onDone }: { onDone: () => void }) {
   const race = useGraphStore((s) => isTimeline(s.look.type));
-  const [kind, setKind] = useState<(typeof KINDS)[number]['value']>('picture');
+  // Opened by the "Chart carousel" tool: on Carousel, once.
+  const [kind, setKind] = useState<(typeof KINDS)[number]['value']>(
+    () => useGraphStore.getState().downloadAs ?? 'picture',
+  );
+  useEffect(() => {
+    if (useGraphStore.getState().downloadAs) useGraphStore.setState({ downloadAs: null });
+  }, []);
   return (
     <div className="space-y-4">
       {!race && (
@@ -37,10 +48,12 @@ export function GraphDownloadOptions({ onDone }: { onDone: () => void }) {
       )}
       {race || kind === 'video' ? (
         <VideoOptions onDone={onDone} />
+      ) : kind === 'carousel' ? (
+        <GraphCarouselOptions onDone={onDone} />
       ) : (
         <PictureOptions onDone={onDone} />
       )}
-      <GraphPostText />
+      {(race || kind !== 'carousel') && <GraphPostText />}
     </div>
   );
 }

@@ -197,7 +197,7 @@ export function ElementsPanel() {
         </div>
       </PanelSection>
 
-      <PanelSection title="Manga bubbles & effects">
+      <PanelSection title="Manga bubbles & effects" section="manga-bubbles">
         <MangaAddButtons />
       </PanelSection>
 
@@ -207,7 +207,7 @@ export function ElementsPanel() {
         </div>
       </PanelSection>
 
-      <PanelSection title="For videos">
+      <PanelSection title="For videos" section="for-videos">
         <div className="grid grid-cols-2 gap-2">
           <Button
             size="sm"

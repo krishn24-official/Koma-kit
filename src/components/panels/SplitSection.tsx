@@ -8,6 +8,8 @@ import type { SlideShape, SlideSplit } from '@/types';
 import {
   MAX_SLIDES,
   SLIDE_SIZES,
+  slideRow,
+  X_GRID_MAX,
   splitCanvasSize,
   splitLayout,
   splitPieces,
@@ -28,10 +30,12 @@ const SHAPES = (['4:5', '1:1', '3:4'] as const).map((shape) => ({
   hint: `${SLIDE_SIZES[shape].width}×${SLIDE_SIZES[shape].height}`,
 }));
 
+/** 2–4 make X's grid; "5 to 20" a row of pictures swiped through. */
 const X_COUNTS = [
-  { value: 2, label: '2 pictures' },
-  { value: 3, label: '3 pictures' },
-  { value: 4, label: '4 pictures' },
+  { value: 2, label: '2' },
+  { value: 3, label: '3' },
+  { value: 4, label: '4' },
+  { value: 5, label: '5 to 20' },
 ] as const;
 
 /** The pieces drawn small, numbered in posting order. */
@@ -64,13 +68,14 @@ function SplitDiagram({ pieces, ratio }: { pieces: SplitPiece[]; ratio: number }
 
 /**
  * Turns the canvas into one wide design cut into slides: an Instagram carousel or the
- * 2–4 pictures of a post on X. The cuts show on the canvas; downloads come out in pieces.
+ * 2–20 pictures of a post on X. The cuts show on the canvas; downloads come out in pieces.
  */
 export function SplitSection() {
   const canvasSize = useEditorStore((s) => s.canvasSize);
   const setCanvasSize = useEditorStore((s) => s.setCanvasSize);
   const split = canvasSize.split;
   const mode: Mode = split?.platform ?? 'off';
+  const row = split ? slideRow(split) : null;
 
   const apply = (next: SlideSplit | null) =>
     setCanvasSize(next ? splitCanvasSize(next) : DEFAULT_CANVAS_SIZE);
@@ -89,7 +94,7 @@ export function SplitSection() {
       {!split && (
         <p className="text-xs text-neutral-400">
           Make one wide design and download it in pieces that join up: an Instagram carousel, or the
-          2 to 4 pictures of a post on X.
+          2 to 20 pictures of a post on X. Both take up to 20.
         </p>
       )}
 
@@ -112,12 +117,41 @@ export function SplitSection() {
       )}
 
       {split?.platform === 'x' && (
-        <SegmentedControl
-          ariaLabel="Pictures in the post"
-          options={X_COUNTS}
-          value={split.pictures}
-          onChange={(pictures) => apply({ platform: 'x', pictures })}
-        />
+        <>
+          <SegmentedControl
+            ariaLabel="Pictures in the post"
+            options={X_COUNTS}
+            value={Math.min(split.pictures, 5)}
+            onChange={(pictures) =>
+              apply(
+                pictures > X_GRID_MAX
+                  ? {
+                      platform: 'x',
+                      pictures: Math.max(pictures, split.pictures),
+                      shape: split.shape,
+                    }
+                  : { platform: 'x', pictures },
+              )
+            }
+          />
+          {split.pictures > X_GRID_MAX && (
+            <>
+              <NumberStepper
+                label="Pictures"
+                value={split.pictures}
+                min={X_GRID_MAX + 1}
+                max={MAX_SLIDES}
+                onChange={(pictures) => apply({ ...split, pictures })}
+              />
+              <SegmentedControl
+                ariaLabel="Picture shape"
+                options={SHAPES}
+                value={split.shape ?? '1:1'}
+                onChange={(shape: SlideShape) => apply({ ...split, shape })}
+              />
+            </>
+          )}
+        </>
       )}
 
       {split && (
@@ -126,7 +160,9 @@ export function SplitSection() {
           <p className="text-xs text-neutral-400">
             {split.platform === 'instagram'
               ? `Each slide is ${SLIDE_SIZES[split.shape].width} × ${SLIDE_SIZES[split.shape].height}. Let pictures and text run across the dashed cuts so they join up as people swipe.`
-              : 'X shows them as this grid in the timeline, and one by one in this order when tapped. The grid can be cropped a little differently in the app and on the website, so keep faces and text away from the edges.'}
+              : row
+                ? `Each picture is ${SLIDE_SIZES[row.shape].width} × ${SLIDE_SIZES[row.shape].height}. X takes up to 20 in one post (since November 2026); people swipe through them in this order. Older X apps may show only the first 4 until they update.`
+                : 'X shows them as this grid in the timeline, and one by one in this order when tapped. The grid can be cropped a little differently in the app and on the website, so keep faces and text away from the edges.'}
           </p>
           <Button
             fullWidth
@@ -136,7 +172,7 @@ export function SplitSection() {
           >
             {split.platform === 'instagram' ? 'One box per slide' : 'One box per picture'}
           </Button>
-          {split.platform === 'instagram' && split.slides > 4 && (
+          {row && row.slides > 4 && (
             <p className="text-xs text-amber-300">
               Each slide gets small on a phone screen. With 5 or more, a tablet or computer is
               easier.

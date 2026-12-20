@@ -7,6 +7,7 @@ function searchText(tool: Tool): string {
   const category = CATEGORIES.find((c) => c.id === tool.category);
   return [tool.title, tool.text, category?.title ?? '']
     .flatMap((text) => [text, tNow(text)])
+    .concat(tool.keywords ?? '')
     .join(' ')
     .toLowerCase();
 }

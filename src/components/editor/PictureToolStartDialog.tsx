@@ -1,4 +1,15 @@
-import { BookImage, Eraser, ImagePlus, ImageUpscale, Wand2, X } from 'lucide-react';
+import {
+  Aperture,
+  BookImage,
+  Eraser,
+  ImagePlus,
+  ImageUpscale,
+  Layers2,
+  PenLine,
+  Palette,
+  Wand2,
+  X,
+} from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HiddenFileInput } from '@/components/ui/HiddenFileInput';
@@ -31,6 +42,26 @@ const TOOLS: Record<PictureTool, { title: string; text: string; icon: React.Reac
     text: 'Choose a photo to turn into black-and-white manga art.',
     icon: <BookImage />,
   },
+  bgBlur: {
+    title: 'Blur background',
+    text: 'Choose a picture: the person or character stays sharp and what is behind gets blurred.',
+    icon: <Aperture />,
+  },
+  lineArt: {
+    title: 'Line art',
+    text: 'Choose a picture to turn into ink lines or a pencil drawing.',
+    icon: <PenLine />,
+  },
+  posterLook: {
+    title: 'Poster looks',
+    text: 'Choose a picture for a duotone, glitch or pixel-art look.',
+    icon: <Palette />,
+  },
+  charFront: {
+    title: 'Character in front of text',
+    text: 'Choose a picture: a cut-out of the character goes over your text, like a thumbnail.',
+    icon: <Layers2 />,
+  },
 };
 
 /** Opens `tool` on the picture at `target`. */
@@ -40,6 +71,10 @@ function openTool(tool: PictureTool, target: ObjectRemoveTarget) {
   if (tool === 'bgRemove') ui.setBgRemove(target);
   else if (tool === 'objectRemove') ui.setObjectRemove(target);
   else if (tool === 'manga') ui.setScreentone(target);
+  else if (tool === 'bgBlur') ui.setBgBlur(target);
+  else if (tool === 'lineArt') ui.setLineArt(target);
+  else if (tool === 'posterLook') ui.setPosterLook(target);
+  else if (tool === 'charFront') ui.setCharFront(target);
   else ui.setUpscale(target);
 }
 
@@ -47,8 +82,9 @@ const keyOf = (p: DesignPicture) =>
   p.target.kind === 'element' ? p.target.id : `${p.target.index}:${p.target.itemId}`;
 
 /**
- * The first step of a picture tool opened by a link (?open=remove-bg, remove-object,
- * upscale, manga-filter): pick a new picture, or one already in the design. A new picture goes into
+ * The first step of a picture tool opened from Home, the side menu, search or a link
+ * (?open=remove-bg, remove-object, upscale, manga-filter, blur-bg, line-art, poster-looks,
+ * character-front): pick a new picture, or one already in the design. A new picture goes into
  * the first empty box, or onto the canvas when every box is full, so the design that
  * was there is kept. A browser only opens its file picker after a tap, so the link
  * can't open it by itself.

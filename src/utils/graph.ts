@@ -122,6 +122,23 @@ export {
 export { loadWorld, unplacedNames } from './graph/map';
 export { raceDuration, raceStepAt, raceSteps } from './graph/race';
 export { verdictOf } from './graph/verdict';
+export {
+  changeText,
+  collections,
+  collectionsText,
+  daysAreColumns,
+  isTotalColumn,
+  withTotalColumn,
+  type Collection,
+} from './graph/collections';
+export {
+  canSlide,
+  chartSlides,
+  MAX_CHART_SLIDES,
+  slideItemCount,
+  slideWindows,
+  type ChartSlide,
+} from './graph/slides';
 
 /** Loads a chart's pictures (kept loaded for the next drawing). */
 export async function loadGraphPictures(
@@ -168,7 +185,7 @@ export function growItems(data: GraphData, look: GraphLook): number {
   if (isSingle(look.type)) return 1;
   if (look.type === 'rank') return Math.max(1, rankItems(data, look, t).moments.length);
   if (look.type === 'map') return mapItems(data, look).length;
-  if (look.type === 'table') return tableShown(tableItems(data, look), look).length;
+  if (look.type === 'table') return tableShown(tableItems(data, look), look, data.slide).length;
   if (look.type === 'score') return scoreItems(data).length;
   if (look.type === 'verdict') return verdictItems(data, look).length;
   if (look.type === 'calendar') return calendarDays(data, look).length;
@@ -367,7 +384,10 @@ function drawChart(
   const bars = look.type === 'bar' || look.type === 'column';
   const behind = bars && layoutOf(p, look) === 'behind';
   // Behind: the first number column in front of the second (the rest aren't drawn).
-  if (behind) p.series = p.series.slice(0, 2);
+  if (behind) {
+    p.series = p.series.slice(0, 2);
+    if (p.whole) p.whole.series = p.whole.series.slice(0, 2);
+  }
   // Side by side or stacked only make sense for bars and columns.
   if (!bars && look.multi !== 'grouped') look = { ...look, multi: 'grouped' };
   const slices = pie
@@ -386,16 +406,25 @@ function drawChart(
 
   // Total: of each series (as typed, before adding up), counting up as the chart grows.
   if (look.showTotal && !race && !counter && !table && !score && !verdict && !rank) {
-    const totals: Array<[string, number]> =
-      pie || treemap
-        ? [['', slices.reduce((n, s) => n + s.value, 0)]]
+    // Each item's total (a movie's days added up), leaving out a "Total" column.
+    const byItems = look.totalBy === 'items' && !pie && !treemap && p.series.length > 1;
+    const counted = p.series.filter((s) => !/\btotal\b/i.test(s.name.trim()));
+    const totals: Array<[string, number, string | undefined]> = byItems
+      ? p.labels.map((label, i) => [
+          label,
+          counted.reduce((n, s) => n + (s.typed[i] ?? 0), 0),
+          p.itemColors[i],
+        ])
+      : pie || treemap
+        ? [['', slices.reduce((n, s) => n + s.value, 0), undefined]]
         : p.series.length === 1
-          ? [['', p.series[0]!.total]]
-          : p.series.map((s) => [s.name, s.total]);
+          ? [['', p.series[0]!.total, undefined]]
+          : p.series.map((s) => [s.name, s.total, s.color]);
     // So far: one by one, the items grown in; together, counting up with them.
     const oneByOne = look.growStyle === 'oneByOne' && grow < 1;
     const totalSoFar = (v: number, i: number) => {
       if (!oneByOne) return v * easeInOut(grow);
+      if (byItems) return v * growOf(grow, i, totals.length, true);
       const items = pie || treemap ? slices.map((s) => s.value) : (p.series[i]?.typed ?? []);
       const n = items.length;
       return items.reduce<number>((sum, x, j) => sum + (x ?? 0) * growOf(grow, j, n, true), 0);
@@ -406,7 +435,8 @@ function drawChart(
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
       let x = pad;
-      const base = y + size * 0.85;
+      let base = y + size * 0.85;
+      const labelFont = sans(500, size * 0.75);
       const put = (text: string, color: string, font: string, after: number) => {
         ctx.font = font;
         if (x >= headRight) return;
@@ -415,9 +445,34 @@ function drawChart(
         ctx.fillText(shown, x, base);
         x += ctx.measureText(shown).width + after;
       };
-      put('Total', t.ink2, sans(500, size * 0.75), 14);
-      totals.forEach(([name, v], i) => {
-        if (name) put(name, t.ink2, sans(500, size * 0.75), 10);
+      const dot = size * 0.42;
+      /** Width of one name and its number, to start a new line when it won't fit. */
+      const entryWidth = (name: string, v: number, color: string | undefined) => {
+        ctx.font = labelFont;
+        const label = name ? ctx.measureText(name).width + 10 : 0;
+        ctx.font = sans(700, size);
+        return (
+          (byItems && color && name ? dot + 8 : 0) +
+          label +
+          ctx.measureText(formatValue(v, look)).width
+        );
+      };
+      put('Total', t.ink2, labelFont, 14);
+      totals.forEach(([name, v, color], i) => {
+        // Too long for what's left of the line: carry on under it.
+        // (Each item's total only: movie names are long; the other totals stay on one line.)
+        if (byItems && x > pad && x + entryWidth(name, v, color) > headRight) {
+          x = pad;
+          base += size * 1.2;
+          y += size * 1.2;
+        }
+        if (byItems && color && name) {
+          ctx.fillStyle = color;
+          rounded(ctx, x, base - size * 0.55, dot, dot, dot * 0.25);
+          ctx.fill();
+          x += dot + 8;
+        }
+        if (name) put(name, t.ink2, labelFont, 10);
         const after = i < totals.length - 1 ? 28 : 0;
         if (look.countStyle === 'count' || v <= 0 || x >= headRight) {
           put(formatValue(totalSoFar(v, i), look), t.ink, sans(700, size), after);
@@ -481,7 +536,7 @@ function drawChart(
         : pie || treemap
           ? slices.map((s) => s.label)
           : table
-            ? tableShown(tableItems(data, look), look)
+            ? tableShown(tableItems(data, look), look, data.slide)
                 .map((it) => it.label)
                 .reverse()
             : p.labels;

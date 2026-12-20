@@ -187,7 +187,7 @@ export function drawBars(
   const layout = layoutOf(p, look);
   const seq = look.growStyle === 'oneByOne';
   const target = targetOf(look);
-  const [min, max] = domainOf([...scaleValues(p, layout), target]);
+  const [min, max] = domainOf([...scaleValues(p.whole ?? p, layout), target]);
   // Room above the bars for the target line's name.
   if (target !== null) box = { ...box, y: box.y + TARGET_ROOM, h: box.h - TARGET_ROOM };
   const band = box.h / n;
@@ -375,7 +375,7 @@ export function drawColumns(
       );
     if (!readable) look = { ...look, showValues: false };
   }
-  const [min, max] = domainOf([...scaleValues(p, layout), target]);
+  const [min, max] = domainOf([...scaleValues(p.whole ?? p, layout), target]);
   const maxAbs = Math.max(Math.abs(min), Math.abs(max));
   const ticks = look.showValues ? [] : niceTicks(min, max);
 
@@ -579,7 +579,8 @@ export function drawLines(
   images: (HTMLImageElement | undefined)[] = [],
 ) {
   const n = p.labels.length;
-  const all = p.series.flatMap((s) => s.values);
+  // A carousel slide: scaled like the whole chart, so the slides line up.
+  const all = (p.whole ?? p).series.flatMap((s) => s.values);
   const nums = all.filter((v): v is number => v !== null);
   const target = targetOf(look);
   const dataMin = Math.min(...nums, ...(target === null ? [] : [target]));

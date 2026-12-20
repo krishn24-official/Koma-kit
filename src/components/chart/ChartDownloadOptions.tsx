@@ -1,5 +1,6 @@
 import { Download, LayoutGrid, Share2 } from 'lucide-react';
 import { useState } from 'react';
+import { PostTextBox } from '@/components/download/PostTextBox';
 import { Button } from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
@@ -9,6 +10,7 @@ import { usePaste } from '@/hooks/usePaste';
 import { useChartStore } from '@/store/useChartStore';
 import { useUiStore } from '@/store/useUiStore';
 import { canvasToBlob, downloadBlob, sanitizeFileName } from '@/utils/download';
+import { seasonAltText, seasonPostText } from '@/utils/listText';
 import { renderChart } from '@/utils/seasonChart';
 
 type Format = 'png' | 'jpeg';
@@ -124,6 +126,14 @@ export function ChartDownloadOptions({ onDone }: { onDone: () => void }) {
       >
         Use in design
       </Button>
+      <PostTextBox
+        post={seasonPostText(model)}
+        alts={[seasonAltText(model)]}
+        hashtagsKey="koma-season-hashtags"
+        hashtagsHint="Hashtags, kept for next time: #anime #AnimeChart"
+        madeFrom="the shows on the chart"
+        complete
+      />
     </div>
   );
 }

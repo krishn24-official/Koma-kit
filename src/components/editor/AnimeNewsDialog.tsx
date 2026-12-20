@@ -6,6 +6,8 @@ import { IconButton } from '@/components/ui/IconButton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Toggle } from '@/components/ui/Toggle';
 import { makeNewsBanner, type BannerShape } from '@/store/newsBanner';
+import { posterInfo } from '@/store/posterPieces';
+import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
 import {
   fetchNews,
@@ -56,6 +58,19 @@ export function AnimeNewsDialog() {
   const [shape, setShape] = useState<BannerShape>('post');
   const [withSummary, setWithSummary] = useState(true);
   const [making, setMaking] = useState(false);
+  /** The story of the banner already in the design, when the dialog was opened on one. */
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  // Opened on a news banner: start from it (same story, size and summary).
+  useEffect(() => {
+    if (!open) return;
+    const info = posterInfo(useEditorStore.getState().elements, 'news');
+    setEditingId(info?.article.id ?? null);
+    if (!info) return;
+    setPicked(info.article);
+    setShape(info.shape);
+    setWithSummary(info.summary);
+  }, [open]);
 
   // Searching waits until typing stops. A new search starts a new list.
   useEffect(() => {
@@ -117,19 +132,24 @@ export function AnimeNewsDialog() {
 
   if (!open) return null;
 
+  /** Changing the banner already in the design (its story is still the one picked). */
+  const updating = picked !== null && picked.id === editingId;
+
   const make = async () => {
     if (!picked) return;
     const { showToast } = useUiStore.getState();
     setMaking(true);
     try {
-      const result = await makeNewsBanner(picked, shape, withSummary);
+      const result = await makeNewsBanner(picked, shape, withSummary, { update: updating });
       close();
       showToast(
-        result.noPicture
-          ? 'No picture with this news: tap the box to add one'
-          : result.fromAniList
-            ? 'Used the anime’s art from AniList. Tap the box to change it'
-            : 'News banner ready. Tap any text to edit it',
+        updating
+          ? 'News banner updated'
+          : result.noPicture
+            ? 'No picture with this news: tap the box to add one'
+            : result.fromAniList
+              ? 'Used the anime’s art from AniList. Tap the box to change it'
+              : 'News banner ready. Tap any text to edit it',
         result.noPicture ? 'info' : 'success',
       );
     } catch (error) {
@@ -275,10 +295,12 @@ export function AnimeNewsDialog() {
             loading={making}
             onClick={() => void make()}
           >
-            {picked ? 'Make news banner' : 'Pick a news story'}
+            {updating ? 'Update news banner' : picked ? 'Make news banner' : 'Pick a news story'}
           </Button>
           <p className="text-center text-xs text-neutral-500">
-            Replaces the current design. Undo brings it back.
+            {updating
+              ? 'Keeps the picture and anything you added. Pick another story for a new banner.'
+              : 'Replaces the current design. Undo brings it back.'}
           </p>
         </div>
       </div>

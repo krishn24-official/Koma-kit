@@ -12,6 +12,7 @@ import { create } from 'zustand';
 import { countCells } from '@/utils/layoutTree';
 import type { Selection } from '@/types';
 import { useEditorStore, type EditorState } from './useEditorStore';
+import { postPictures } from '@/utils/post';
 
 const DOC_KEYS = [
   'layoutRoot',
@@ -137,8 +138,7 @@ function addUrls(doc: EditorDoc, into: Set<string>): void {
   for (const el of doc.elements) {
     if (el.type === 'sticker' && el.src) into.add(el.src);
     if (el.type === 'post') {
-      if (el.avatar) into.add(el.avatar.src);
-      if (el.media) into.add(el.media.src);
+      for (const [, picture] of postPictures(el)) into.add(picture.src);
       if (el.clip) into.add(el.clip.src);
     }
   }

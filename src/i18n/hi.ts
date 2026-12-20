@@ -490,4 +490,65 @@ export const HINDI: Readonly<Record<string, string>> = {
   'Paints over what you erase': 'जो आप मिटाते हैं, उसे भर देता है',
   'Places faces in passport photos and frames': 'पासपोर्ट फ़ोटो और फ़्रेम में चेहरे सही जगह रखता है',
   'Makes small pictures sharper': 'छोटी तस्वीरों को ज़्यादा साफ़ बनाता है',
+  // Video from an X post
+  'Video from an X post': 'X पोस्ट से वीडियो',
+  'Paste a post link: a reel or post with its text, video and likes':
+    'पोस्ट का लिंक पेस्ट करें: उसके टेक्स्ट, वीडियो और लाइक्स के साथ रील या पोस्ट',
+  'No link to a post on X in the clipboard. Copy one first':
+    'क्लिपबोर्ड में X पोस्ट का कोई लिंक नहीं है। पहले एक लिंक कॉपी करें',
+  "Couldn't read the clipboard. Paste the link in the box": 'क्लिपबोर्ड नहीं पढ़ सके। लिंक बॉक्स में पेस्ट करें',
+  'Post added with its video': 'पोस्ट उसके वीडियो के साथ जुड़ गई',
+  'Post added': 'पोस्ट जुड़ गई',
+  "Couldn't import that post": 'वह पोस्ट नहीं ला सके',
+  'Getting the post…': 'पोस्ट ला रहे हैं…',
+  'Make it': 'बनाएँ',
+  'Copy a post’s link in X (Share › Copy link) and paste it here. Its text, picture or video and likes come in as a card you can style.':
+    'X में पोस्ट का लिंक कॉपी करें (Share › Copy link) और यहाँ पेस्ट करें। उसका टेक्स्ट, तस्वीर या वीडियो और लाइक्स एक कार्ड में आ जाएँगे, जिसे आप सजा सकते हैं।',
+  'Link to the post': 'पोस्ट का लिंक',
+  Paste: 'पेस्ट करें',
+  "That doesn't look like a link to a post on X": 'यह X पोस्ट का लिंक नहीं लगता',
+  Size: 'साइज़',
+  Reel: 'रील',
+  Post: 'पोस्ट',
+  Square: 'चौकोर',
+  'Add the card to my design instead': 'इसके बजाय कार्ड को मेरे डिज़ाइन में जोड़ें',
+  'Headline (optional)': 'हेडलाइन (वैकल्पिक)',
+  'e.g. THOR': 'जैसे THOR',
+  'Post’s picture behind, blurred': 'पीछे पोस्ट की तस्वीर, धुंधली',
+  'Carousel post': 'कैरोसेल पोस्ट',
+  'One wide design cut into up to 20 swipeable slides for Instagram or an X post':
+    'एक चौड़ा डिज़ाइन, Instagram या X पोस्ट के लिए 20 तक स्वाइप होने वाली स्लाइड्स में कटा हुआ',
+  'One post per picture': 'हर तस्वीर की अलग पोस्ट',
+  'Your design as a template: each picture you pick gets its own post':
+    'आपका डिज़ाइन टेम्पलेट बनता है: चुनी हुई हर तस्वीर की अपनी पोस्ट',
+  'Character in front of text': 'टेक्स्ट के आगे कैरेक्टर',
+  'The thumbnail look: the character cut out and put over your title':
+    'थंबनेल वाला लुक: कैरेक्टर कटकर आपके टाइटल के ऊपर आता है',
+  'Speech bubbles & manga effects': 'स्पीच बबल और मांगा इफ़ेक्ट',
+  'Bubbles, sound effects and action lines on your design':
+    'आपके डिज़ाइन पर बबल, साउंड इफ़ेक्ट और एक्शन लाइनें',
+  'Manga panel collage': 'मांगा पैनल कोलाज',
+  'Your pictures in slanted manga panels': 'आपकी तस्वीरें तिरछे मांगा पैनलों में',
+  'Grab frames into my design': 'वीडियो से फ़्रेम मेरे डिज़ाइन में',
+  'Find the exact moments in a clip or episode: they go straight into your boxes':
+    'क्लिप या एपिसोड में सही पल ढूँढें: वे सीधे आपके बॉक्स में जाते हैं',
+  'Animate the poster': 'पोस्टर को एनिमेट करें',
+  'Pictures and text come in one by one, as a video': 'तस्वीरें और टेक्स्ट एक-एक करके आते हैं, वीडियो की तरह',
+  'Subtitles, slideshow & timed pictures': 'सबटाइटल, स्लाइडशो और समय वाली तस्वीरें',
+  'Lines that show at the times you type, and pictures that change over time':
+    'आपके लिखे समय पर दिखने वाली लाइनें, और समय के साथ बदलती तस्वीरें',
+  'Add music': 'संगीत जोड़ें',
+  'A song or sound under your video, trimmed and faded':
+    'आपके वीडियो के नीचे गाना या आवाज़, काटकर और फ़ेड के साथ',
+  'Chart carousel': 'चार्ट कैरोसेल',
+  'A long ranking or many days shared out over slides to swipe':
+    'लंबी रैंकिंग या कई दिन, स्वाइप करने वाली स्लाइड्स में बँटे हुए',
+  'Blur background': 'बैकग्राउंड धुंधला करें',
+  'Keep the person sharp and blur what is behind them': 'व्यक्ति साफ़ रहे और पीछे का हिस्सा धुंधला हो',
+  'Line art & sketch': 'लाइन आर्ट और स्केच',
+  'A picture as ink lines or a pencil drawing': 'तस्वीर को स्याही की लाइनों या पेंसिल ड्रॉइंग में',
+  'Poster looks': 'पोस्टर लुक',
+  'Duotone, glitch or pixel art': 'डुओटोन, ग्लिच या पिक्सेल आर्ट',
+  'Remove many backgrounds': 'कई बैकग्राउंड हटाएँ',
+  'Cut out every picture in your design at once': 'डिज़ाइन की सारी तस्वीरें एक साथ काटें',
 };

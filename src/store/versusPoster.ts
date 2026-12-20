@@ -5,12 +5,20 @@
 import { toDesignSize } from '@/constants/canvasSizes';
 import { createShape } from '@/constants/elements';
 import { getPreset } from '@/constants/layouts';
-import type { BoxFade, CanvasElement, CellMedia, ElementTiming } from '@/types';
+import type {
+  BoxFade,
+  CanvasElement,
+  CellMedia,
+  ElementTiming,
+  VersusInfo,
+  VersusStat,
+} from '@/types';
 import { clamp } from '@/utils/math';
 import { readMediaFile } from '@/utils/media';
 import { afterPicturesAdded } from './faceActions';
+import { replacePieces } from './posterPieces';
 import { band, downloadPicture, fitSize, posterText } from './todayPoster';
-import { useEditorStore } from './useEditorStore';
+import { useEditorStore, type EditorState } from './useEditorStore';
 import { usePlaybackStore } from './usePlaybackStore';
 import { usePostSetStore } from './usePostSetStore';
 import { useTemplatesStore } from './useTemplatesStore';
@@ -21,12 +29,7 @@ export interface Fighter {
   picture: string | File | null;
 }
 
-export interface Stat {
-  label: string;
-  /** 0–100 each. */
-  left: number;
-  right: number;
-}
+export type Stat = VersusStat;
 
 /** Up to this many stat rows (more get too small on a phone). */
 export const MAX_STATS = 5;
@@ -190,7 +193,13 @@ function threeWayElements(
     );
   }
   const nameSize = (name: string) => fitSize(name, W * 0.3, 64 * k, 28 * k);
-  const place = (name: string, x: number, y: number, align: 'left' | 'center' | 'right', color: string) => {
+  const place = (
+    name: string,
+    x: number,
+    y: number,
+    align: 'left' | 'center' | 'right',
+    color: string,
+  ) => {
     const text = name.trim();
     if (!text) return;
     const size = nameSize(text);
@@ -220,11 +229,7 @@ const FADES_3: Record<number, BoxFade> = {
   2: { color: '#000000', opacity: 0.6, from: 'top', reach: 0.35 },
 };
 
-const appear = (
-  from: number,
-  enter: ElementTiming['enter'],
-  duration: number,
-): ElementTiming => ({
+const appear = (from: number, enter: ElementTiming['enter'], duration: number): ElementTiming => ({
   from,
   until: null,
   enter,
@@ -264,13 +269,37 @@ export interface VersusOptions {
   middle?: Fighter | null;
   /** Slash the pictures in, then land VS. Plays on the timeline. */
   animate?: boolean;
+  /**
+   * Change the versus poster already in the design instead of starting over: only its
+   * own texts and bars are made again; everything else added since stays, and so do the
+   * box colours when the number of boxes doesn't change.
+   */
+  update?: boolean;
+}
+
+/** The versus poster in the design: what it was made from, and each box's picture. */
+export interface CurrentVersus {
+  info: VersusInfo;
+  /** The picture showing in each box (left, [middle,] right), or null. */
+  pictures: Array<string | null>;
+}
+
+export function currentVersus(s: Pick<EditorState, 'elements' | 'cells'>): CurrentVersus | null {
+  const info = s.elements.find((e) => e.versus)?.versus;
+  if (!info) return null;
+  const boxes = info.middle !== null ? 3 : 2;
+  const pictures = Array.from({ length: boxes }, (_, i) => {
+    const item = s.cells[i]?.find((m) => m.kind === 'image');
+    return item?.src ?? null;
+  });
+  return { info, pictures };
 }
 
 /**
- * Replaces the design with a versus poster (Undo brings the old design back). The gap
- * and outer padding go to zero so the slash meets, and a carousel is turned off. A side
- * without a new picture keeps the design's picture in that box. Returns the sides whose
- * picture couldn't load.
+ * Replaces the design with a versus poster (Undo brings the old design back), or with
+ * `update`, changes the one already there. The gap and outer padding go to zero so the
+ * slash meets, and a carousel is turned off. A side without a new picture keeps the
+ * design's picture in that box. Returns the sides whose picture couldn't load.
  */
 export async function makeVersusPoster(
   left: Fighter,
@@ -297,8 +326,17 @@ export async function makeVersusPoster(
     }),
   );
   const s = useEditorStore.getState();
-  const cells = { ...s.cells };
+  let cells = { ...s.cells };
   const boxes = middle ? 3 : 2;
+  const previous = options.update ? currentVersus(s) : null;
+  const before = previous ? previous.pictures.length : boxes;
+  if (before !== boxes) {
+    // A fighter added or taken away: the right side's picture moves to the last box.
+    const moved: typeof cells = {};
+    if (s.cells[0]) moved[0] = s.cells[0];
+    if (s.cells[before - 1]) moved[boxes - 1] = s.cells[before - 1]!;
+    cells = moved;
+  }
   for (const key of Object.keys(cells)) if (Number(key) >= boxes) delete cells[Number(key)];
   loaded.forEach((media, i) => {
     if (!media) return;
@@ -306,29 +344,45 @@ export async function makeVersusPoster(
   });
   const design = toDesignSize(s.canvasSize);
   const preset = getPreset(middle ? LAYOUT_3 : LAYOUT_ID);
-  const elements = versusElements(
+  const info: VersusInfo = {
+    left: left.name,
+    right: right.name,
+    middle: middle ? middle.name : null,
+    stats: middle ? [] : stats.slice(0, MAX_STATS).map((st) => ({ ...st })),
+    animate: Boolean(options.animate),
+  };
+  const made = versusElements(
     left.name,
     right.name,
-    middle ? [] : stats,
+    info.stats,
     design.height,
     middle?.name ?? '',
-  );
+  ).map((el) => ({ ...el, versus: info }));
+  const elements = options.animate ? animateElements(made) : made;
+  // Same boxes as before: the layout, spacing and box colours the user set stay.
+  const sameBoxes = previous !== null && before === boxes;
   useEditorStore.setState({
-    layoutRoot: preset.root,
-    presetId: preset.id,
-    canvasSize: { ...s.canvasSize, split: undefined },
-    style: { ...s.style, gap: 0, padding: 0, radius: 0 },
+    ...(sameBoxes
+      ? {}
+      : {
+          layoutRoot: preset.root,
+          presetId: preset.id,
+          canvasSize: { ...s.canvasSize, split: undefined },
+          style: { ...s.style, gap: 0, padding: 0, radius: 0 },
+          boxFades: { ...(middle ? FADES_3 : FADES) },
+          boxEffects: {},
+        }),
     cells,
-    boxFades: { ...(middle ? FADES_3 : FADES) },
-    boxEffects: {},
-    elements: options.animate ? animateElements(elements) : elements,
+    elements: previous ? replacePieces(s.elements, elements, (e) => !!e.versus) : elements,
     selection: null,
     swapSource: null,
   });
   const added = loaded.flatMap((m) => (m ? [m.id] : []));
   if (added.length) void afterPicturesAdded(added);
-  usePostSetStore.getState().leave();
-  useTemplatesStore.getState().clearCurrent();
+  if (!previous) {
+    usePostSetStore.getState().leave();
+    useTemplatesStore.getState().clearCurrent();
+  }
   if (options.animate) {
     const playback = usePlaybackStore.getState();
     playback.seek(0);

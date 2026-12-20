@@ -17,7 +17,15 @@ export type ObjectRemoveTarget =
   { kind: 'element'; id: string } | { kind: 'cell'; index: number; itemId: string };
 
 /** A picture tool a link can open (from a search landing page). */
-export type PictureTool = 'bgRemove' | 'objectRemove' | 'upscale' | 'manga';
+export type PictureTool =
+  | 'bgRemove'
+  | 'objectRemove'
+  | 'upscale'
+  | 'manga'
+  | 'bgBlur'
+  | 'lineArt'
+  | 'posterLook'
+  | 'charFront';
 
 export type PanelId = 'layout' | 'canvas' | 'style' | 'elements' | 'templates';
 export type ToastTone = 'info' | 'success' | 'error';
@@ -131,6 +139,10 @@ interface UiStore {
   versus: boolean;
   /** A 9:16 WhatsApp Status from photos and music. */
   statusMaker: boolean;
+  /** A reel or post made from a post on X (paste its link). */
+  xPost: boolean;
+  /** Link filled in when "Video from an X post" opens (shared from the X app). */
+  xPostLink: string;
   /** Compress images to a file size. */
   compressImage: boolean;
   /** What this app keeps on the device: models to delete, or erase everything. */
@@ -176,6 +188,7 @@ interface UiStore {
   setCountdown: (open: boolean) => void;
   setVersus: (open: boolean) => void;
   setStatusMaker: (open: boolean) => void;
+  setXPost: (open: boolean, link?: string) => void;
   setCompressImage: (open: boolean) => void;
   setStorage: (open: boolean) => void;
   setVersions: (open: boolean) => void;
@@ -243,6 +256,8 @@ export const useUiStore = create<UiStore>()((set) => ({
   countdown: false,
   versus: false,
   statusMaker: false,
+  xPost: false,
+  xPostLink: '',
   compressImage: false,
   storage: false,
   versions: false,
@@ -282,6 +297,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setCountdown: (countdown) => set({ countdown }),
   setVersus: (versus) => set({ versus }),
   setStatusMaker: (statusMaker) => set({ statusMaker }),
+  setXPost: (xPost, link = '') => set({ xPost, xPostLink: link }),
   setCompressImage: (compressImage) => set({ compressImage }),
   setStorage: (storage) => set({ storage }),
   setVersions: (versions) => set({ versions }),

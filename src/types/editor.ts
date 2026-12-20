@@ -1,3 +1,6 @@
+import type { NewsArticle } from '@/utils/animeNews';
+import type { TodayItem } from '@/utils/animeToday';
+
 /** Canvas dimensions in design units (width is always 1080; height follows the shape). */
 export interface AspectRatio {
   width: number;
@@ -27,7 +30,8 @@ export type SlideShape = '4:5' | '1:1' | '3:4';
 
 export type SlideSplit =
   | { platform: 'instagram'; slides: number; shape: SlideShape }
-  | { platform: 'x'; pictures: 2 | 3 | 4 };
+  /** 2–4: X's timeline grid; 5–20: a row of pictures of `shape` (default 1:1), swiped through. */
+  | { platform: 'x'; pictures: number; shape?: SlideShape };
 
 export interface CanvasPreset {
   id: string;
@@ -166,6 +170,49 @@ interface ElementBase {
   locked: boolean;
   /** When it shows on the timeline, and how it comes and goes. Missing = always shown. */
   timing?: ElementTiming;
+  /** Part of a versus poster: what the poster was made from, so it can be edited again. */
+  versus?: VersusInfo;
+  /** Part of a poster made by a tool: what it was made from, so it can be edited again. */
+  poster?: PosterInfo;
+}
+
+/** What a tool's poster was made from (its pictures are the ones in its boxes). */
+export type PosterInfo =
+  | {
+      tool: 'countdown';
+      title: string;
+      /** What's coming: "Episode 12". */
+      label: string;
+      /** ISO date and time it comes out. */
+      when: string;
+    }
+  | {
+      tool: 'today';
+      /** The picks shown, in order. */
+      picks: TodayItem[];
+    }
+  | {
+      tool: 'news';
+      article: NewsArticle;
+      shape: 'wide' | 'post' | 'story';
+      summary: boolean;
+    };
+
+/** One stat row of a versus poster, 0–100 each side. */
+export interface VersusStat {
+  label: string;
+  left: number;
+  right: number;
+}
+
+/** What a versus poster was made from (its pictures are the ones in its boxes). */
+export interface VersusInfo {
+  left: string;
+  right: string;
+  /** The third fighter's name on a three-way poster, or null. */
+  middle: string | null;
+  stats: VersusStat[];
+  animate: boolean;
 }
 
 /** How an element appears or disappears. */
@@ -485,6 +532,20 @@ export interface PostClip {
 export type PostTheme = 'light' | 'dim' | 'dark';
 export type PostVerified = 'none' | 'blue' | 'gold' | 'gray';
 
+/** A post quoted inside a post card, drawn as a smaller box under it. */
+export interface PostQuote {
+  name: string;
+  /** Without the @. */
+  handle: string;
+  verified: PostVerified;
+  avatar: PostPicture | null;
+  text: string;
+  /** Its first picture (a video's cover). */
+  media: PostPicture | null;
+  /** Shown as typed after the handle, e.g. "Mar 22"; empty hides it. */
+  date: string;
+}
+
 /** A social post card (name, handle, text, picture, date, counts), e.g. a post on X. */
 export interface PostElement extends ElementBase {
   type: 'post';
@@ -496,6 +557,13 @@ export interface PostElement extends ElementBase {
   avatar: PostPicture | null;
   /** Picture attached to the post (for a video post, its cover). */
   media: PostPicture | null;
+  /**
+   * More pictures after `media` (the 2nd to the 4th), shown together in a grid. Not shown
+   * with a clip. Missing in older designs.
+   */
+  photos?: PostPicture[];
+  /** A quoted post, under the card's own. Missing in older designs. */
+  quote?: PostQuote | null;
   /**
    * Video attached to the post, shown instead of the picture. It plays from when the
    * card appears (the start of the timeline, or the card's "show from" time).

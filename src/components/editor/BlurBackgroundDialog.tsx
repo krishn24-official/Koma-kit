@@ -172,7 +172,7 @@ export function BlurBackgroundDialog() {
       const file = new File([blob], `${base}-blurred.${jpeg ? 'jpg' : 'png'}`, {
         type: jpeg ? 'image/jpeg' : 'image/png',
       });
-      putBack(target, picture, file, result.width, result.height);
+      await putBack(target, picture, file, result.width, result.height);
       useUiStore.getState().showToast('Background blurred', 'success');
       close();
     } catch {

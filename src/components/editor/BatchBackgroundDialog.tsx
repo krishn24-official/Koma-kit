@@ -150,7 +150,7 @@ export function BatchBackgroundDialog() {
     }
   };
 
-  const apply = () => {
+  const apply = async () => {
     const edits = pictures.flatMap((p) => {
       const o = outcomes[keyOf(p)];
       return o?.status === 'done' && picked.has(keyOf(p))
@@ -159,8 +159,11 @@ export function BatchBackgroundDialog() {
     });
     if (edits.length === 0) return;
     setApplying(true);
-    putBackMany(edits);
-    setApplying(false);
+    try {
+      await putBackMany(edits);
+    } finally {
+      setApplying(false);
+    }
     useUiStore
       .getState()
       .showToast(
@@ -313,7 +316,7 @@ export function BatchBackgroundDialog() {
                   fullWidth
                   icon={<Check />}
                   loading={applying}
-                  onClick={apply}
+                  onClick={() => void apply()}
                 >
                   Apply to {done} {done === 1 ? 'picture' : 'pictures'}
                 </Button>

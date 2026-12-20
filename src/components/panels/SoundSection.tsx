@@ -170,7 +170,7 @@ export function SoundSection() {
   );
 
   return (
-    <PanelSection title="Sound">
+    <PanelSection title="Sound" section="sound">
       <div className="space-y-3">
         {recording ? (
           <div className="space-y-2">

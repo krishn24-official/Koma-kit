@@ -28,12 +28,14 @@ import { carouselNote, makeFrameCarousel } from '@/store/frameCarousel';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useFrameGrabStore, type GrabMode, type GrabSource } from '@/store/useFrameGrabStore';
 import { useUiStore } from '@/store/useUiStore';
+import type { SlideShape } from '@/types';
 import type { CellMedia } from '@/types';
 import { cn } from '@/utils/cn';
 import { downloadBlob } from '@/utils/download';
 import { MAX_SLIDES } from '@/utils/slideSplit';
 import { formatTime } from '@/utils/timeline';
 import { AllFrames } from './AllFrames';
+import { FrameCarouselMaker } from './FrameCarouselMaker';
 
 const MODES: ReadonlyArray<{ value: GrabMode; label: string }> = [
   { value: 'grab', label: 'One by one' },
@@ -228,24 +230,28 @@ function Tray({ seek }: { seek: (t: number) => void }) {
   const [canShare] = useState(canShareFiles);
   const [adding, setAdding] = useState(false);
 
-  const addCarousel = async () => {
+  const [making, setMaking] = useState(false);
+  const source = useFrameGrabStore((s) => s.source);
+  const frameSize = source
+    ? { width: source.width, height: source.height }
+    : { width: 16, height: 9 };
+
+  /** One carousel from Make carousels goes into the design (its frames leave the tray). */
+  const editCarousel = async (files: File[], shape: SlideShape) => {
     const store = useFrameGrabStore.getState();
     const { showToast } = useUiStore.getState();
-    const source = store.source;
-    const files = store.frames.map((frame) => frame.file);
     setAdding(true);
     try {
-      const made = await makeFrameCarousel(
-        files,
-        source ? { width: source.width, height: source.height } : { width: 16, height: 9 },
-      );
+      const made = await makeFrameCarousel(files, frameSize, shape);
       if (!made) {
         showToast("Couldn't open those frames", 'error');
         return;
       }
-      store.takeFrames(files.length - made.left);
+      setMaking(false);
+      const used = new Set(files.slice(0, made.used));
+      store.frames.filter((frame) => used.has(frame.file)).forEach((f) => store.removeFrame(f.id));
       showToast(carouselNote(made), 'success');
-      if (made.left === 0) store.hide();
+      if (useFrameGrabStore.getState().frames.length === 0) store.hide();
     } finally {
       setAdding(false);
     }
@@ -293,6 +299,15 @@ function Tray({ seek }: { seek: (t: number) => void }) {
 
   return (
     <div className="shrink-0 space-y-2 border-t border-neutral-800 bg-neutral-900 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+      {making && frames.length >= 2 && (
+        <FrameCarouselMaker
+          files={frames.map((frame) => frame.file)}
+          frame={frameSize}
+          baseName={(source?.name ?? 'frame').replace(/\.[^.]+$/, '').slice(0, 40) || 'frame'}
+          onEdit={(files, shape) => void editCarousel(files, shape)}
+          onClose={() => setMaking(false)}
+        />
+      )}
       {frames.length === 0 ? (
         <p className="py-3 text-center text-sm text-neutral-500">
           Grabbed frames show up here.{' '}
@@ -353,12 +368,14 @@ function Tray({ seek }: { seek: (t: number) => void }) {
               icon={<GalleryHorizontal />}
               loading={adding}
               disabled={frames.length < 2}
-              onClick={() => void addCarousel()}
+              onClick={() => setMaking(true)}
               className="basis-full"
             >
               {frames.length < 2
                 ? 'Grab one more frame for a carousel'
-                : `Carousel of ${Math.min(frames.length, MAX_SLIDES)}`}
+                : frames.length > MAX_SLIDES
+                  ? `Make ${Math.ceil(frames.length / MAX_SLIDES)} carousels`
+                  : `Make a carousel of ${frames.length}`}
             </Button>
           </div>
           {frames.length > empty && empty > 0 && (

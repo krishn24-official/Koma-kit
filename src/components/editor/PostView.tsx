@@ -5,10 +5,13 @@ import {
   drawPost,
   POST_FONTS,
   POST_THEMES,
+  postImagesFrom,
   postLayout,
+  postPictures,
   postShadowReach,
   postText,
   type PostLayout,
+  type PostPictureKey,
 } from '@/utils/post';
 import { postClipTiming } from '@/utils/timeline';
 
@@ -111,8 +114,16 @@ export function PostContent({ post, unit }: { post: PostElement; unit: number })
   const fonts = useFontsVersion(postText(post));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-measure when fonts load
   const layout = useMemo(() => postLayout(post), [post, fonts]);
-  const avatar = useLoadedImage(post.avatar?.src);
-  const media = useLoadedImage(post.media?.src);
+  const pictures = new Map(postPictures(post));
+  const src = (key: PostPictureKey) => pictures.get(key)?.src;
+  // Always the same seven, in the same order (hooks can't be called in a loop that changes).
+  const avatar = useLoadedImage(src('avatar'));
+  const media = useLoadedImage(src('media'));
+  const photo1 = useLoadedImage(src('photo1'));
+  const photo2 = useLoadedImage(src('photo2'));
+  const photo3 = useLoadedImage(src('photo3'));
+  const quoteAvatar = useLoadedImage(src('quoteAvatar'));
+  const quoteMedia = useLoadedImage(src('quoteMedia'));
 
   const width = layout.width * unit;
   const height = layout.height * unit;
@@ -130,8 +141,31 @@ export function PostContent({ post, unit }: { post: PostElement; unit: number })
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.translate(margin + width / 2, margin + height / 2);
     ctx.imageSmoothingQuality = 'high';
-    drawPost(ctx, post, unit, { avatar, media }, layout, ratio);
-  }, [post, unit, layout, avatar, media, width, height, margin, ratio]);
+    const loaded = { avatar, media, photo1, photo2, photo3, quoteAvatar, quoteMedia };
+    drawPost(
+      ctx,
+      post,
+      unit,
+      postImagesFrom((key) => loaded[key]),
+      layout,
+      ratio,
+    );
+  }, [
+    post,
+    unit,
+    layout,
+    avatar,
+    media,
+    photo1,
+    photo2,
+    photo3,
+    quoteAvatar,
+    quoteMedia,
+    width,
+    height,
+    margin,
+    ratio,
+  ]);
 
   return (
     <div className="relative" style={{ width, height }}>

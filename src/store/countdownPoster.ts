@@ -4,12 +4,13 @@
  */
 import { toDesignSize } from '@/constants/canvasSizes';
 import { LAYOUTS, getPreset } from '@/constants/layouts';
-import type { CellMedia, TextElement } from '@/types';
+import type { CellMedia, PosterInfo, TextElement } from '@/types';
 import { countdownWords, whenLine } from '@/utils/countdown';
 import { readMediaFile } from '@/utils/media';
 import { captureDesign } from '@/utils/savedTemplates';
 import { evenGrids, rankLayouts } from '@/utils/smartLayout';
 import { afterPicturesAdded } from './faceActions';
+import { pieceOf, replacePieces, tagPoster } from './posterPieces';
 import { useEditorStore } from './useEditorStore';
 import { usePostSetStore } from './usePostSetStore';
 import { useStyleKitStore } from './useStyleKitStore';
@@ -24,6 +25,14 @@ export interface CountdownInfo {
   /** The cover to use (https), or null to keep the design's pictures. */
   image: string | null;
 }
+
+/** What the poster's pieces remember, to edit it again. */
+const tagOf = (info: CountdownInfo): PosterInfo => ({
+  tool: 'countdown',
+  title: info.title,
+  label: info.label,
+  when: info.when.toISOString(),
+});
 
 /** Text lines are about this many times their size tall. */
 const LINE = 1.15;
@@ -103,8 +112,14 @@ export function countdownTexts(
  * Replaces the design with a countdown poster (the canvas size and style stay; Undo
  * brings the old design back). Without a cover, or if it can't load, the design's own
  * pictures stay and only the texts change. Returns false when the cover couldn't load.
+ *
+ * With `update`, changes the countdown poster already in the design: only its own texts
+ * are made again (so the days left are counted again), and what was added stays.
  */
-export async function makeCountdownPoster(info: CountdownInfo): Promise<boolean> {
+export async function makeCountdownPoster(
+  info: CountdownInfo,
+  { update = false }: { update?: boolean } = {},
+): Promise<boolean> {
   let media: CellMedia | null = null;
   let loaded = true;
   if (info.image) {
@@ -119,7 +134,8 @@ export async function makeCountdownPoster(info: CountdownInfo): Promise<boolean>
   const s = useEditorStore.getState();
   const design = toDesignSize(s.canvasSize);
   const accent = useStyleKitStore.getState().kit?.accent;
-  const elements = countdownTexts(info, design.height, new Date(), accent);
+  const made = tagPoster(countdownTexts(info, design.height, new Date(), accent), tagOf(info));
+  const elements = update ? replacePieces(s.elements, made, pieceOf('countdown')) : made;
   if (media) {
     const shape = media.naturalWidth / Math.max(1, media.naturalHeight);
     const fit = rankLayouts([shape], design, s.style, [...LAYOUTS, ...evenGrids(1)])[0]!;
@@ -137,9 +153,11 @@ export async function makeCountdownPoster(info: CountdownInfo): Promise<boolean>
   } else {
     useEditorStore.setState({ elements, selection: null, swapSource: null });
   }
-  // A different design now: it isn't one of a post set any more.
-  usePostSetStore.getState().leave();
-  useTemplatesStore.getState().clearCurrent();
+  if (!update) {
+    // A different design now: it isn't one of a post set any more.
+    usePostSetStore.getState().leave();
+    useTemplatesStore.getState().clearCurrent();
+  }
   return loaded;
 }
 
@@ -168,7 +186,10 @@ export async function makeCountdownPosts(list: CountdownInfo[]): Promise<number>
         console.error(error);
       }
     }
-    const elements = countdownTexts(info, designSize.height, new Date(), accent);
+    const elements = tagPoster(
+      countdownTexts(info, designSize.height, new Date(), accent),
+      tagOf(info),
+    );
     let layoutRoot = single.root;
     let presetId: string | null = single.id;
     let cells: Record<number, CellMedia[]> = {};

@@ -13,6 +13,8 @@ import {
   type GraphData,
   type GraphLook,
   type GraphRow,
+  unitScale,
+  withTotalColumn,
 } from '@/utils/graph';
 import { cleanData, cleanLook } from '@/utils/graphLook';
 import { starterById } from '@/utils/graphStarters';
@@ -104,6 +106,8 @@ let loading: Promise<void> | null = null;
 
 interface GraphStore {
   active: boolean;
+  /** Download opens on this (the "Chart carousel" tool); read once. */
+  downloadAs: 'carousel' | null;
   /** The kept charts are read (until then the list is just the open one). */
   loaded: boolean;
   /** Every kept chart; the open one's data and look are `data` and `look`. */
@@ -139,6 +143,8 @@ interface GraphStore {
   updateLook: (patch: Partial<GraphLook>) => void;
   setSeriesName: (index: number, name: string) => void;
   addSeries: () => void;
+  /** Adds a "Total" number column: each row's days added up (see withTotalColumn). */
+  addTotalColumn: () => void;
   removeSeries: (index: number) => void;
   addRow: () => void;
   setLabel: (rowId: string, label: string) => void;
@@ -248,6 +254,7 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
 
   return {
     active: false,
+    downloadAs: null,
     loaded: false,
     charts: [first],
     currentId: first.id,
@@ -370,6 +377,11 @@ export const useGraphStore = create<GraphStore>()((set, get) => {
               series: [...d.series, `Series ${d.series.length + 1}`],
               rows: d.rows.map((r) => ({ ...r, values: [...r.values, ''] })),
             },
+      ),
+
+    addTotalColumn: () =>
+      changeData((d) =>
+        d.series.length >= MAX_COLUMNS ? d : withTotalColumn(d, unitScale(get().look)),
       ),
 
     removeSeries: (index) =>

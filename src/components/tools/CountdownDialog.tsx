@@ -4,7 +4,13 @@ import { Button } from '@/components/ui/Button';
 import { Field, TextInput } from '@/components/ui/Field';
 import { Toggle } from '@/components/ui/Toggle';
 import { ToolDialog } from '@/components/ui/ToolDialog';
-import { makeCountdownPoster, makeCountdownPosts, MAX_COUNTDOWN_POSTS } from '@/store/countdownPoster';
+import {
+  makeCountdownPoster,
+  makeCountdownPosts,
+  MAX_COUNTDOWN_POSTS,
+} from '@/store/countdownPoster';
+import { posterInfo } from '@/store/posterPieces';
+import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
 import { cn } from '@/utils/cn';
 import { downloadBlob, sanitizeFileName } from '@/utils/download';
@@ -48,6 +54,21 @@ export function CountdownDialog() {
   const [when, setWhen] = useState(() => toLocalInput(nextWeek()));
   const [useCover, setUseCover] = useState(true);
   const [busy, setBusy] = useState(false);
+  /** Editing the countdown poster already in the design (rather than making a new one). */
+  const [editing, setEditing] = useState(false);
+
+  // Opened on a countdown poster: start from it (its cover stays unless a show is picked).
+  useEffect(() => {
+    if (!open) return;
+    const info = posterInfo(useEditorStore.getState().elements, 'countdown');
+    setEditing(info !== null);
+    if (!info) return;
+    setPicked(null);
+    setTitle(info.title);
+    setLabel(info.label);
+    const date = new Date(info.when);
+    if (!Number.isNaN(date.getTime())) setWhen(toLocalInput(date));
+  }, [open]);
 
   // The list: shows airing soon, or ones matching the search (after a short pause).
   useEffect(() => {
@@ -102,10 +123,15 @@ export function CountdownDialog() {
     const ui = useUiStore.getState();
     try {
       const image = useCover && picked?.image ? picked.image : null;
-      const ok = await makeCountdownPoster({ title, label, when: date, image });
+      const ok = await makeCountdownPoster(
+        { title, label, when: date, image },
+        { update: editing },
+      );
       ui.showToast(
         ok
-          ? 'Countdown poster made. Undo brings your design back'
+          ? editing
+            ? 'Countdown poster updated'
+            : 'Countdown poster made. Undo brings your design back'
           : "Couldn't load the cover: the texts are on your own pictures",
         ok ? 'success' : 'info',
       );
@@ -177,13 +203,8 @@ export function CountdownDialog() {
             <Button disabled={!valid || busy} onClick={saveCalendar}>
               Add to calendar
             </Button>
-            <Button
-              variant="primary"
-              disabled={!valid}
-              loading={busy}
-              onClick={() => void make()}
-            >
-              Make poster
+            <Button variant="primary" disabled={!valid} loading={busy} onClick={() => void make()}>
+              {editing ? 'Update poster' : 'Make poster'}
             </Button>
           </div>
         </>

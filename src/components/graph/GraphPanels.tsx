@@ -54,6 +54,7 @@ import { GraphPictureDialog } from './GraphPictureDialog';
 import { GraphCaptions } from './GraphCaptions';
 import { GraphPins } from './GraphPins';
 import { GraphTableChoice } from './GraphTableChoice';
+import { GraphDayTotals } from './GraphDayTotals';
 import {
   applyChoice,
   choiceFits,
@@ -584,6 +585,8 @@ export function GraphDataPanel() {
         )}
       </PanelSection>
 
+      <GraphDayTotals />
+
       <PanelSection title="Paste or import">
         {pasteOpen ? (
           <div className="space-y-2">
@@ -1065,8 +1068,8 @@ export function GraphChartPanel() {
           )}
           {!pie && look.cumulative && (
             <p className="text-xs text-neutral-500">
-              Type each day&apos;s number: the chart shows the running total (Day 2 = Day 1 + Day
-              2…).
+              Type each day&apos;s number: the chart shows the total so far (Day 2 = Day 1 + Day
+              2…). With a movie per row, its days are added up along the row.
             </p>
           )}
           {!counter && !table && !verdict && !rank && (
@@ -1082,6 +1085,36 @@ export function GraphChartPanel() {
               onChange={(showTotal) => update({ showTotal })}
             />
           )}
+          {look.showTotal &&
+            !pie &&
+            !race &&
+            !counter &&
+            !table &&
+            !verdict &&
+            !rank &&
+            !score &&
+            colorsShown > 1 && (
+              <div>
+                <p className="mb-1.5 text-sm text-neutral-300">Totals for</p>
+                <SegmentedControl
+                  ariaLabel="Totals for"
+                  options={[
+                    {
+                      value: 'colors',
+                      label: 'Each color',
+                      hint: across === 'columns' ? rowNames : columnNames,
+                    },
+                    {
+                      value: 'items',
+                      label: 'Each item',
+                      hint: across === 'columns' ? columnNames : rowNames,
+                    },
+                  ]}
+                  value={look.totalBy}
+                  onChange={(totalBy) => update({ totalBy })}
+                />
+              </div>
+            )}
           {(counter || (look.showTotal && !race && !table && !verdict && !rank)) && (
             <div>
               <p className="mb-1.5 text-sm text-neutral-300">
