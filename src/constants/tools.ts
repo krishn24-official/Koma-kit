@@ -256,6 +256,18 @@ export const TOOLS: readonly Tool[] = [
     },
   },
   {
+    id: 'thumbnail',
+    category: 'posts',
+    icon: MonitorPlay,
+    title: 'Thumbnail maker',
+    text: 'A YouTube thumbnail or Reels cover: you cut out in front, a big title beside you',
+    open: () => {
+      openEditor();
+      ui().setThumbnail(true);
+    },
+    keywords: 'thumbnail youtube cover reels shorts clickbait title face cutout outline',
+  },
+  {
     id: 'versus',
     category: 'posts',
     icon: Swords,
