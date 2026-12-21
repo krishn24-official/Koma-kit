@@ -58,9 +58,7 @@ export function loadModel(
 }
 
 /** Where the picture goes in the model's square, and the model's input for it. */
-function prepare(kind: CutoutKind, image: HTMLImageElement) {
-  const w0 = image.naturalWidth;
-  const h0 = image.naturalHeight;
+function prepare(kind: CutoutKind, image: CanvasImageSource, w0: number, h0: number) {
   // Anime: fitted and centred on black. General: stretched to fill the square.
   const fit = kind === 'anime';
   const w = !fit ? SIZE : h0 > w0 ? Math.round((SIZE * w0) / h0) : SIZE;
@@ -105,8 +103,38 @@ export async function cutOut(
   maxSide: number,
   onProgress: (fraction: number) => void,
 ): Promise<HTMLCanvasElement> {
+  const maskCanvas = await findMask(kind, image, image.naturalWidth, image.naturalHeight, onProgress);
+
+  // The picture at output size, keeping only where the mask is (smoothly scaled up).
+  const w0 = image.naturalWidth;
+  const h0 = image.naturalHeight;
+  const k = Math.min(1, maxSide / Math.max(w0, h0));
+  const out = document.createElement('canvas');
+  out.width = Math.max(1, Math.round(w0 * k));
+  out.height = Math.max(1, Math.round(h0 * k));
+  const ctx = out.getContext('2d')!;
+  ctx.drawImage(image, 0, 0, out.width, out.height);
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(maskCanvas, 0, 0, out.width, out.height);
+  ctx.globalCompositeOperation = 'source-over';
+  return out;
+}
+
+/**
+ * Where the subject is in `image` (a picture, a video frame or a canvas, `w0` × `h0`
+ * pixels): a canvas the model's size for it, see-through where there's no subject.
+ * Scale it onto the picture to use it.
+ */
+export async function findMask(
+  kind: CutoutKind,
+  image: CanvasImageSource,
+  w0: number,
+  h0: number,
+  onProgress: (fraction: number) => void,
+): Promise<HTMLCanvasElement> {
   const model = await loadModel(kind, onProgress);
-  const { input, left, top, w, h } = prepare(kind, image);
+  const { input, left, top, w, h } = prepare(kind, image, w0, h0);
   const tensor = new ort.Tensor('float32', input, [1, 3, SIZE, SIZE]);
 
   let mask: Float32Array;
@@ -144,21 +172,7 @@ export async function cutOut(
     }
   }
   maskCanvas.getContext('2d')!.putImageData(maskData, 0, 0);
-
-  // The picture at output size, keeping only where the mask is (smoothly scaled up).
-  const w0 = image.naturalWidth;
-  const h0 = image.naturalHeight;
-  const k = Math.min(1, maxSide / Math.max(w0, h0));
-  const out = document.createElement('canvas');
-  out.width = Math.max(1, Math.round(w0 * k));
-  out.height = Math.max(1, Math.round(h0 * k));
-  const ctx = out.getContext('2d')!;
-  ctx.drawImage(image, 0, 0, out.width, out.height);
-  ctx.globalCompositeOperation = 'destination-in';
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(maskCanvas, 0, 0, out.width, out.height);
-  ctx.globalCompositeOperation = 'source-over';
-  return out;
+  return maskCanvas;
 }
 
 /** How much of the picture a cut-out keeps (0–1): almost nothing means nothing was found. */

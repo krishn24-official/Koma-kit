@@ -620,8 +620,118 @@ export interface ShapeElement extends ElementBase {
   dashed: boolean;
 }
 
+/** A clip or picture shown on a screen. */
+export interface ScreenMedia extends PostClip {
+  kind: 'video' | 'image';
+}
+
+/** A device drawn around a screen, or 'none' for a bare screen (one in the picture). */
+export type DeviceKind =
+  | 'none'
+  | 'tv'
+  | 'crt'
+  | 'monitor'
+  | 'laptop'
+  | 'tablet'
+  | 'phone'
+  | 'phone-wide';
+
+/** How a reaction looks: a face-cam in a circle or rounded box, or the character cut out. */
+export type ReactionKind = 'circle' | 'rounded' | 'cutout';
+
+export interface ReactionLook {
+  kind: ReactionKind;
+  /** Face-cam border in design units (0 = none). */
+  borderWidth: number;
+  borderColor: string;
+}
+
+/**
+ * Where the character is in each frame of a clip (or in a picture), found once by the
+ * cut-out model: one picture holding every frame's mask side by side (white, see-through
+ * where there's no character), in rows of `cols`.
+ */
+export interface ScreenMask {
+  src: string;
+  file: Blob;
+  /** Masks per second of the clip (0 for a picture: one mask). */
+  fps: number;
+  count: number;
+  cols: number;
+  /** Size of one mask in the picture, in pixels. */
+  width: number;
+  height: number;
+}
+
+/** A point in design units. */
+export interface DesignPoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * A clip or picture pinned onto a screen (a TV, phone or monitor in the picture or video
+ * behind it), stretched in perspective so it sits on that screen.
+ */
+export interface ScreenElement extends ElementBase {
+  type: 'screen';
+  /** Null until a clip or picture is added (an empty screen shows only in the editor). */
+  media: ScreenMedia | null;
+  /**
+   * The screen's corners: top left, top right, bottom right, bottom left, in design units
+   * from the anchor (x, y), which is always the middle of their bounding box.
+   */
+  corners: [DesignPoint, DesignPoint, DesignPoint, DesignPoint];
+  /** 'cover' keeps the clip's shape and cuts off what doesn't fit; 'fill' stretches it. */
+  fit: 'cover' | 'fill';
+  /** Seconds into the clip where it starts when the screen appears (to carry on a clip). */
+  clipStart: number;
+  /** A soft light reflection across the screen, 0 = none, up to 1. */
+  glare: number;
+  /** Light from the screen spilling around it, 0 = none, up to 1. */
+  glow: number;
+  /**
+   * A device drawn around the clip (its corners are then the device's, and the clip plays
+   * in its screen), or 'none' to put the clip on a screen in the picture.
+   */
+  device: DeviceKind;
+  /** The device's body color. */
+  deviceColor: string;
+  /** A soft shadow under the whole thing, so it stands out from the background. 0 = none, up to 1. */
+  shadow: number;
+  /**
+   * Set for a reaction (a GIF, clip or picture of someone reacting, put next to or in front
+   * of the clip): its look. It's resized like a picture, not pinned by its corners.
+   */
+  reaction?: ReactionLook | null;
+  /**
+   * The character's outline in every frame, for a cut-out reaction; for a scene, the
+   * outline of what stays in front of the clip (the character in the scene picture).
+   */
+  mask?: ScreenMask | null;
+  /**
+   * Set for a scene with a window: a picture (a room, someone watching the sky…) with the
+   * clip playing in its window (the corners) and, once cut out, its character in front.
+   */
+  scene?: ScreenScene | null;
+}
+
+/** The picture of a scene with a window, centred on the screen's anchor. */
+export interface ScreenScene {
+  picture: PostPicture;
+  /** Its size in design units. */
+  width: number;
+  height: number;
+}
+
 export type CanvasElement =
-  TextElement | StickerElement | BadgeElement | MangaElement | PostElement | ShapeElement;
+  | TextElement
+  | StickerElement
+  | BadgeElement
+  | MangaElement
+  | PostElement
+  | ShapeElement
+  | ScreenElement;
 export type ElementType = CanvasElement['type'];
 
 /**

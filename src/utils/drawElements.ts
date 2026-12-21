@@ -17,6 +17,7 @@ import { renderStickerLayer } from './pictureEffects';
 import { hasCurve, layoutCurvedText } from './curvedText';
 import { hasAnimation, letterMotions } from './textMotion';
 import { drawShape } from './shapes';
+import { drawScreen } from './screen';
 import { getBadgeRenderStyle, getTextRenderStyle, textBoxRadius } from './textStyle';
 
 type Ctx = CanvasRenderingContext2D;
@@ -262,6 +263,15 @@ function drawBadge(ctx: Ctx, badge: BadgeElement, unit: number) {
 /** Key of a post card's picture in the loaded pictures map. */
 export const postImageKey = (id: string, which: PostPictureKey): string => `${id}:${which}`;
 
+/** Key of a screen's picture (or its clip's current frame) in the loaded pictures map. */
+export const screenImageKey = (id: string): string => `${id}:screen`;
+
+/** Key of a cut-out reaction's masks in the loaded pictures map. */
+export const screenMaskKey = (id: string): string => `${id}:mask`;
+
+/** Key of a scene's picture in the loaded pictures map. */
+export const sceneImageKey = (id: string): string => `${id}:scene`;
+
 /**
  * Draws every element in order (later ones on top), as it looks at timeline time `time`
  * (timed elements may be hidden, fading, sliding…). `timelineEnd` is the timeline length.
@@ -304,6 +314,17 @@ export function drawElements(
     else if (el.type === 'sticker') drawSticker(ctx, el, unit, stickers.get(el.id));
     else if (el.type === 'manga') drawManga(ctx, el, unit);
     else if (el.type === 'shape') drawShape(ctx, el, unit);
+    else if (el.type === 'screen') {
+      drawScreen(
+        ctx,
+        el,
+        unit,
+        stickers.get(screenImageKey(el.id)),
+        time,
+        stickers.get(screenMaskKey(el.id)),
+        stickers.get(sceneImageKey(el.id)),
+      );
+    }
     else if (el.type === 'post') {
       drawPost(
         ctx,

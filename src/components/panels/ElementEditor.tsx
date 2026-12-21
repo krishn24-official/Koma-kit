@@ -57,6 +57,7 @@ import { TextLookPicker } from './TextLookPicker';
 import { TextAnimationSection } from './TextAnimationSection';
 import { MangaFields } from './MangaSection';
 import { PostFields } from './PostSection';
+import { ScreenFields } from './ScreenSection';
 import { ShapeFields } from './ShapeSection';
 import { applyColorsToAll } from '@/store/colorActions';
 import {
@@ -681,6 +682,7 @@ export function ElementEditor({ element }: { element: CanvasElement }) {
       {element.type === 'manga' && <MangaFields manga={element} update={update} />}
       {element.type === 'shape' && <ShapeFields shape={element} update={update} />}
       {element.type === 'post' && <PostFields post={element} update={update} />}
+      {element.type === 'screen' && <ScreenFields screen={element} update={update} />}
 
       {!element.timing && <TimingSection element={element} />}
 
@@ -689,7 +691,8 @@ export function ElementEditor({ element }: { element: CanvasElement }) {
           element.type === 'badge' ||
           element.type === 'manga' ||
           element.type === 'post' ||
-          element.type === 'shape'
+          element.type === 'shape' ||
+          element.type === 'screen'
             ? 'Position'
             : 'Size & position'
         }

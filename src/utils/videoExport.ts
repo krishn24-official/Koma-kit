@@ -29,7 +29,8 @@ import {
   type WrappedCanvas,
 } from 'mediabunny';
 import type { PostElement, Sound } from '@/types';
-import { postImageKey } from './drawElements';
+import { postImageKey, screenImageKey } from './drawElements';
+import { hasScreenClip, screenBounds, screenClipTiming } from './screen';
 import { AUDIO_SAMPLE_RATE, decodeAudioFile } from './audio';
 import { GifEncoder } from './gifEncoder';
 import { loadImage } from './media';
@@ -127,6 +128,9 @@ export async function exportVideo(
     (el): el is PostElement & { clip: NonNullable<PostElement['clip']> } =>
       el.type === 'post' && el.clip !== null && !el.hidden,
   );
+
+  // Screens with a clip: decoded the same way.
+  const clipScreens = snapshot.elements.filter(hasScreenClip);
 
   const inputs: Input[] = [];
   const openInput = (file: Blob) => {
@@ -228,6 +232,36 @@ export async function exportVideo(
       });
     }
 
+    for (const screen of clipScreens) {
+      const onScreen = Array.from({ length: frameCount }, (_, f) => from + f / fps).some(
+        (t) => getAppearance(screen, t, duration).visible,
+      );
+      if (!onScreen) continue;
+      const timing = screenClipTiming(screen)!;
+      const track = await openInput(screen.media.file).getPrimaryVideoTrack();
+      if (!track || !(await track.canDecode())) {
+        unreadPicture = true;
+        continue;
+      }
+      const firstTimestamp = await track.getFirstTimestamp();
+      const times = Array.from({ length: frameCount }, (_, f) =>
+        Math.max(firstTimestamp, getVideoLocalTime(timing, from + f / fps)),
+      );
+      // No bigger than the screen is shown in the video (a little more, for sharpness).
+      const shown = (screenBounds(screen.corners).width / aspectRatio.width) * width;
+      const shrink = Math.min(1, (shown * 1.5) / track.displayWidth);
+      const sink = new CanvasSink(track, {
+        width: Math.max(2, Math.round(track.displayWidth * shrink)),
+        height: Math.max(2, Math.round(track.displayHeight * shrink)),
+        fit: 'fill',
+        poolSize: 3,
+      });
+      readers.set(screenImageKey(screen.id), {
+        frames: sink.canvasesAtTimestamps(times),
+        current: null,
+      });
+    }
+
     const videoSource = gif
       ? null
       : new CanvasSource(canvas, { codec: videoCodec, bitrate: QUALITY_HIGH });
@@ -270,6 +304,22 @@ export async function exportVideo(
         track,
         until: post.timing?.until ?? null,
         volume: clipVolume(post.clip),
+      });
+    }
+    for (const screen of gif ? [] : clipScreens) {
+      if (screen.media.muted) continue;
+      const track = await openInput(screen.media.file).getPrimaryAudioTrack();
+      if (!track) continue;
+      if (!(await track.canDecode())) {
+        warning = "This browser can't read some clips' sound, so they are silent";
+        continue;
+      }
+      // Its sound stops when the screen disappears.
+      audioClips.push({
+        timing: screenClipTiming(screen)!,
+        track,
+        until: screen.timing?.until ?? null,
+        volume: clipVolume(screen.media),
       });
     }
     // Voice notes and music, each where it starts on the timeline.
@@ -320,6 +370,10 @@ export async function exportVideo(
         const reader = readers.get(postReaderKey(post.id));
         if (reader) wanted.push(reader);
       }
+      for (const screen of clipScreens) {
+        const reader = readers.get(screenImageKey(screen.id));
+        if (reader) wanted.push(reader);
+      }
       const decoded = Promise.all(
         wanted.map(async (reader) => [reader, await reader.frames.next()] as const),
       );
@@ -344,6 +398,11 @@ export async function exportVideo(
         for (const post of clipPosts) {
           const reader = readers.get(postReaderKey(post.id));
           if (reader?.current) assets.stickers.set(postImageKey(post.id, 'media'), reader.current);
+        }
+        // Each screen shows its clip's current frame.
+        for (const screen of clipScreens) {
+          const reader = readers.get(screenImageKey(screen.id));
+          if (reader?.current) assets.stickers.set(screenImageKey(screen.id), reader.current);
         }
 
         drawTemplate(

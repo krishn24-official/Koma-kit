@@ -194,6 +194,11 @@ function findIn(snapshot: TemplateSnapshot, region: TextRegion, at: number | nul
       sentences.push(`${BUBBLE_NAME[el.kind]}${t ? ` says ${quoted(t)}` : ''}.`);
     } else if (el.type === 'post') {
       sentences.push(postSentence(el));
+    } else if (el.type === 'screen') {
+      // A clip or picture shown on a screen in the picture.
+      if (el.media?.kind === 'video') videos++;
+      else if (el.media) pictures++;
+      if (el.scene) pictures++;
     } else if (el.type === 'sticker') {
       // A cut-out kept on top of its picture is the same picture, not another one.
       if (el.src && !el.follows) pictures++;

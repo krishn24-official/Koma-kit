@@ -33,6 +33,8 @@ import {
 import { CropFrame } from './CropFrame';
 import { MangaContent, TailHandle } from './MangaView';
 import { PostContent } from './PostView';
+import { ScreenContent } from './ScreenView';
+import { setScreenFile } from '@/store/screenActions';
 import { StrokeFilter } from './StrokeFilter';
 import { CurvedTextView } from './CurvedTextView';
 import { hasCurve } from '@/utils/curvedText';
@@ -397,7 +399,12 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
     (s) => s.selection?.kind === 'element' && s.selection.id === element.id,
   );
   const id = element.id;
-  const isEmptySlot = element.type === 'sticker' && !element.src;
+  // A screen or device is moved by its own corner dots; a reaction or a scene resizes like
+  // a picture (a scene's window has its own dots too).
+  const pinned = element.type === 'screen' && !element.reaction && !element.scene;
+  const isEmptySlot =
+    (element.type === 'sticker' && !element.src) ||
+    (element.type === 'screen' && !element.media);
   const isCropping = useUiStore((s) => s.stickerCrop?.id === id);
   // Move picture mode: dragging slides the picture inside its frame.
   const isPanning = useUiStore((s) => s.stickerPan === id) && isSelected;
@@ -514,6 +521,7 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
         element.locked && !isCropping ? 'pointer-events-none' : 'pointer-events-auto cursor-move',
         isSelected &&
           !isCropping &&
+          !pinned &&
           (isPanning
             ? 'cursor-grab outline-2 outline-offset-4 outline-sky-400 outline-solid active:cursor-grabbing'
             : 'outline-2 outline-offset-4 outline-brand-500 outline-dashed'),
@@ -534,6 +542,14 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
       {element.type === 'manga' && <MangaContent manga={element} unit={unit} />}
       {element.type === 'shape' && <ShapeContent shape={element} unit={unit} />}
       {element.type === 'post' && <PostContent post={element} unit={unit} />}
+      {element.type === 'screen' && (
+        <ScreenContent
+          screen={element}
+          unit={unit}
+          canvasSize={canvasSize}
+          editing={isSelected && !element.locked}
+        />
+      )}
       {element.type === 'manga' && isSelected && !element.locked && (
         <TailHandle manga={element} unit={unit} />
       )}
@@ -545,6 +561,7 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
         !isCropping &&
         !isPanning &&
         !element.locked &&
+        !pinned &&
         RESIZE_CORNERS.map((corner) => (
           <div
             key={corner.label}
@@ -566,6 +583,13 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
           ref={inputRef}
           accept="image/*"
           onFiles={(files) => uploadSticker(id, files)}
+        />
+      )}
+      {element.type === 'screen' && (
+        <HiddenFileInput
+          ref={inputRef}
+          accept="video/*,image/*"
+          onFiles={(files) => void setScreenFile(id, files[0]!)}
         />
       )}
     </div>

@@ -141,6 +141,9 @@ function addUrls(doc: EditorDoc, into: Set<string>): void {
       for (const [, picture] of postPictures(el)) into.add(picture.src);
       if (el.clip) into.add(el.clip.src);
     }
+    if (el.type === 'screen' && el.media) into.add(el.media.src);
+    if (el.type === 'screen' && el.mask) into.add(el.mask.src);
+    if (el.type === 'screen' && el.scene) into.add(el.scene.picture.src);
   }
   for (const sound of doc.sounds) into.add(sound.src);
 }

@@ -4,6 +4,12 @@ import type {
   MangaElement,
   MangaKind,
   PostElement,
+  PostPicture,
+  DeviceKind,
+  ReactionKind,
+  ScreenElement,
+  ScreenMedia,
+  ScreenScene,
   ShapeElement,
   ShapeKind,
   PictureBorder,
@@ -20,6 +26,7 @@ import type {
 } from '@/types';
 import { createId } from '@/utils/id';
 import { newSeed } from '@/utils/manga';
+import { DEVICE_DEFAULT_COLOR, DEVICE_SHAPES } from '@/utils/devices';
 import { DEFAULT_FONT_ID } from './fonts';
 
 export const ELEMENT_LIMITS = {
@@ -200,6 +207,155 @@ export const createPost = (patch: Partial<PostElement> = {}): PostElement => ({
   sourceUrl: '',
   ...patch,
 });
+
+/**
+ * An empty screen to pin a clip onto: a 16:9 rectangle in the middle, `width` design
+ * units wide, ready for its corners to be dragged onto the screen in the picture.
+ */
+export const createScreen = (width = 560, patch: Partial<ScreenElement> = {}): ScreenElement => {
+  const w = width / 2;
+  const h = (width * 9) / 16 / 2;
+  return {
+    ...base(),
+    type: 'screen',
+    media: null,
+    corners: [
+      { x: -w, y: -h },
+      { x: w, y: -h },
+      { x: w, y: h },
+      { x: -w, y: h },
+    ],
+    fit: 'cover',
+    clipStart: 0,
+    glare: 0.25,
+    glow: 0.3,
+    device: 'none',
+    deviceColor: '#17171a',
+    shadow: 0,
+    ...patch,
+  };
+};
+
+/**
+ * A device (phone, TV…) with a clip playing in its screen, `size` design units across its
+ * longer side, in the middle of the canvas.
+ */
+export const createDevice = (
+  device: Exclude<DeviceKind, 'none'>,
+  size = 620,
+  patch: Partial<ScreenElement> = {},
+): ScreenElement =>
+  createScreen(560, {
+    device,
+    corners: deviceCorners(device, size),
+    glare: 0.15,
+    glow: 0,
+    deviceColor: DEVICE_DEFAULT_COLOR[device],
+    shadow: 0.5,
+    ...patch,
+  });
+
+/**
+ * A reaction's corners: square for a circle face-cam, the clip's shape otherwise, `size`
+ * design units across the longer side.
+ */
+export function reactionCorners(
+  kind: ReactionKind,
+  media: { width: number; height: number } | null,
+  size: number,
+): ScreenElement['corners'] {
+  const aspect = kind === 'circle' || !media ? 1 : media.width / Math.max(1, media.height);
+  const w = (aspect >= 1 ? size : size * aspect) / 2;
+  const h = (aspect >= 1 ? size / aspect : size) / 2;
+  return [
+    { x: -w, y: -h },
+    { x: w, y: -h },
+    { x: w, y: h },
+    { x: -w, y: h },
+  ];
+}
+
+/** A reaction (face-cam or cut-out character) showing `media`, `size` units across. */
+export const createReaction = (
+  media: ScreenMedia,
+  kind: ReactionKind = 'circle',
+  size = 320,
+  patch: Partial<ScreenElement> = {},
+): ScreenElement =>
+  createScreen(560, {
+    media: media.kind === 'video' ? { ...media, loop: true } : media,
+    reaction: { kind, borderWidth: kind === 'cutout' ? 0 : 8, borderColor: '#ffffff' },
+    corners: reactionCorners(kind, media, size),
+    glare: 0,
+    glow: 0,
+    shadow: 0.4,
+    ...patch,
+  });
+
+/**
+ * Where a scene's window starts: a box in its upper middle (a sky, a window or a TV is
+ * usually there), for the dots to be dragged onto the real one.
+ */
+export function sceneWindowCorners(width: number, height: number): ScreenElement['corners'] {
+  const left = -width * 0.32;
+  const right = width * 0.32;
+  const top = -height * 0.4;
+  const bottom = height * 0.02;
+  return [
+    { x: left, y: top },
+    { x: right, y: top },
+    { x: right, y: bottom },
+    { x: left, y: bottom },
+  ];
+}
+
+/** The window covering the whole scene: the clip plays behind everything but the character. */
+export function sceneFullCorners(scene: Pick<ScreenScene, 'width' | 'height'>) {
+  const w = scene.width / 2;
+  const h = scene.height / 2;
+  return [
+    { x: -w, y: -h },
+    { x: w, y: -h },
+    { x: w, y: h },
+    { x: -w, y: h },
+  ] as ScreenElement['corners'];
+}
+
+/**
+ * A scene with a window: `picture` filling `width` × `height` design units, its window
+ * waiting for a clip. The character in front is cut out afterwards (see the panel).
+ */
+export const createScene = (
+  picture: PostPicture,
+  width: number,
+  height: number,
+  patch: Partial<ScreenElement> = {},
+): ScreenElement =>
+  createScreen(560, {
+    scene: { picture, width, height },
+    corners: sceneWindowCorners(width, height),
+    glare: 0,
+    glow: 0.25,
+    shadow: 0,
+    ...patch,
+  });
+
+/** A flat device's corners, `size` design units across its longer side. */
+export function deviceCorners(
+  device: Exclude<DeviceKind, 'none'>,
+  size: number,
+): ScreenElement['corners'] {
+  const { width, height } = DEVICE_SHAPES[device];
+  const k = size / Math.max(width, height);
+  const w = (width * k) / 2;
+  const h = (height * k) / 2;
+  return [
+    { x: -w, y: -h },
+    { x: w, y: -h },
+    { x: w, y: h },
+    { x: -w, y: h },
+  ];
+}
 
 /** Placeholder shape for an empty sticker (width : height). */
 export const PLACEHOLDER_ASPECT = 2.5;

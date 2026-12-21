@@ -11,7 +11,13 @@ import type {
   Sound,
 } from '@/types';
 import { drawBackground, drawBoxFade } from './background';
-import { drawElements, postImageKey } from './drawElements';
+import {
+  drawElements,
+  postImageKey,
+  sceneImageKey,
+  screenImageKey,
+  screenMaskKey,
+} from './drawElements';
 import { AT_REST, boxAppearance } from './elementTiming';
 import {
   clipToPolygon,
@@ -45,6 +51,7 @@ import {
 import { strokeShapeBorder } from './stickerShape';
 import { cellLayers, getTimelineDuration, getVideoLocalTime, postClipTiming } from './timeline';
 import { postPictures } from './post';
+import { screenClipTiming } from './screen';
 
 export interface TemplateSnapshot {
   layout: ResolvedLayout;
@@ -155,6 +162,20 @@ export async function loadDrawAssets(snapshot: TemplateSnapshot): Promise<DrawAs
         return postPictures(el).map(([key, picture]) =>
           loadImage(picture.src).then((img) => [postImageKey(el.id, key), img] as const),
         );
+      }
+      if (el.type === 'screen') {
+        const loads = [];
+        if (el.media?.kind === 'image') {
+          loads.push(loadImage(el.media.src).then((img) => [screenImageKey(el.id), img] as const));
+        }
+        if ((el.reaction?.kind === 'cutout' || el.scene) && el.mask) {
+          loads.push(loadImage(el.mask.src).then((img) => [screenMaskKey(el.id), img] as const));
+        }
+        if (el.scene) {
+          const src = el.scene.picture.src;
+          loads.push(loadImage(src).then((img) => [sceneImageKey(el.id), img] as const));
+        }
+        return loads;
       }
       return [];
     }),
@@ -356,6 +377,15 @@ export async function renderRegions(
         const video = await loadVideoFrame(el.clip.src, getVideoLocalTime(timing, time));
         videos.push(video);
         clipFrames.set(postImageKey(el.id, 'media'), video);
+      }),
+      // Screens with a clip show its frame at `time` too.
+      ...snapshot.elements.map(async (el) => {
+        if (el.type !== 'screen' || el.hidden || !el.media) return;
+        const timing = screenClipTiming(el);
+        if (!timing) return;
+        const video = await loadVideoFrame(el.media.src, getVideoLocalTime(timing, time));
+        videos.push(video);
+        clipFrames.set(screenImageKey(el.id), video);
       }),
       ...active.map(async (item) => {
         if (item.kind === 'image') {

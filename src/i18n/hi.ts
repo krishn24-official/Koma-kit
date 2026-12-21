@@ -617,6 +617,18 @@ export const HINDI: Readonly<Record<string, string>> = {
     'क्लिप या एपिसोड में सही पल ढूँढें: वे सीधे आपके बॉक्स में जाते हैं',
   'Animate the poster': 'पोस्टर को एनिमेट करें',
   'Pictures and text come in one by one, as a video': 'तस्वीरें और टेक्स्ट एक-एक करके आते हैं, वीडियो की तरह',
+  'Clip on a screen': 'स्क्रीन पर क्लिप',
+  'Device frame': 'डिवाइस फ़्रेम',
+  'Reaction GIF or clip': 'रिएक्शन GIF या क्लिप',
+  'Scene with a window': 'खिड़की वाला सीन',
+  'A picture of someone watching, your clip playing in its window, sky or TV, the character in front':
+    'कोई देख रहा है ऐसी तस्वीर: आपकी क्लिप उसकी खिड़की, आसमान या टीवी में चलती है, कैरेक्टर सामने रहता है',
+  'Someone reacting to your clip: in a face-cam circle, or the character cut out':
+    'आपकी क्लिप पर कोई रिएक्ट करता हुआ: फ़ेस-कैम गोले में, या कैरेक्टर कटआउट करके',
+  'Your clip playing in a phone, TV, old TV, laptop, tablet or monitor':
+    'आपकी क्लिप फ़ोन, टीवी, पुराने टीवी, लैपटॉप, टैबलेट या मॉनिटर में चलती हुई',
+  'Play a clip on a TV, phone or monitor in your video, fitted to it in perspective':
+    'अपने वीडियो में टीवी, फ़ोन या मॉनिटर पर क्लिप चलाएँ, उसके कोण के हिसाब से फ़िट',
   'Subtitles, slideshow & timed pictures': 'सबटाइटल, स्लाइडशो और समय वाली तस्वीरें',
   'Lines that show at the times you type, and pictures that change over time':
     'आपके लिखे समय पर दिखने वाली लाइनें, और समय के साथ बदलती तस्वीरें',

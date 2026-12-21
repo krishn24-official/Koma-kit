@@ -718,6 +718,14 @@ export function CellToolbar() {
   const cutout = useCutoutActions();
   const canUndoDraw = useCanUndoDraw();
   const hasTimeline = useTimelineDuration() > 0;
+  /** 'screen' for a clip on a screen in the picture, 'device' for one in a device frame, 'scene' for a scene's window. */
+  const selectedScreen = useEditorStore((s) => {
+    const sel = s.selection;
+    const el = sel?.kind === 'element' ? s.elements.find((e) => e.id === sel.id) : undefined;
+    if (el?.type !== 'screen' || el.reaction) return null;
+    if (el.scene) return 'scene';
+    return el.device && el.device !== 'none' ? 'device' : 'screen';
+  });
   const selectedIsSticker = useEditorStore((s) => {
     const sel = s.selection;
     return (
@@ -856,7 +864,15 @@ export function CellToolbar() {
   } else if (selection?.kind === 'element') {
     content = (
       <div className="flex items-center gap-3">
-        <Hint>Drag to move. Drag a corner dot or pinch to resize.</Hint>
+        <Hint>
+          {selectedScreen === 'screen'
+            ? "Drag each corner dot onto the screen's corner. Drag inside to move."
+            : selectedScreen === 'device'
+              ? 'Drag to move. Pinch to resize. Drag a corner dot to tilt it.'
+              : selectedScreen === 'scene'
+                ? 'Drag the 4 round dots onto the window or sky. Corner handles resize the scene.'
+              : 'Drag to move. Drag a corner dot or pinch to resize.'}
+        </Hint>
         {selectedIsSticker && (
           <PasteButton target={{ kind: 'sticker', id: selection.id }} label="Paste picture" />
         )}

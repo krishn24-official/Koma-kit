@@ -2,6 +2,7 @@ import { IMAGE_TAIL_SECONDS } from '@/constants/editor';
 import type { CanvasElement, CellMedia, PostElement, Sound } from '@/types';
 import { animationLength, hasAnimation } from './textMotion';
 import { clamp } from './math';
+import { screenClipTiming } from './screen';
 
 const EPSILON = 1e-6;
 /** Videos stop slightly before their end, so the last frame is always decodable. */
@@ -56,6 +57,12 @@ export function getTimelineDuration(
       // A clip in a post card plays like a video in a box.
       timed = true;
       const clip = postClipTiming(el);
+      if (clip) duration = Math.max(duration, getPlayStart(clip) + getPlayLength(clip));
+    }
+    if (el.type === 'screen' && !el.hidden && el.media?.kind === 'video') {
+      // A clip on a screen plays like a video in a box.
+      timed = true;
+      const clip = screenClipTiming(el);
       if (clip) duration = Math.max(duration, getPlayStart(clip) + getPlayLength(clip));
     }
     if (el.type === 'text' && !el.hidden && hasAnimation(el)) {

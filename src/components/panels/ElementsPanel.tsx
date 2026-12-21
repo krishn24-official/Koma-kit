@@ -19,6 +19,7 @@ import {
   Triangle,
   Type,
   type LucideIcon,
+  MonitorPlay,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -42,6 +43,7 @@ import { ImagesSection } from './ImagesSection';
 import { TimedImageDialog } from './TimedImageDialog';
 import { MangaAddButtons } from './MangaSection';
 import { PostAddButton } from './PostSection';
+import { ScreenAddButton } from './ScreenSection';
 import { ShapeAddButtons } from './ShapeSection';
 import { BuildUpSection } from './BuildUpSection';
 import { SoundSection } from './SoundSection';
@@ -55,6 +57,7 @@ const TYPE_ICON: Record<ElementType, LucideIcon> = {
   manga: MessageCircle,
   post: MessageSquareQuote,
   shape: MoveUpRight,
+  screen: MonitorPlay,
 };
 
 /** Everything that can be added to a design, and the settings of the picked piece. */
@@ -208,6 +211,9 @@ export function ElementsPanel() {
       </PanelSection>
 
       <PanelSection title="For videos" section="for-videos">
+        <div className="mb-2">
+          <ScreenAddButton />
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <Button
             size="sm"

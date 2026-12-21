@@ -11,6 +11,8 @@ import type {
   TextAlign,
 } from '@/types';
 import { clamp } from './math';
+import { scaleCorners, screenBounds } from './screen';
+import { DEVICE_SHAPES } from './devices';
 import { POST_FONTS, postText } from './post';
 
 /** Sticker height for a given width, using the placeholder shape until a picture is set. */
@@ -65,6 +67,20 @@ export function scaleElement(el: CanvasElement, factor: number): Partial<CanvasE
     return { width: clamp(el.width * factor, min, max) };
   }
   if (el.type === 'badge') return resizeBadge(el, factor);
+  if (el.type === 'screen') {
+    // Keep the screen between 40 and 2700 units across (a scene: its picture up to 5400).
+    const b = screenBounds(el.corners);
+    const most = el.scene
+      ? 5400 / Math.max(el.scene.width, el.scene.height)
+      : 2700 / Math.max(b.width, b.height);
+    const k = clamp(factor, 40 / Math.max(1, Math.min(b.width, b.height)), most);
+    return {
+      corners: scaleCorners(el.corners, k),
+      ...(el.scene
+        ? { scene: { ...el.scene, width: el.scene.width * k, height: el.scene.height * k } }
+        : {}),
+    };
+  }
   if (el.type === 'post') {
     // The whole card grows together; keep it between 200 and 2700 units wide.
     const k = clamp(factor, 200 / el.width, 2700 / el.width);
@@ -109,6 +125,21 @@ export function describeElement(el: CanvasElement): string {
   if (el.type === 'sticker') return el.src ? (el.file?.name ?? 'Picture') : `${el.label} (empty)`;
   if (el.type === 'post') return `Post: ${el.name || el.text.split('\n')[0] || 'empty'}`;
   if (el.type === 'shape') return SHAPE_NAMES[el.kind];
+  if (el.type === 'screen' && el.reaction) {
+    const name = el.media?.file instanceof File ? el.media.file.name : 'GIF';
+    return `Reaction: ${name}`;
+  }
+  if (el.type === 'screen' && el.scene) {
+    const picture = el.scene.picture.file;
+    return `Scene: ${picture instanceof File ? picture.name : 'picture'}`;
+  }
+  if (el.type === 'screen') {
+    const kind = el.device && el.device !== 'none' ? DEVICE_SHAPES[el.device]?.label : null;
+    if (kind) return el.media ? `${kind}: ${el.media.file instanceof File ? el.media.file.name : 'clip'}` : kind;
+    if (!el.media) return 'Screen (empty)';
+    const name = el.media.file instanceof File ? el.media.file.name : '';
+    return `Screen: ${name || (el.media.kind === 'video' ? 'clip' : 'picture')}`;
+  }
   if (el.type === 'manga' && !el.text.trim()) {
     return el.kind === 'speed' ? 'Speed lines' : el.kind === 'focus' ? 'Focus lines' : 'Bubble';
   }
@@ -123,7 +154,7 @@ export function describeElement(el: CanvasElement): string {
 export const elementFonts = (elements: CanvasElement[]): Array<{ font: string; text: string }> => {
   const byFont = new Map<string, string>();
   for (const el of elements) {
-    if (el.type === 'sticker' || el.type === 'shape') continue;
+    if (el.type === 'sticker' || el.type === 'shape' || el.type === 'screen') continue;
     if (el.type === 'post') {
       for (const font of POST_FONTS) byFont.set(font, (byFont.get(font) ?? '') + postText(el));
       continue;
