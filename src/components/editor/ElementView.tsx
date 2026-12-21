@@ -16,6 +16,7 @@ import { clamp } from '@/utils/math';
 import { adjustFilter, fadeMaskStyle, outlineFilter, strokeFilter } from '@/utils/pictureEffects';
 import { ToneFilter, useToneFilterId } from './ToneFilter';
 import { ShapeContent } from './ShapeView';
+import { progressAt } from '@/utils/shapes';
 import {
   clipsPicture,
   panSticker,
@@ -487,7 +488,8 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
   // Timed elements follow the playhead (others don't re-render while playing).
   const animated =
     element.type === 'text' && (hasAnimation(element) || hasSpokenWords(element));
-  const time = usePlaybackStore((s) => (element.timing || animated ? s.currentTime : 0));
+  const followsTime = animated || (element.type === 'shape' && !!element.progress);
+  const time = usePlaybackStore((s) => (element.timing || followsTime ? s.currentTime : 0));
   /** Letters move while playing or away from the start; at the start they rest, readable. */
   const moving = usePlaybackStore((s) => animated && (s.isPlaying || s.currentTime > 0));
   const timelineEnd = useTimelineDuration();
@@ -541,7 +543,11 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
       )}
       {element.type === 'badge' && <BadgeContent badge={element} unit={unit} />}
       {element.type === 'manga' && <MangaContent manga={element} unit={unit} />}
-      {element.type === 'shape' && <ShapeContent shape={element} unit={unit} />}
+      {element.type === 'shape' && <ShapeContent
+          shape={element}
+          unit={unit}
+          filled={element.progress ? progressAt(time, timelineEnd) : 1}
+        />}
       {element.type === 'post' && <PostContent post={element} unit={unit} />}
       {element.type === 'screen' && (
         <ScreenContent

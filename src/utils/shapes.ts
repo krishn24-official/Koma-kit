@@ -76,14 +76,32 @@ export function shapePaths(el: ShapeElement, w: number, h: number, s: number): S
           `A${n(r)} ${n(r)} 0 0 1 ${n(x0)} ${n(y1 - r)}V${n(y0 + r)}A${n(r)} ${n(r)} 0 0 1 ${n(x0 + r)} ${n(y0)}Z`
         : `M${n(x0)} ${n(y0)}H${n(x1)}V${n(y1)}H${n(x0)}Z`;
   }
-  return { stroke: d, fill: el.fill ? d : null, head: null, roundCaps: false };
+  return { stroke: d, fill: el.fill || el.progress ? d : null, head: null, roundCaps: false };
 }
 
 /** Dash and gap lengths for dashed lines, `s` pixels thick. */
 export const dashPattern = (s: number): [number, number] => [s * 2.2, s * 1.6];
 
 /** Draws a shape centred on the current origin (the element's anchor). */
-export function drawShape(ctx: CanvasRenderingContext2D, el: ShapeElement, unit: number): void {
+/**
+ * How far a progress bar is filled at timeline time `time` (0–1), on a timeline
+ * `end` seconds long. Without a timeline it shows full, so it can be seen and styled.
+ */
+/** A progress bar's track shows see-through, so the video shows under it. */
+export const TRACK_OPACITY = 0.45;
+
+export function progressAt(time: number, end: number): number {
+  if (end <= 0) return 1;
+  return Math.max(0, Math.min(1, time / end));
+}
+
+export function drawShape(
+  ctx: CanvasRenderingContext2D,
+  el: ShapeElement,
+  unit: number,
+  /** For a progress bar: how far it's filled (0–1). */
+  filled = 1,
+): void {
   const box = shapeBox(el);
   const w = box.width * unit;
   const h = box.height * unit;
@@ -92,8 +110,19 @@ export function drawShape(ctx: CanvasRenderingContext2D, el: ShapeElement, unit:
   ctx.save();
   ctx.translate(-w / 2, -h / 2);
   if (paths.fill && el.fill) {
+    ctx.save();
+    if (el.progress) ctx.globalAlpha *= TRACK_OPACITY;
     ctx.fillStyle = el.fill;
     ctx.fill(new Path2D(paths.fill));
+    ctx.restore();
+  }
+  if (el.progress && paths.fill) {
+    // The filled part: from the left, inside the bar's rounded shape.
+    ctx.save();
+    ctx.clip(new Path2D(paths.fill));
+    ctx.fillStyle = el.color;
+    ctx.fillRect(0, 0, w * filled, h);
+    ctx.restore();
   }
   if (s > 0) {
     ctx.strokeStyle = el.color;

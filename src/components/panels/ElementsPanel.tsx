@@ -38,6 +38,7 @@ import { cn } from '@/utils/cn';
 import { isCharacter, MAX_CHARACTERS, setCharacterCount } from '@/utils/characterSlots';
 import { describeElement } from '@/utils/elements';
 import { ElementEditor } from './ElementEditor';
+import { HookSection } from './HookSection';
 import { CaptionsSection } from './CaptionsSection';
 import { SilencesSection } from './SilencesSection';
 import { SubtitlesSection } from './SubtitlesSection';
@@ -214,6 +215,10 @@ export function ElementsPanel() {
 
       <PanelSection title="Auto captions" section="captions">
         <CaptionsSection />
+      </PanelSection>
+
+      <PanelSection title="Hook & progress bar" section="hook">
+        <HookSection />
       </PanelSection>
 
       <PanelSection title="Remove silences" section="silences">

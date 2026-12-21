@@ -53,6 +53,7 @@ import {
   Wand2,
   WandSparkles,
   type LucideIcon,
+  Zap,
 } from 'lucide-react';
 import { openEditor, pickPicturesForNewDesign, startNewDesign } from '@/store/navigation';
 import type { PanelId } from '@/store/useUiStore';
@@ -421,6 +422,15 @@ export const TOOLS: readonly Tool[] = [
     text: 'Cut the pauses out of what you say, like jump cuts, captions kept in step',
     open: () => openEditorAt('elements', 'silences'),
     keywords: 'silence pause jump cut talking head trim dead air gaps shorten',
+  },
+  {
+    id: 'hook-progress',
+    category: 'video',
+    icon: Zap,
+    title: 'Hook text & progress bar',
+    text: 'A big line in the first seconds, and a bar that fills as the video plays',
+    open: () => openEditorAt('elements', 'hook'),
+    keywords: 'hook intro opening first seconds retention progress bar timer loading watch time reels shorts',
   },
   {
     id: 'subtitles',

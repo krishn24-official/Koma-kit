@@ -307,6 +307,8 @@ export interface TextElement extends ElementBase {
    * script). Missing or null = an ordinary text.
    */
   spoken?: SpokenWords | null;
+  /** The hook: the big line at the start of a video (adding a hook again replaces it). */
+  hook?: boolean;
 }
 
 /** When each word of a caption is said, and how the word being said looks. */
@@ -636,6 +638,11 @@ export interface ShapeElement extends ElementBase {
   /** Box corners: 0 = square, 1 = as round as the box allows. */
   roundness: number;
   dashed: boolean;
+  /**
+   * A progress bar (a box): `color` fills it from the left as the video plays, over
+   * `fill` (the track). Missing or false = an ordinary box.
+   */
+  progress?: boolean;
 }
 
 /** A clip or picture shown on a screen. */

@@ -16,7 +16,7 @@ import { anchorFraction } from './elements';
 import { renderStickerLayer } from './pictureEffects';
 import { hasCurve, layoutCurvedText } from './curvedText';
 import { hasAnimation, hasSpokenWords, textMotions } from './textMotion';
-import { drawShape } from './shapes';
+import { drawShape, progressAt } from './shapes';
 import { drawScreen } from './screen';
 import { getBadgeRenderStyle, getTextRenderStyle, textBoxRadius } from './textStyle';
 
@@ -322,7 +322,7 @@ export function drawElements(
     if (el.type === 'text') drawText(ctx, el, unit, time, motion);
     else if (el.type === 'sticker') drawSticker(ctx, el, unit, stickers.get(el.id));
     else if (el.type === 'manga') drawManga(ctx, el, unit);
-    else if (el.type === 'shape') drawShape(ctx, el, unit);
+    else if (el.type === 'shape') drawShape(ctx, el, unit, progressAt(time, timelineEnd));
     else if (el.type === 'screen') {
       drawScreen(
         ctx,
