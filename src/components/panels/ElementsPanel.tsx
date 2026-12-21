@@ -38,6 +38,7 @@ import { cn } from '@/utils/cn';
 import { isCharacter, MAX_CHARACTERS, setCharacterCount } from '@/utils/characterSlots';
 import { describeElement } from '@/utils/elements';
 import { ElementEditor } from './ElementEditor';
+import { CaptionsSection } from './CaptionsSection';
 import { SubtitlesSection } from './SubtitlesSection';
 import { ImagesSection } from './ImagesSection';
 import { TimedImageDialog } from './TimedImageDialog';
@@ -208,6 +209,10 @@ export function ElementsPanel() {
         <div className="-mt-2">
           <PostAddButton />
         </div>
+      </PanelSection>
+
+      <PanelSection title="Auto captions" section="captions">
+        <CaptionsSection />
       </PanelSection>
 
       <PanelSection title="For videos" section="for-videos">

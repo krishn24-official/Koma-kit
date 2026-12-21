@@ -13,6 +13,7 @@
 import type { TextElement } from '@/types';
 import { anchorFraction } from './elements';
 import type { TextRenderStyle } from './textStyle';
+import { hasSpokenWords } from './textMotion';
 
 /** Below this (in %), the text is drawn straight. */
 const MIN_CURVE = 1;
@@ -50,9 +51,18 @@ function measurer(cssFont: string): CanvasRenderingContext2D {
   return measureCtx;
 }
 
-/** Each letter of `line` with the space it takes (letter spacing added after it). */
-function advances(ctx: CanvasRenderingContext2D, line: string, spacing: number) {
-  const chars = Array.from(line);
+/**
+ * Each letter of `line` with the space it takes (letter spacing added after it), or each
+ * whole word and space when `byWord` (a caption from speech: its words light up one by
+ * one, and a whole word keeps its shaping, e.g. Hindi's joined letters).
+ */
+function advances(
+  ctx: CanvasRenderingContext2D,
+  line: string,
+  spacing: number,
+  byWord = false,
+) {
+  const chars = byWord ? line.split(/( )/).filter(Boolean) : Array.from(line);
   const out: { ch: string; advance: number }[] = [];
   let before = 0;
   let prefix = '';
@@ -69,7 +79,7 @@ export function layoutCurvedText(text: TextElement, style: TextRenderStyle): Cur
   const ctx = measurer(style.cssFont);
   const spacing = style.letterSpacing;
   const lines = style.lines.map((line) => {
-    const letters = advances(ctx, line, spacing);
+    const letters = advances(ctx, line, spacing, hasSpokenWords(text));
     // The last letter's spacing isn't part of the line (as in straight text's centring).
     const width = Math.max(0, letters.reduce((sum, l) => sum + l.advance, 0) - spacing);
     return { letters, width };

@@ -7,7 +7,7 @@ import { useTimelineDuration } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { getAppearance } from '@/utils/elementTiming';
-import { hasAnimation } from '@/utils/textMotion';
+import { hasAnimation, hasSpokenWords } from '@/utils/textMotion';
 import { useUiStore } from '@/store/useUiStore';
 import type { BadgeElement, CanvasElement, Size, StickerElement, TextElement } from '@/types';
 import { cn } from '@/utils/cn';
@@ -51,7 +51,7 @@ function TextContent({
   time: number | null;
 }) {
   // Animated text is drawn letter by letter (as in the download), moving or not.
-  if (hasCurve(text) || hasAnimation(text)) {
+  if (hasCurve(text) || hasAnimation(text) || hasSpokenWords(text)) {
     return <CurvedTextView text={text} unit={unit} time={time} />;
   }
   return <StraightText text={text} unit={unit} />;
@@ -485,7 +485,8 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
   );
 
   // Timed elements follow the playhead (others don't re-render while playing).
-  const animated = element.type === 'text' && hasAnimation(element);
+  const animated =
+    element.type === 'text' && (hasAnimation(element) || hasSpokenWords(element));
   const time = usePlaybackStore((s) => (element.timing || animated ? s.currentTime : 0));
   /** Letters move while playing or away from the start; at the start they rest, readable. */
   const moving = usePlaybackStore((s) => animated && (s.isPlaying || s.currentTime > 0));

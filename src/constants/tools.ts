@@ -5,6 +5,7 @@
 import {
   Aperture,
   AppWindow,
+  AudioLines,
   BookImage,
   BookOpen,
   BookOpenText,
@@ -389,6 +390,15 @@ export const TOOLS: readonly Tool[] = [
     text: 'A picture of someone watching, your clip playing in its window, sky or TV, the character in front',
     open: () => openEditorAt('elements', 'for-videos'),
     keywords: 'scene window sky watching background behind character front room night',
+  },
+  {
+    id: 'auto-captions',
+    category: 'video',
+    icon: AudioLines,
+    title: 'Auto captions',
+    text: "Captions from what's said in your video, word by word, made on your device",
+    open: () => openEditorAt('elements', 'captions'),
+    keywords: 'captions subtitles speech to text transcribe voice words karaoke reels hindi',
   },
   {
     id: 'subtitles',

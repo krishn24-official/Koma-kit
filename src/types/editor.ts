@@ -301,6 +301,24 @@ export interface TextElement extends ElementBase {
   animation?: TextAnimation;
   /** A subtitle: white line at the bottom, shown only between its start and end. */
   subtitle?: boolean;
+  /**
+   * A caption made from speech: when each word is said, so the word being said lights
+   * up. Such text is laid out word by word (whole words keep their shaping in every
+   * script). Missing or null = an ordinary text.
+   */
+  spoken?: SpokenWords | null;
+}
+
+/** When each word of a caption is said, and how the word being said looks. */
+export interface SpokenWords {
+  /** Timeline time (seconds) each word starts, one per word of the text, in order. */
+  times: number[];
+  /** Color of the word being said. */
+  color: string;
+  /** The word being said grows a little (1 = it doesn't). */
+  pop: number;
+  /** The words as heard (before capitals), to restyle the captions later. */
+  said?: string[];
 }
 
 /** How a text is revealed, letter by letter or word by word. */

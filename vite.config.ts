@@ -1,10 +1,25 @@
 /// <reference types="vitest/config" />
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { basename, dirname } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+
+/**
+ * The ONNX Runtime the speech library (transformers.js) was built with: it can be another
+ * version than the app's own, and its runtime files must match it. Served from this site,
+ * as the site's security policy only runs scripts from here.
+ */
+function speechOrtFolder(): string {
+  const speech = createRequire(import.meta.url).resolve('@huggingface/transformers');
+  let folder = dirname(createRequire(speech).resolve('onnxruntime-web'));
+  while (basename(folder) !== 'onnxruntime-web') folder = dirname(folder);
+  return folder;
+}
+const speechOrt = speechOrtFolder();
 
 /**
  * Serves the Vercel functions in api/ during `npm run dev` (Vercel runs them in
@@ -98,6 +113,8 @@ function serviceWorker(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), apiRoutes(), serviceWorker()],
+  // The captions worker loads the speech library in pieces (dynamic imports).
+  worker: { format: 'es' },
   build: {
     // The MP4 encoder (Mediabunny, ~600 kB) is a lazy chunk, only downloaded on video export.
     chunkSizeWarningLimit: 700,
@@ -112,6 +129,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      'speech-ort': speechOrt,
     },
   },
 });

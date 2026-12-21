@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import type { TextElement } from '@/types';
 import { gradientLine, hexToRgba } from '@/utils/background';
 import { layoutCurvedText } from '@/utils/curvedText';
-import { hasAnimation, letterMotions } from '@/utils/textMotion';
+import { textMotions } from '@/utils/textMotion';
 import { getTextRenderStyle, textBoxRadius } from '@/utils/textStyle';
 
 /** Re-renders once the font is loaded: letters are placed from measured widths. */
@@ -43,10 +43,13 @@ export function CurvedTextView({
   useFontReady(s.cssFont, text.text);
   const gradientId = `curve-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const layout = layoutCurvedText(text, s);
-  const moves =
-    time !== null && hasAnimation(text)
-      ? letterMotions(text, layout.letters, time - (text.timing?.from ?? 0), s.fontSize)
-      : null;
+  const { moves, active } = textMotions(
+    text,
+    layout.letters,
+    time ?? 0,
+    s.fontSize,
+    time !== null,
+  );
   const { left, top, width, height, inner } = layout;
   const shadow = s.shadow
     ? `drop-shadow(0 ${s.shadow.offsetY}px ${s.shadow.blur}px ${s.shadow.color})`
@@ -56,12 +59,14 @@ export function CurvedTextView({
     fontWeight: s.font.weight,
     fontSize: s.fontSize,
   };
-  const letters = () =>
+  /** The word being said gets its own color (only where letters are filled with `fill`). */
+  const letters = (fill = false) =>
     layout.letters.map((l, i) => {
       const m = moves?.[i];
       return (
         <text
           key={i}
+          fill={fill && l.word === active ? text.spoken?.color : undefined}
           x={0}
           y={0}
           textAnchor="middle"
@@ -139,7 +144,7 @@ export function CurvedTextView({
         </>
       ) : (
         <g style={{ filter: s.outline > 0 ? undefined : shadow }} fill={text.color}>
-          {letters()}
+          {letters(true)}
         </g>
       )}
     </svg>

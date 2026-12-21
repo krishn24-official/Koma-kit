@@ -8,6 +8,7 @@ import { createSubtitle } from '@/constants/elements';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import type { TextElement } from '@/types';
+import { editCaptionText } from '@/utils/captions';
 import { formatTime } from '@/utils/timeline';
 
 /** How long a new line stays on screen. */
@@ -82,7 +83,7 @@ export function SubtitlesSection() {
             <SubtitleRow
               key={el.id}
               element={el}
-              onChange={(text) => updateElement(el.id, { text })}
+              onChange={(text) => updateElement(el.id, editCaptionText(el, text))}
               onRemove={() => removeElement(el.id)}
             />
           ))}

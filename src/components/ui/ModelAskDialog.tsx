@@ -71,11 +71,19 @@ export function ModelAskDialog() {
             <Point icon={<BadgeCheck />} title={t('Free, now and later')}>
               {t('An open-source model. No account, no payment, no ads.')}
             </Point>
-            <Point icon={<Lock />} title={t('Your pictures stay with you')}>
-              {t(
-                'The model runs inside this page on your device. Your pictures are never uploaded or shared.',
-              )}
-            </Point>
+            {model.works === 'sound' ? (
+              <Point icon={<Lock />} title={t('Your videos and voice stay with you')}>
+                {t(
+                  'The model runs inside this page on your device. Your videos and voice are never uploaded or shared.',
+                )}
+              </Point>
+            ) : (
+              <Point icon={<Lock />} title={t('Your pictures stay with you')}>
+                {t(
+                  'The model runs inside this page on your device. Your pictures are never uploaded or shared.',
+                )}
+              </Point>
+            )}
             <Point icon={<ShieldCheck />} title={t('Safe for your device')}>
               {t(
                 "It's a data file the app reads, not an app or program. It can't see your other files, photos or apps, and it doesn't change any settings.",
