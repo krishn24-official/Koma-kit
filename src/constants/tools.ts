@@ -6,6 +6,7 @@ import {
   Aperture,
   AppWindow,
   AudioLines,
+  Scissors,
   BookImage,
   BookOpen,
   BookOpenText,
@@ -399,6 +400,15 @@ export const TOOLS: readonly Tool[] = [
     text: "Captions from what's said in your video, word by word, made on your device",
     open: () => openEditorAt('elements', 'captions'),
     keywords: 'captions subtitles speech to text transcribe voice words karaoke reels hindi',
+  },
+  {
+    id: 'remove-silences',
+    category: 'video',
+    icon: Scissors,
+    title: 'Remove silences',
+    text: 'Cut the pauses out of what you say, like jump cuts, captions kept in step',
+    open: () => openEditorAt('elements', 'silences'),
+    keywords: 'silence pause jump cut talking head trim dead air gaps shorten',
   },
   {
     id: 'subtitles',

@@ -39,6 +39,7 @@ import { isCharacter, MAX_CHARACTERS, setCharacterCount } from '@/utils/characte
 import { describeElement } from '@/utils/elements';
 import { ElementEditor } from './ElementEditor';
 import { CaptionsSection } from './CaptionsSection';
+import { SilencesSection } from './SilencesSection';
 import { SubtitlesSection } from './SubtitlesSection';
 import { ImagesSection } from './ImagesSection';
 import { TimedImageDialog } from './TimedImageDialog';
@@ -213,6 +214,10 @@ export function ElementsPanel() {
 
       <PanelSection title="Auto captions" section="captions">
         <CaptionsSection />
+      </PanelSection>
+
+      <PanelSection title="Remove silences" section="silences">
+        <SilencesSection />
       </PanelSection>
 
       <PanelSection title="For videos" section="for-videos">
