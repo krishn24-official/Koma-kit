@@ -21,6 +21,13 @@ import {
   isSpeechModelSaved,
   speechModelId,
 } from '@/constants/speechModel';
+import {
+  PERSON_CACHE,
+  PERSON_MODEL,
+  PERSON_MODEL_URL,
+  deletePersonModel,
+  isPersonModelSaved,
+} from '@/constants/personModel';
 import { deleteDatabase } from './db';
 import { isModelSaved } from './modelDownload';
 
@@ -37,7 +44,7 @@ export interface DeviceModel {
   license: string;
   page: string;
   /** What it works on, for "your … stay with you" before it's downloaded. Missing = pictures. */
-  works?: 'pictures' | 'sound';
+  works?: 'pictures' | 'sound' | 'videos';
   /** For a model of several files: whether it's downloaded, and deleting it (else by `url`). */
   isSaved?: () => Promise<boolean>;
   remove?: () => Promise<void>;
@@ -50,7 +57,8 @@ export type DeviceModelId =
   | 'face'
   | 'upscale'
   | 'speech-quick'
-  | 'speech-better';
+  | 'speech-better'
+  | 'people';
 
 export const DEVICE_MODELS: Array<DeviceModel & { id: DeviceModelId }> = [
   {
@@ -123,6 +131,20 @@ export const DEVICE_MODELS: Array<DeviceModel & { id: DeviceModelId }> = [
     isSaved: () => isSpeechModelSaved(kind),
     remove: () => deleteSpeechModel(kind),
   })),
+  {
+    id: 'people',
+    name: 'People finder',
+    use: 'Finds the people in your video so it can follow them',
+    bytes: PERSON_MODEL.bytes,
+    url: PERSON_MODEL_URL,
+    cache: PERSON_CACHE,
+    by: 'Hust Vision Lab (YOLOS)',
+    license: 'Apache-2.0',
+    page: `https://huggingface.co/${PERSON_MODEL.id}`,
+    works: 'videos',
+    isSaved: isPersonModelSaved,
+    remove: deletePersonModel,
+  },
 ];
 
 /** True if `model` is downloaded. */

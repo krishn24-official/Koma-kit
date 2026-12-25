@@ -3,7 +3,9 @@ import { useRef } from 'react';
 import { useCellGestures } from '@/hooks/useCellGestures';
 import { useVideoSync } from '@/hooks/useVideoSync';
 import type { CellMedia, Size } from '@/types';
+import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { getCroppedMediaLayout } from '@/utils/imageTransform';
+import { transformAt } from '@/utils/reframe';
 
 interface CellVideoViewProps {
   index: number;
@@ -22,7 +24,10 @@ export function CellVideoView({ index, item, size }: CellVideoViewProps) {
   useCellGestures(containerRef, index, item.id, size);
   useVideoSync(videoRef, item);
 
-  const { frame, media } = getCroppedMediaLayout(item, size);
+  // A reframed clip follows its person: its place changes with the playhead.
+  const time = usePlaybackStore((s) => (item.reframe ? s.currentTime : 0));
+  const shown = item.reframe ? { ...item, transform: transformAt(item, size, time) } : item;
+  const { frame, media } = getCroppedMediaLayout(shown, size);
 
   return (
     <div

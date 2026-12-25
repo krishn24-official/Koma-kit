@@ -39,6 +39,7 @@ import { isCharacter, MAX_CHARACTERS, setCharacterCount } from '@/utils/characte
 import { describeElement } from '@/utils/elements';
 import { ElementEditor } from './ElementEditor';
 import { HookSection } from './HookSection';
+import { ReframeSection } from './ReframeSection';
 import { CaptionsSection } from './CaptionsSection';
 import { SilencesSection } from './SilencesSection';
 import { SubtitlesSection } from './SubtitlesSection';
@@ -215,6 +216,10 @@ export function ElementsPanel() {
 
       <PanelSection title="Auto captions" section="captions">
         <CaptionsSection />
+      </PanelSection>
+
+      <PanelSection title="Auto-reframe" section="reframe">
+        <ReframeSection />
       </PanelSection>
 
       <PanelSection title="Hook & progress bar" section="hook">

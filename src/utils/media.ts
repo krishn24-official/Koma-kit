@@ -88,6 +88,12 @@ export async function loadVideoFrame(src: string, time: number): Promise<HTMLVid
   return video;
 }
 
+/** Moves a video from loadVideoFrame to `time` (seconds) and waits for that frame. */
+export async function seekVideo(video: HTMLVideoElement, time: number): Promise<void> {
+  video.currentTime = Math.max(0.001, time);
+  await waitForEvent(video, 'seeked');
+}
+
 /**
  * Turns a local image or video file into cell media backed by an object URL.
  * Files never leave the browser.

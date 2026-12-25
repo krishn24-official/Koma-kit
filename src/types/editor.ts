@@ -102,6 +102,19 @@ export interface CellMedia {
   /** How it comes in when it appears; missing = it just shows. */
   enter?: BoxEnter;
   transform: ImageTransform;
+  /**
+   * Videos only: auto-reframe. The clip follows the person in it (the camera path, in
+   * file time); its zoom stays as set. Missing or null = placed by hand.
+   */
+  reframe?: ReframePath | null;
+}
+
+/** Where a reframed clip looks over time: centres as fractions of the whole frame. */
+export interface ReframePath {
+  /** Seconds into the file. */
+  times: number[];
+  xs: number[];
+  ys: number[];
 }
 
 export type BackgroundType = 'solid' | 'gradient' | 'image';

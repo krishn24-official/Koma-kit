@@ -54,6 +54,7 @@ import {
   WandSparkles,
   type LucideIcon,
   Zap,
+  ScanFace,
 } from 'lucide-react';
 import { openEditor, pickPicturesForNewDesign, startNewDesign } from '@/store/navigation';
 import type { PanelId } from '@/store/useUiStore';
@@ -422,6 +423,15 @@ export const TOOLS: readonly Tool[] = [
     text: 'Cut the pauses out of what you say, like jump cuts, captions kept in step',
     open: () => openEditorAt('elements', 'silences'),
     keywords: 'silence pause jump cut talking head trim dead air gaps shorten',
+  },
+  {
+    id: 'auto-reframe',
+    category: 'video',
+    icon: ScanFace,
+    title: 'Auto-reframe',
+    text: 'Turn a wide video into a tall Reel that follows the person in it',
+    open: () => openEditorAt('elements', 'reframe'),
+    keywords: 'reframe crop vertical portrait 9:16 16:9 landscape follow track face person podcast clip shorts reels tiktok',
   },
   {
     id: 'hook-progress',

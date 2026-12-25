@@ -49,6 +49,7 @@ import {
   makeCanvas,
 } from './pictureEffects';
 import { strokeShapeBorder } from './stickerShape';
+import { transformAt } from './reframe';
 import { cellLayers, getTimelineDuration, getVideoLocalTime, postClipTiming } from './timeline';
 import { postPictures } from './post';
 import { screenClipTiming } from './screen';
@@ -80,8 +81,9 @@ function drawMedia(
   rect: PixelRect,
   item: CellMedia,
   source: CanvasImageSource,
+  time: number,
 ): void {
-  const drawRect = getImageRect(getImageSize(item), rect, item.transform);
+  const drawRect = getImageRect(getImageSize(item), rect, transformAt(item, rect, time));
   // Source rectangle = the cropped part of the picture/frame.
   const src = sourceSize(source);
   const { crop } = item;
@@ -112,6 +114,7 @@ function drawBoxWithEffects(
   fade: BoxFade | undefined,
   effects: PictureEffects,
   unit: number,
+  time: number,
 ): void {
   const w = Math.max(1, Math.round(rect.width));
   const h = Math.max(1, Math.round(rect.height));
@@ -120,7 +123,7 @@ function drawBoxWithEffects(
   box.ctx.imageSmoothingEnabled = true;
   box.ctx.imageSmoothingQuality = 'high';
   box.ctx.clip(new Path2D(outline));
-  drawMedia(box.ctx, local, item, source);
+  drawMedia(box.ctx, local, item, source, time);
   if (hasAdjust(effects.adjust)) applyAdjust(box.ctx, w, h, effects.adjust, unit);
   if (fade) drawBoxFade(box.ctx, local, fade);
   if (hasFade(effects.fade)) applyFade(box.ctx, w, h, effects.fade);
@@ -236,7 +239,7 @@ export function drawTemplate(
         ctx.translate(rect.x, rect.y);
         ctx.clip(new Path2D(outline));
         ctx.translate(-rect.x, -rect.y);
-        drawMedia(ctx, rect, under.item, underSource);
+        drawMedia(ctx, rect, under.item, underSource, time);
         ctx.restore();
       }
     }
@@ -270,13 +273,13 @@ export function drawTemplate(
       drawGlitchFringe(ctx, new Path2D(outline), rect, look.glitch ?? 0, unit);
     }
     if (item && source && effects && hasEffects(effects)) {
-      drawBoxWithEffects(ctx, rect, outline, item, source, fade, effects, unit);
+      drawBoxWithEffects(ctx, rect, outline, item, source, fade, effects, unit, time);
     } else {
       ctx.save();
       ctx.translate(rect.x, rect.y);
       ctx.clip(new Path2D(outline));
       ctx.translate(-rect.x, -rect.y);
-      if (item && source) drawMedia(ctx, rect, item, source);
+      if (item && source) drawMedia(ctx, rect, item, source, time);
       if (fade) drawBoxFade(ctx, rect, fade);
       ctx.restore();
     }

@@ -115,6 +115,10 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), apiRoutes(), serviceWorker()],
   // The captions worker loads the speech library in pieces (dynamic imports).
   worker: { format: 'es' },
+  // The speech runtime's files are only ever asked for as addresses (?url) by the
+  // workers: in development, pre-bundling them fails (top-level await) and breaks both
+  // the captions and the people finder.
+  optimizeDeps: { exclude: ['speech-ort'] },
   build: {
     // The MP4 encoder (Mediabunny, ~600 kB) is a lazy chunk, only downloaded on video export.
     chunkSizeWarningLimit: 700,

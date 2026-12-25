@@ -77,6 +77,12 @@ export function ModelAskDialog() {
                   'The model runs inside this page on your device. Your videos and voice are never uploaded or shared.',
                 )}
               </Point>
+            ) : model.works === 'videos' ? (
+              <Point icon={<Lock />} title={t('Your videos stay with you')}>
+                {t(
+                  'The model runs inside this page on your device. Your videos are never uploaded or shared.',
+                )}
+              </Point>
             ) : (
               <Point icon={<Lock />} title={t('Your pictures stay with you')}>
                 {t(
