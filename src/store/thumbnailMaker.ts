@@ -6,32 +6,37 @@
  */
 import { getPreset } from '@/constants/layouts';
 import type { CutoutKind } from '@/constants/cutoutModel';
-import type { BoxFade, CellMedia } from '@/types';
+import type { CellMedia } from '@/types';
 import { canvasToBlob } from '@/utils/download';
 import { loadImage, readMediaFile } from '@/utils/media';
 import {
+  compareLayout,
   THUMBNAIL_SIZES,
   thumbnailLayout,
   type ThumbnailArrangement,
   type ThumbnailLookId,
   type ThumbnailShape,
 } from '@/utils/thumbnail';
-import { useEditorStore } from './useEditorStore';
+import { afterPicturesAdded } from './faceActions';
+import { useEditorStore, type EditorState } from './useEditorStore';
 import { usePostSetStore } from './usePostSetStore';
 import { useTemplatesStore } from './useTemplatesStore';
 
 export interface ThumbnailRequest {
   arrangement: ThumbnailArrangement;
   /**
-   * One picture; the main one, then its background; or two or three people, left to right
-   * (the first is also the blurred background).
+   * One picture; the main one, then its background; two or three people, left to right
+   * (the first is also the blurred background); or the before, then the after.
    */
   files: File[];
   title: string;
   tag: string;
+  /** What the before and the after are called. */
+  labels: readonly [string, string];
   look: ThumbnailLookId;
   shape: ThumbnailShape;
-  /** Cut the subjects out with this model, or null to keep the pictures whole. */
+  /** Cut the subjects out with this model, or null to keep the pictures whole (a before
+   * and an after always are). */
   cutout: CutoutKind | null;
   /** 0–1 while the cut-out model downloads, then 1 while it runs on picture `index`. */
   onProgress: (fraction: number, index: number) => void;
@@ -91,6 +96,47 @@ async function cutSubject(
   return { file, src: URL.createObjectURL(file), width: trimmed.width, height: trimmed.height };
 }
 
+/** Replaces the design with `parts` on a canvas of `shape`: a new design. */
+function replaceDesign(
+  shape: ThumbnailShape,
+  layoutId: string,
+  parts: Pick<EditorState, 'cells' | 'boxEffects' | 'boxFades' | 'elements'>,
+): void {
+  const size = THUMBNAIL_SIZES[shape];
+  const preset = getPreset(layoutId);
+  useEditorStore.getState().setCanvasSize({
+    presetId: size.presetId,
+    width: size.width,
+    height: size.height,
+    exact: true,
+  });
+  useEditorStore.setState((s) => ({
+    layoutRoot: preset.root,
+    presetId: preset.id,
+    style: { ...s.style, gap: 0, padding: 0, radius: 0 },
+    ...parts,
+    sounds: [],
+    selection: null,
+    swapSource: null,
+  }));
+  // It isn't one of a post set or a saved template any more.
+  usePostSetStore.getState().leave();
+  useTemplatesStore.getState().clearCurrent();
+}
+
+/** A before and an after, half the canvas each. */
+function placeCompare(request: ThumbnailRequest, pictures: [CellMedia, CellMedia]): void {
+  const layout = compareLayout(request);
+  replaceDesign(request.shape, layout.layoutId, {
+    cells: { 0: [{ ...pictures[0], start: 0 }], 1: [{ ...pictures[1], start: 0 }] },
+    boxEffects: {},
+    boxFades: layout.fades ? { 0: layout.fades[0], 1: layout.fades[1] } : {},
+    elements: layout.elements,
+  });
+  // Half a canvas can cut a face off: move it into view, as for any added picture.
+  void afterPicturesAdded(pictures.map((p) => p.id));
+}
+
 /**
  * Replaces the design with a thumbnail. Returns how many pictures nothing could be cut
  * out of (those are used whole).
@@ -109,6 +155,12 @@ export async function makeThumbnail(request: ThumbnailRequest): Promise<number> 
     }
     const first = pictures[0];
     if (!first) throw new Error('Pick a picture');
+    if (arrangement === 'compare') {
+      const second = pictures[1];
+      if (!second) throw new Error('Pick a picture');
+      placeCompare(request, [first, second]);
+      return 0;
+    }
     background = (arrangement === 'backdrop' && pictures[1]) || first;
 
     // One at a time, so a phone doesn't run out of memory.
@@ -158,29 +210,11 @@ export async function makeThumbnail(request: ThumbnailRequest): Promise<number> 
     ...layout.texts,
   ];
 
-  const size = THUMBNAIL_SIZES[request.shape];
-  const single = getPreset('single');
-  const editor = useEditorStore.getState();
-  editor.setCanvasSize({
-    presetId: size.presetId,
-    width: size.width,
-    height: size.height,
-    exact: true,
-  });
-  useEditorStore.setState((s) => ({
-    layoutRoot: single.root,
-    presetId: single.id,
-    style: { ...s.style, gap: 0, padding: 0, radius: 0 },
+  replaceDesign(request.shape, 'single', {
     cells: { 0: [{ ...background, start: 0 }] },
     boxEffects: { 0: layout.effects },
-    boxFades: (layout.fade ? { 0: layout.fade } : {}) as Record<number, BoxFade>,
+    boxFades: layout.fade ? { 0: layout.fade } : {},
     elements,
-    sounds: [],
-    selection: null,
-    swapSource: null,
-  }));
-  // A different design now: it isn't one of a post set or a saved template any more.
-  usePostSetStore.getState().leave();
-  useTemplatesStore.getState().clearCurrent();
+  });
   return missed;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { stickerHeight } from '@/utils/elements';
 import {
+  compareLayout,
   THUMBNAIL_LOOKS,
   thumbnailLayout,
   titleLines,
@@ -195,5 +196,90 @@ describe('thumbnailLayout', () => {
     expect(short.texts[0]!.y).toBeCloseTo(0.5);
     expect(long.texts[0]!.y).toBeLessThan(0.3);
     expect(short.subjects[0]!.width).toBeGreaterThan(long.subjects[0]!.width);
+  });
+});
+
+describe('compareLayout', () => {
+  const make = (patch: Partial<Parameters<typeof compareLayout>[0]> = {}) =>
+    compareLayout({
+      shape: 'wide',
+      look: 'yellow',
+      title: 'I tried it for 30 days',
+      tag: '',
+      labels: ['Before', 'After'],
+      ...patch,
+    });
+  const texts = (layout: ReturnType<typeof compareLayout>) =>
+    layout.elements.flatMap((el) => (el.type === 'text' ? [el] : []));
+  const kinds = (layout: ReturnType<typeof compareLayout>) =>
+    layout.elements.flatMap((el) => (el.type === 'shape' ? [el.kind] : []));
+
+  it('16:9: halves side by side, a label in each outer corner, the title at the bottom', () => {
+    const layout = make();
+    expect(layout.layoutId).toBe('cols-2');
+    const [before, after, title] = texts(layout);
+    expect([before!.text, after!.text]).toEqual(['BEFORE', 'AFTER']);
+    expect(before!.x).toBeLessThan(0.1);
+    expect(after!.x).toBeGreaterThan(0.9);
+    expect(after!.align).toBe('right');
+    expect(title!.y).toBeGreaterThan(0.7);
+    expect(kinds(layout)).toEqual(['rect', 'ellipse', 'arrow']);
+    expect(layout.fades!.map((f) => f.from)).toEqual(['bottom', 'bottom']);
+  });
+
+  it('9:16: one above the other, the title over the line instead of the arrow', () => {
+    const layout = make({ shape: 'tall' });
+    expect(layout.layoutId).toBe('rows-2');
+    const [before, after, title] = texts(layout);
+    expect(before!.y).toBeLessThan(0.5);
+    expect(title!.y).toBeCloseTo(0.5);
+    expect(after!.y).toBeGreaterThan(title!.y);
+    expect(kinds(layout)).toEqual(['rect']);
+    expect(layout.fades!.map((f) => f.from)).toEqual(['bottom', 'top']);
+  });
+
+  it('without words the pictures stay as they are, with only the arrow', () => {
+    for (const shape of ['wide', 'tall'] as const) {
+      const layout = make({ shape, title: ' ', labels: ['', ''] });
+      expect(layout.fades).toBeNull();
+      expect(texts(layout)).toEqual([]);
+      expect(kinds(layout)).toContain('arrow');
+    }
+  });
+
+  it('nothing overlaps or leaves the canvas, even with long words', () => {
+    const long = 'A really long title about everything that happened last week';
+    for (const shape of ['wide', 'tall'] as const)
+      for (const look of THUMBNAIL_LOOKS)
+        for (const title of ['Wow', long])
+          for (const tag of ['', 'new']) {
+            const labels = ['Fourteen chars', 'After'] as const;
+            const layout = make({ shape, look: look.id, title, tag, labels });
+            const H = layout.height;
+            const boxes = layout.elements.flatMap((el) => {
+              if (el.type === 'shape' && el.kind === 'ellipse') {
+                const [w, h] = [el.width / 2, el.height / 2];
+                return [{ l: 540 - w, r: 540 + w, t: el.y * H - h, b: el.y * H + h }];
+              }
+              if (el.type !== 'text') return [];
+              const lines = el.text.split('\n');
+              const letter = el.fontId === look.fontId && !el.box ? look.letter : 0.8;
+              const pad = el.box ? el.box.padding * el.fontSize : 0;
+              const w = Math.max(...lines.map((l) => l.length)) * el.fontSize * letter;
+              const h = (lines.length * el.fontSize * 1.1) / 2 + pad;
+              const x = el.x * 1080;
+              const l = el.align === 'left' ? x : el.align === 'right' ? x - w : x - w / 2;
+              return [{ l: l - pad, r: l + w + pad, t: el.y * H - h, b: el.y * H + h }];
+            });
+            boxes.forEach((a, i) => {
+              expect(a.l).toBeGreaterThanOrEqual(0);
+              expect(a.r).toBeLessThanOrEqual(1080);
+              expect(a.t).toBeGreaterThanOrEqual(0);
+              expect(a.b).toBeLessThanOrEqual(H);
+              for (const b of boxes.slice(i + 1)) {
+                expect(a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t).toBe(true);
+              }
+            });
+          }
   });
 });

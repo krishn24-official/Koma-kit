@@ -6,17 +6,18 @@
  * optional small tag ("NEW", "EP 12"). Everything is an ordinary, editable design.
  *
  * With more pictures: a main one in front of another as its background, or two or three
- * people side by side with the title between them (short titles, 16:9) or above them.
+ * people side by side with the title between them (short titles, 16:9) or above them; or
+ * a before and an after, half the canvas each, labelled, with an arrow between them.
  *
  * Kept apart from the cut-out and the editor so the layout can be tested.
  */
-import { createSticker, createText, NO_ADJUST } from '@/constants/elements';
-import type { BoxFade, PictureEffects, StickerElement, TextElement } from '@/types';
+import { createShape, createSticker, createText, NO_ADJUST } from '@/constants/elements';
+import type { BoxFade, CanvasElement, PictureEffects, StickerElement, TextElement } from '@/types';
 import { createEffects } from '@/constants/elements';
 
 export type ThumbnailShape = 'wide' | 'tall';
-/** One picture; a main one with another behind it; or two or three side by side. */
-export type ThumbnailArrangement = 'single' | 'backdrop' | 'people';
+/** One picture; a main one with another behind it; two or three side by side; or two halves. */
+export type ThumbnailArrangement = 'single' | 'backdrop' | 'people' | 'compare';
 export type ThumbnailLookId = 'yellow' | 'red' | 'neon' | 'clean';
 
 export interface ThumbnailLook {
@@ -167,7 +168,7 @@ export interface ThumbnailOptions {
   look: ThumbnailLookId;
   title: string;
   tag: string;
-  arrangement: ThumbnailArrangement;
+  arrangement: Exclude<ThumbnailArrangement, 'compare'>;
   /**
    * The pictures in front (width / height), left to right. Empty when a single picture
    * isn't cut out.
@@ -208,6 +209,38 @@ function standing(
   });
 }
 
+/** The small tag ("NEW") in its box. */
+const tagText = (look: ThumbnailLook, patch: Partial<TextElement>): TextElement =>
+  createText({
+    fontId: 'montserrat-black',
+    color: look.tagColor,
+    strokeColor: '#000000',
+    strokeWidth: 0,
+    letterSpacing: 4,
+    shadow: false,
+    box: { color: look.tagFill, opacity: 1, padding: 0.35, roundness: 0.2 },
+    ...patch,
+  });
+
+/** The big title. */
+const titleText = (look: ThumbnailLook, patch: Partial<TextElement>): TextElement =>
+  createText({
+    fontId: look.fontId,
+    color: look.color,
+    strokeColor: look.strokeColor,
+    strokeWidth: look.strokeWidth,
+    letterSpacing: 0,
+    shadow: look.strokeWidth > 0,
+    ...patch,
+  });
+
+/** A title across the canvas: in 1 or 2 lines, of at least `max` characters. */
+function acrossTitle(title: string, look: ThumbnailLook, max: number) {
+  let lines = titleLines(title, max);
+  while (lines.length > 2) lines = titleLines(title, ++max);
+  return { lines, fontSize: titleSize(lines, W * 0.9, 130, 36, look.letter) };
+}
+
 /** Side by side: the space between two people for a short title, and its smallest size. */
 const BETWEEN = { slot: W * 0.34, title: W * 0.26, minSize: 84 };
 
@@ -225,10 +258,7 @@ function peopleTitle(title: string, look: ThumbnailLook, wide: boolean, count: n
     const lines = titleLines(title, LINE_CHARS.tall);
     return { lines, fontSize: titleSize(lines, W * 0.9, 190, 60, look.letter), between: false };
   }
-  let max = 22;
-  let lines = titleLines(title, max);
-  while (lines.length > 2) lines = titleLines(title, ++max);
-  return { lines, fontSize: titleSize(lines, W * 0.9, 130, 36, look.letter), between: false };
+  return { ...acrossTitle(title, look, 22), between: false };
 }
 
 /** The thumbnail's pieces for a design `shape`, in `look`. */
@@ -332,39 +362,152 @@ export function thumbnailLayout(options: ThumbnailOptions): ThumbnailLayout {
 
   if (tag) {
     texts.push(
-      createText({
+      tagText(look, {
         text: tag,
-        fontId: 'montserrat-black',
         fontSize: tagSize,
         align,
         x: anchorX,
         y: (top + tagSize * 0.75) / H,
-        color: look.tagColor,
-        strokeColor: '#000000',
-        strokeWidth: 0,
-        letterSpacing: 4,
-        shadow: false,
         rotation: atLeft ? -3 : 0,
-        box: { color: look.tagFill, opacity: 1, padding: 0.35, roundness: 0.2 },
       }),
     );
   }
   if (lines.length > 0) {
     texts.push(
-      createText({
+      titleText(look, {
         text: lines.join('\n'),
-        fontId: look.fontId,
         fontSize,
         align,
         x: anchorX,
         y: (top + tagH + titleH / 2) / H,
-        color: look.color,
-        strokeColor: look.strokeColor,
-        strokeWidth: look.strokeWidth,
-        letterSpacing: 0,
-        shadow: look.strokeWidth > 0,
       }),
     );
   }
   return { height: H, subjects, texts, effects, fade };
+}
+
+export interface CompareOptions {
+  shape: ThumbnailShape;
+  look: ThumbnailLookId;
+  title: string;
+  tag: string;
+  /** What each half is called ("Before", "After"); an empty one is left off. */
+  labels: readonly [string, string];
+}
+
+export interface CompareLayout {
+  height: number;
+  /** The ready layout with the two halves: side by side (16:9), or one above the other. */
+  layoutId: 'cols-2' | 'rows-2';
+  elements: CanvasElement[];
+  /** Darkens (or lightens) each half under the title; null without a title or tag. */
+  fades: [BoxFade, BoxFade] | null;
+}
+
+/**
+ * Before and after: a half each with its label, a line where they meet, and an arrow on
+ * it. The title runs along the bottom (16:9), or over the line, instead of the arrow, on
+ * a tall cover.
+ */
+export function compareLayout(options: CompareOptions): CompareLayout {
+  const look = getThumbnailLook(options.look);
+  const wide = options.shape === 'wide';
+  const size = THUMBNAIL_SIZES[options.shape];
+  const H = (W * size.height) / size.width;
+  const light = look.id === 'clean';
+
+  const words = options.title.toLocaleUpperCase();
+  const { lines, fontSize } = acrossTitle(words, look, wide ? 22 : 14);
+  const outline = (fontSize * look.strokeWidth) / 100;
+  const titleH = lines.length * fontSize * LINE;
+  const tag = options.tag.trim().toLocaleUpperCase();
+  const tagSize = wide ? 44 : 56;
+  const blockH = (tag ? tagSize * 2.1 + outline : 0) + titleH;
+  const top = wide ? H * 0.96 - outline - blockH : (H - blockH) / 2;
+
+  const line = { strokeWidth: 0, roundness: 0, color: look.outline, fill: look.outline };
+  const elements: CanvasElement[] = [
+    createShape('rect', {
+      ...line,
+      x: 0.5,
+      y: 0.5,
+      width: wide ? 10 : W,
+      height: wide ? H : 12,
+    }),
+  ];
+
+  // The arrow, in a disc on the line: in the space above the title.
+  if (wide || blockH === 0) {
+    const y = blockH > 0 ? (top - outline) / 2 / H : 0.5;
+    const disc = wide ? 120 : 150;
+    elements.push(
+      createShape('ellipse', { ...line, x: 0.5, y, width: disc, height: disc }),
+      createShape('arrow', {
+        x: 0.5,
+        y,
+        width: disc * 0.62,
+        strokeWidth: disc * 0.13,
+        color: '#111111',
+        rotation: wide ? 0 : 90,
+      }),
+    );
+  }
+
+  // The labels: in the outer top corners (16:9); on a tall cover each at the top left of
+  // its half, clear of the app's bar at the top and of the title.
+  options.labels.forEach((label, i) => {
+    const text = label.trim().toLocaleUpperCase();
+    if (!text) return;
+    const fit = Math.min(wide ? 44 : 60, (W * 0.36) / ([...text].length * 0.85));
+    const labelSize = Math.round(fit);
+    const right = wide && i === 1;
+    const edge = W * 0.03 + labelSize * 0.35;
+    const y = wide
+      ? H * 0.05 + labelSize * 0.9
+      : i === 0
+        ? H * 0.1
+        : H / 2 + blockH / 2 + outline + labelSize * 1.5;
+    // The first in black (white when the look's own is black), the second in the look's.
+    const plain = light
+      ? { color: '#111111', fill: '#ffffff' }
+      : { color: '#ffffff', fill: '#111111' };
+    elements.push(
+      tagText(look, {
+        text,
+        fontSize: labelSize,
+        align: right ? 'right' : 'left',
+        x: (right ? W - edge : edge) / W,
+        y: y / H,
+        ...(i === 0 && {
+          color: plain.color,
+          box: { color: plain.fill, opacity: 1, padding: 0.35, roundness: 0.2 },
+        }),
+      }),
+    );
+  });
+
+  if (tag) {
+    const y = (top + tagSize * 0.75) / H;
+    elements.push(tagText(look, { text: tag, fontSize: tagSize, align: 'center', x: 0.5, y }));
+  }
+  if (lines.length > 0) {
+    const y = (top + blockH - titleH / 2) / H;
+    elements.push(
+      titleText(look, { text: lines.join('\n'), fontSize, align: 'center', x: 0.5, y }),
+    );
+  }
+
+  const fade = (from: BoxFade['from']): BoxFade => ({
+    color: light ? '#ffffff' : '#000000',
+    opacity: light ? 0.9 : 0.75,
+    from,
+    reach: Math.min(0.9, (blockH / H) * (wide ? 1.7 : 2)),
+    hold: 0.5,
+  });
+  return {
+    height: H,
+    layoutId: wide ? 'cols-2' : 'rows-2',
+    elements,
+    fades: blockH > 0 ? [fade('bottom'), fade(wide ? 'bottom' : 'top')] : null,
+  };
 }

@@ -31,6 +31,7 @@ const SLOTS: Record<ThumbnailArrangement, { shown: number; needed: number }> = {
   single: { shown: 1, needed: 1 },
   backdrop: { shown: 2, needed: 2 },
   people: { shown: 3, needed: 2 },
+  compare: { shown: 2, needed: 2 },
 };
 
 /** The first pictures already in the design (up to 3), to start from. */
@@ -135,6 +136,7 @@ function ThumbnailForm() {
   const [arrangement, setArrangement] = useState<ThumbnailArrangement>('single');
   const [title, setTitle] = useState('');
   const [tag, setTag] = useState('');
+  const [labels, setLabels] = useState<[string, string]>(() => [t('Before'), t('After')]);
   const [shape, setShape] = useState<ThumbnailShape>('wide');
   const [look, setLook] = useState<ThumbnailLookId>('yellow');
   const [cutout, setCutout] = useState(true);
@@ -144,6 +146,8 @@ function ThumbnailForm() {
   const { shown, needed } = SLOTS[arrangement];
   const picked = files.slice(0, shown).filter((f): f is File => f !== null);
   const ready = picked.length >= needed;
+  /** The before and the after stay whole. */
+  const cuts = cutout && arrangement !== 'compare';
 
   const pick = (slot: number) => {
     slotRef.current = slot;
@@ -161,6 +165,7 @@ function ThumbnailForm() {
   const slotLabel = (slot: number) => {
     if (arrangement === 'single') return t('Pick a picture of you or a character');
     if (arrangement === 'backdrop') return slot === 0 ? t('In front') : t('Background');
+    if (arrangement === 'compare') return slot === 0 ? t('Before') : t('After');
     return slot === 2 && !files[2]
       ? t('Person 3 (optional)')
       : t('Person {number}', { number: slot + 1 });
@@ -169,8 +174,8 @@ function ThumbnailForm() {
   const make = async () => {
     if (!ready) return;
     const toast = useUiStore.getState().showToast;
-    if (cutout && !(await askModel(cutoutModelId(kind)))) return;
-    if (cutout) rememberCutoutKind(kind);
+    if (cuts && !(await askModel(cutoutModelId(kind)))) return;
+    if (cuts) rememberCutoutKind(kind);
     setBusy({ fraction: 0, index: 0 });
     try {
       const missed = await makeThumbnail({
@@ -178,9 +183,10 @@ function ThumbnailForm() {
         files: picked,
         title,
         tag,
+        labels,
         look,
         shape,
-        cutout: cutout ? kind : null,
+        cutout: cuts ? kind : null,
         onProgress: (fraction, index) => setBusy({ fraction, index }),
       });
       if (missed > 0 && arrangement !== 'single') {
@@ -208,16 +214,18 @@ function ThumbnailForm() {
   const busyLabel =
     busy === null
       ? ''
-      : busy.fraction < 1 && cutout
+      : busy.fraction < 1 && cuts
         ? t('Downloading the cut-out model… {percent}%', {
             percent: Math.round(busy.fraction * 100),
           })
-        : cutout && arrangement === 'people'
+        : cuts && arrangement === 'people'
           ? t('Cutting out picture {number} of {count}…', {
               number: busy.index + 1,
               count: picked.length,
             })
-          : t('Cutting out and laying out…');
+          : cuts
+            ? t('Cutting out and laying out…')
+            : t('Laying out…');
 
   return (
     <ToolDialog
@@ -244,12 +252,14 @@ function ThumbnailForm() {
           <p className="mb-1.5 text-sm text-neutral-300">{t('Pictures')}</p>
           <SegmentedControl
             ariaLabel={t('Arrangement')}
+            columns={2}
             value={arrangement}
             onChange={setArrangement}
             options={[
               { value: 'single', label: t('One picture') },
               { value: 'backdrop', label: t('Main and background') },
               { value: 'people', label: t('2 or 3 people') },
+              { value: 'compare', label: t('Before and after') },
             ]}
           />
         </div>
@@ -274,6 +284,27 @@ function ThumbnailForm() {
           ))}
         </div>
         <HiddenFileInput ref={fileRef} accept="image/*" multiple={shown > 1} onFiles={fill} />
+
+        {arrangement === 'compare' && (
+          <div className="grid grid-cols-2 gap-2">
+            {([0, 1] as const).map((i) => (
+              <Field key={i} label={i === 0 ? t('First label') : t('Second label')}>
+                {(id) => (
+                  <TextInput
+                    id={id}
+                    value={labels[i]}
+                    maxLength={14}
+                    placeholder={i === 0 ? t('Day 1') : t('Day 30')}
+                    onChange={(e) => {
+                      const text = e.target.value;
+                      setLabels((now) => (i === 0 ? [text, now[1]] : [now[0], text]));
+                    }}
+                  />
+                )}
+              </Field>
+            ))}
+          </div>
+        )}
 
         <Field label={t('Title (big words)')}>
           {(id) => (
@@ -321,29 +352,31 @@ function ThumbnailForm() {
           />
         </div>
 
-        <div className="space-y-2">
-          <Toggle
-            label={
-              arrangement === 'people'
-                ? t('Cut out the people or characters')
-                : t('Cut out the person or character')
-            }
-            checked={cutout}
-            onChange={setCutout}
-          />
-          {cutout && (
-            <SegmentedControl
-              ariaLabel={t('Kind of picture')}
-              value={kind}
-              onChange={setKind}
-              options={(['anime', 'general'] as const).map((k) => ({
-                value: k,
-                label: k === 'anime' ? t('Anime / drawn') : t('Photo'),
-                hint: `${cutoutModelMb(k)} MB`,
-              }))}
+        {arrangement !== 'compare' && (
+          <div className="space-y-2">
+            <Toggle
+              label={
+                arrangement === 'people'
+                  ? t('Cut out the people or characters')
+                  : t('Cut out the person or character')
+              }
+              checked={cutout}
+              onChange={setCutout}
             />
-          )}
-        </div>
+            {cutout && (
+              <SegmentedControl
+                ariaLabel={t('Kind of picture')}
+                value={kind}
+                onChange={setKind}
+                options={(['anime', 'general'] as const).map((k) => ({
+                  value: k,
+                  label: k === 'anime' ? t('Anime / drawn') : t('Photo'),
+                  hint: `${cutoutModelMb(k)} MB`,
+                }))}
+              />
+            )}
+          </div>
+        )}
       </div>
     </ToolDialog>
   );
