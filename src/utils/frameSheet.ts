@@ -48,7 +48,7 @@ async function openTrack(file: File): Promise<{ input: Input; track: InputVideoT
   const track = await input.getPrimaryVideoTrack();
   if (!track || !(await track.canDecode())) {
     input.dispose();
-    throw new Error("This browser can't read that video's picture. Try an MP4 file");
+    throw new Error("This browser can't read that video's picture. Try the latest Chrome");
   }
   return { input, track };
 }

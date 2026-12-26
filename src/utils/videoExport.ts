@@ -15,7 +15,6 @@ import {
   AudioBufferSource,
   BlobSource,
   BufferTarget,
-  CanvasSink,
   CanvasSource,
   canEncodeVideo,
   getFirstEncodableAudioCodec,
@@ -26,7 +25,6 @@ import {
   QUALITY_HIGH,
   QUALITY_MEDIUM,
   type InputAudioTrack,
-  type WrappedCanvas,
 } from 'mediabunny';
 import type { PostElement, Sound } from '@/types';
 import { postImageKey, screenImageKey } from './drawElements';
@@ -48,6 +46,7 @@ import {
   postClipTiming,
   type Timing,
 } from './timeline';
+import { openFrames, type VideoFrame, type VideoFrames } from './videoFrames';
 import { videoSize } from './videoSize';
 
 export type VideoContainer = 'mp4' | 'webm' | 'gif';
@@ -71,7 +70,7 @@ export interface VideoExportResult {
 }
 
 interface FrameReader {
-  frames: AsyncGenerator<WrappedCanvas | null, void, unknown>;
+  frames: AsyncGenerator<VideoFrame | null, void, unknown>;
   current: CanvasImageSource | null;
 }
 
@@ -139,9 +138,40 @@ export async function exportVideo(
     return input;
   };
   const readers = new Map<string, FrameReader>();
+  const opened: VideoFrames[] = [];
   let warning: string | null = null;
-  /** A clip played in the preview, but this browser has no picture track for it. */
+  /** A clip was added, but this browser can't read its picture. */
   let unreadPicture = false;
+  /**
+   * Reads a clip's frames at `times` (seconds into it), no larger than needed (`longest`
+   * gives its longest side from its own size), to save memory on phones.
+   */
+  const addReader = async (
+    key: string,
+    file: Blob,
+    longest: (width: number, height: number) => number,
+    times: number[],
+  ) => {
+    const video = await openFrames(file);
+    // The box is left empty. Say so, the way a clip with unreadable sound is reported.
+    if (!video) {
+      unreadPicture = true;
+      return;
+    }
+    opened.push(video);
+    const shrink = Math.min(
+      1,
+      longest(video.width, video.height) / Math.max(video.width, video.height),
+    );
+    const sink = video.sink(
+      Math.max(2, Math.round(video.width * shrink)),
+      Math.max(2, Math.round(video.height * shrink)),
+    );
+    readers.set(key, {
+      frames: sink.canvasesAtTimestamps(times.map((t) => Math.max(video.first, t))),
+      current: null,
+    });
+  };
 
   const output = new Output({
     format:
@@ -176,30 +206,12 @@ export async function exportVideo(
         }
         if (shownAt.length === 0) continue;
 
-        const track = await openInput(item.file).getPrimaryVideoTrack();
-        // No track, or one this browser can't decode: the box is left empty. Say so,
-        // the way a clip with unreadable sound is reported below.
-        if (!track || !(await track.canDecode())) {
-          unreadPicture = true;
-          continue;
-        }
-
-        const firstTimestamp = await track.getFirstTimestamp();
-        const times = shownAt.map((t) => Math.max(firstTimestamp, getVideoLocalTime(item, t)));
-
-        // Decode no larger than the output to save memory on phones.
-        const shrink = Math.min(
-          1,
-          Math.max(width, height) / Math.max(track.displayWidth, track.displayHeight),
+        await addReader(
+          item.id,
+          item.file,
+          () => Math.max(width, height),
+          shownAt.map((t) => getVideoLocalTime(item, t)),
         );
-        const sink = new CanvasSink(track, {
-          width: Math.max(2, Math.round(track.displayWidth * shrink)),
-          height: Math.max(2, Math.round(track.displayHeight * shrink)),
-          fit: 'fill',
-          // One canvas drawn, one being decoded ahead, one spare.
-          poolSize: 3,
-        });
-        readers.set(item.id, { frames: sink.canvasesAtTimestamps(times), current: null });
       }
     }
     for (const post of clipPosts) {
@@ -208,28 +220,14 @@ export async function exportVideo(
       );
       if (!onScreen) continue;
       const timing = postClipTiming(post)!;
-      const track = await openInput(post.clip.file).getPrimaryVideoTrack();
-      if (!track || !(await track.canDecode())) {
-        unreadPicture = true;
-        continue;
-      }
-      const firstTimestamp = await track.getFirstTimestamp();
-      const times = Array.from({ length: frameCount }, (_, f) =>
-        Math.max(firstTimestamp, getVideoLocalTime(timing, from + f / fps)),
-      );
       // The card shows the clip much smaller than the frame: no bigger than that.
       const shown = (post.width / aspectRatio.width) * width;
-      const shrink = Math.min(1, (shown * 1.5) / track.displayWidth);
-      const sink = new CanvasSink(track, {
-        width: Math.max(2, Math.round(track.displayWidth * shrink)),
-        height: Math.max(2, Math.round(track.displayHeight * shrink)),
-        fit: 'fill',
-        poolSize: 3,
-      });
-      readers.set(postReaderKey(post.id), {
-        frames: sink.canvasesAtTimestamps(times),
-        current: null,
-      });
+      await addReader(
+        postReaderKey(post.id),
+        post.clip.file,
+        (w, h) => shown * 1.5 * Math.max(1, h / w),
+        Array.from({ length: frameCount }, (_, f) => getVideoLocalTime(timing, from + f / fps)),
+      );
     }
 
     for (const screen of clipScreens) {
@@ -238,28 +236,14 @@ export async function exportVideo(
       );
       if (!onScreen) continue;
       const timing = screenClipTiming(screen)!;
-      const track = await openInput(screen.media.file).getPrimaryVideoTrack();
-      if (!track || !(await track.canDecode())) {
-        unreadPicture = true;
-        continue;
-      }
-      const firstTimestamp = await track.getFirstTimestamp();
-      const times = Array.from({ length: frameCount }, (_, f) =>
-        Math.max(firstTimestamp, getVideoLocalTime(timing, from + f / fps)),
-      );
       // No bigger than the screen is shown in the video (a little more, for sharpness).
       const shown = (screenBounds(screen.corners).width / aspectRatio.width) * width;
-      const shrink = Math.min(1, (shown * 1.5) / track.displayWidth);
-      const sink = new CanvasSink(track, {
-        width: Math.max(2, Math.round(track.displayWidth * shrink)),
-        height: Math.max(2, Math.round(track.displayHeight * shrink)),
-        fit: 'fill',
-        poolSize: 3,
-      });
-      readers.set(screenImageKey(screen.id), {
-        frames: sink.canvasesAtTimestamps(times),
-        current: null,
-      });
+      await addReader(
+        screenImageKey(screen.id),
+        screen.media.file,
+        (w, h) => shown * 1.5 * Math.max(1, h / w),
+        Array.from({ length: frameCount }, (_, f) => getVideoLocalTime(timing, from + f / fps)),
+      );
     }
 
     const videoSource = gif
@@ -394,6 +378,7 @@ export async function exportVideo(
     await Promise.all(
       [...readers.values()].map((reader) => reader.frames.return().catch(() => undefined)),
     );
+    opened.forEach((video) => video.close());
     inputs.forEach((input) => input.dispose());
   }
 }

@@ -1,13 +1,13 @@
 /**
  * Makes the GIF maker's GIF (loaded on demand): decodes exactly the frames needed from
- * the video with Mediabunny (fast, frame-accurate, also for long episodes), draws the
+ * the video (utils/videoFrames: fast, frame-accurate, also for long episodes), draws the
  * caption on each, and encodes them. Also estimates the file size from a few frames.
  */
-import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 import type { GifCaption, GifSource } from '@/store/useGifStore';
 import { captionFont, drawGifCaption } from './gifCaption';
 import { GifEncoder } from './gifEncoder';
 import { estimateGifBytes, gifDelay, gifFrameCount, type GifQuality } from './gifSize';
+import { openFrames } from './videoFrames';
 import { videoSize } from './videoSize';
 
 export interface GifJob {
@@ -29,19 +29,11 @@ export const gifOutputSize = (source: GifSource, resolution: number) =>
 /** Opens the video's frames at the GIF's size, with a canvas to draw each GIF frame on. */
 async function openVideo(job: GifJob) {
   const size = gifOutputSize(job.source, job.quality.resolution);
-  const input = new Input({ source: new BlobSource(job.source.file), formats: ALL_FORMATS });
-  const track = await input.getPrimaryVideoTrack();
-  if (!track || !(await track.canDecode())) {
-    input.dispose();
-    throw new Error("This browser can't read that video's picture. Try an MP4 file");
+  const video = await openFrames(job.source.file);
+  if (!video) {
+    throw new Error("This browser can't read that video's picture. Try the latest Chrome");
   }
-  const sink = new CanvasSink(track, {
-    width: size.width,
-    height: size.height,
-    fit: 'fill',
-    poolSize: 2,
-  });
-  const first = await track.getFirstTimestamp();
+  const sink = video.sink(size.width, size.height);
   const canvas = document.createElement('canvas');
   canvas.width = size.width;
   canvas.height = size.height;
@@ -57,7 +49,7 @@ async function openVideo(job: GifJob) {
     drawGifCaption(ctx, job.caption, size.width, size.height);
     return ctx.getImageData(0, 0, size.width, size.height).data;
   };
-  return { input, sink, first, size, compose };
+  return { sink, first: video.first, close: video.close, size, compose };
 }
 
 /** Estimated file size of the GIF, in bytes. */
@@ -69,7 +61,7 @@ export async function estimateGifMaker(job: GifJob): Promise<number> {
       return video.compose(frame?.canvas ?? null);
     });
   } finally {
-    video.input.dispose();
+    video.close();
   }
 }
 
@@ -99,6 +91,6 @@ export async function makeGif(
     return encoder.finish();
   } finally {
     await frames.return(undefined).catch(() => undefined);
-    video.input.dispose();
+    video.close();
   }
 }

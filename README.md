@@ -117,7 +117,7 @@ Everything runs in your browser. Images and videos are never uploaded to a serve
 - *Make a GIF* (Home, `?open=gif`, or the clapperboard button on a video box) opens a clip or a whole episode on its own.
 - Find the moment on the full-length bar, then set the start and end on the filmstrip by dragging its two handles (arrow keys nudge them by 0.1 s, Shift+arrow by 1 s) or with *Start here* / *End here*. The moment loops in the preview (Space plays/pauses). Up to 30 seconds.
 - Add a meme-style caption at the top or bottom: any font, size, text and outline color.
-- Only the frames the GIF needs are read from the video, so long episodes work too. No watermark.
+- Only the frames the GIF needs are read from the video, so long episodes work too. No watermark. In a browser without a video decoder for the file (Firefox on Android has none), the frames are copied from the playing video instead: slower, but it works there too, as it does for a design downloaded as a GIF.
 
 ### Photo mosaic
 

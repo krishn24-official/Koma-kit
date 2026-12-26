@@ -63,7 +63,7 @@ export async function cutVideo(
   try {
     const track = await input.getPrimaryVideoTrack();
     if (!track || !(await track.canDecode())) {
-      throw new Error("This browser can't read that video's picture. Try an MP4 file");
+      throw new Error("This browser can't read that video's picture. Try the latest Chrome");
     }
     const w = track.displayWidth;
     const h = track.displayHeight;
