@@ -1,9 +1,12 @@
 /**
  * Thumbnail maker: a YouTube thumbnail (16:9) or a Reels / Shorts cover (9:16) from one
- * picture and a title. The picture fills the canvas (blurred, darkened or tinted by the
+ * to three pictures and a title. The picture fills the canvas (blurred, darkened or tinted by the
  * look), the person or character cut out of it stands big in front with a white outline,
  * and the title sits beside it (16:9) or above it (9:16), huge and outlined, with an
  * optional small tag ("NEW", "EP 12"). Everything is an ordinary, editable design.
+ *
+ * With more pictures: a main one in front of another as its background, or two or three
+ * people side by side with the title between them (short titles, 16:9) or above them.
  *
  * Kept apart from the cut-out and the editor so the layout can be tested.
  */
@@ -12,6 +15,8 @@ import type { BoxFade, PictureEffects, StickerElement, TextElement } from '@/typ
 import { createEffects } from '@/constants/elements';
 
 export type ThumbnailShape = 'wide' | 'tall';
+/** One picture; a main one with another behind it; or two or three side by side. */
+export type ThumbnailArrangement = 'single' | 'backdrop' | 'people';
 export type ThumbnailLookId = 'yellow' | 'red' | 'neon' | 'clean';
 
 export interface ThumbnailLook {
@@ -19,6 +24,8 @@ export interface ThumbnailLook {
   label: string;
   /** Title. */
   fontId: string;
+  /** About how wide a capital letter is, in font sizes. */
+  letter: number;
   color: string;
   strokeColor: string;
   /** Outline thickness, % of the font size. */
@@ -40,6 +47,7 @@ export const THUMBNAIL_LOOKS: readonly ThumbnailLook[] = [
     id: 'yellow',
     label: 'Yellow pop',
     fontId: 'anton',
+    letter: 0.46,
     color: '#ffe600',
     strokeColor: '#000000',
     strokeWidth: 16,
@@ -55,6 +63,7 @@ export const THUMBNAIL_LOOKS: readonly ThumbnailLook[] = [
     id: 'red',
     label: 'Red alert',
     fontId: 'anton',
+    letter: 0.46,
     color: '#ffffff',
     strokeColor: '#000000',
     strokeWidth: 16,
@@ -70,6 +79,7 @@ export const THUMBNAIL_LOOKS: readonly ThumbnailLook[] = [
     id: 'neon',
     label: 'Neon',
     fontId: 'bebas-neue',
+    letter: 0.45,
     color: '#22d3ee',
     strokeColor: '#0b0420',
     strokeWidth: 14,
@@ -85,6 +95,7 @@ export const THUMBNAIL_LOOKS: readonly ThumbnailLook[] = [
     id: 'clean',
     label: 'Clean',
     fontId: 'montserrat-black',
+    letter: 0.7,
     color: '#111111',
     strokeColor: '#ffffff',
     strokeWidth: 0,
@@ -140,9 +151,15 @@ export function titleLines(title: string, max: number): string[] {
  * Font size for `lines` to fill `width` design units (condensed thumbnail fonts are
  * about half a font size wide a letter), between `min` and `max`.
  */
-export function titleSize(lines: readonly string[], width: number, max: number, min: number) {
+export function titleSize(
+  lines: readonly string[],
+  width: number,
+  max: number,
+  min: number,
+  letter = 0.52,
+) {
   const longest = Math.max(1, ...lines.map((l) => [...l].length));
-  return Math.round(Math.max(min, Math.min(max, width / (longest * 0.52))));
+  return Math.round(Math.max(min, Math.min(max, width / (longest * letter))));
 }
 
 export interface ThumbnailOptions {
@@ -150,19 +167,68 @@ export interface ThumbnailOptions {
   look: ThumbnailLookId;
   title: string;
   tag: string;
-  /** The cut-out (width / height), or null when the picture isn't cut out. */
-  cutout: { aspect: number } | null;
+  arrangement: ThumbnailArrangement;
+  /**
+   * The pictures in front (width / height), left to right. Empty when a single picture
+   * isn't cut out.
+   */
+  cutouts: readonly { aspect: number }[];
 }
 
 export interface ThumbnailLayout {
   /** Canvas height in design units. */
   height: number;
-  /** The cut-out, placed (its picture is set by the caller), or null. */
-  subject: StickerElement | null;
+  /** The pictures in front, in the order given (the caller sets their pictures). */
+  subjects: StickerElement[];
   texts: TextElement[];
   /** How the picture behind looks. */
   effects: PictureEffects;
   fade: BoxFade | null;
+}
+
+const clampAspect = (aspect: number) => Math.max(0.2, Math.min(5, aspect));
+
+/** A picture in front, `height` tall, standing on the bottom edge with its middle at `x`. */
+function standing(
+  look: ThumbnailLook,
+  wide: boolean,
+  H: number,
+  aspect: number,
+  height: number,
+  x: number,
+): StickerElement {
+  return createSticker({
+    label: 'Character',
+    width: height * aspect,
+    x: x / W,
+    y: (H - height / 2) / H,
+    stroke: { width: wide ? 10 : 14, color: look.outline },
+    shadow: { strength: 0.55, blur: 30, distance: 10 },
+    glow: look.glow ? { ...look.glow, size: 60 } : { color: '#a855f7', strength: 0, size: 40 },
+  });
+}
+
+/** Side by side: the space between two people for a short title, and its smallest size. */
+const BETWEEN = { slot: W * 0.34, title: W * 0.26, minSize: 84 };
+
+/**
+ * The title for people side by side: between the two of them when it's short enough to
+ * be big there, else above everyone in at most 2 lines (3 on a tall cover).
+ */
+function peopleTitle(title: string, look: ThumbnailLook, wide: boolean, count: number) {
+  if (wide && count === 2) {
+    const lines = titleLines(title, Math.floor(BETWEEN.title / (BETWEEN.minSize * look.letter)));
+    const size = titleSize(lines, BETWEEN.title, 170, 1, look.letter);
+    if (size >= BETWEEN.minSize) return { lines, fontSize: size, between: true };
+  }
+  if (!wide) {
+    const lines = titleLines(title, LINE_CHARS.tall);
+    return { lines, fontSize: titleSize(lines, W * 0.9, 190, 60, look.letter), between: false };
+  }
+  let max = 22;
+  let lines = titleLines(title, max);
+  while (lines.length > 2) lines = titleLines(title, ++max);
+  return { lines, fontSize: titleSize(lines, W * 0.9, 130, 36, look.letter), between: false };
 }
 
 /** The thumbnail's pieces for a design `shape`, in `look`. */
@@ -171,17 +237,21 @@ export function thumbnailLayout(options: ThumbnailOptions): ThumbnailLayout {
   const wide = options.shape === 'wide';
   const size = THUMBNAIL_SIZES[options.shape];
   const H = (W * size.height) / size.width;
-  const cut = options.cutout;
+  const people = options.arrangement === 'people';
+  const cut = options.cutouts[0] ?? null;
 
   // The picture behind: blurred and darkened or tinted when a cut-out stands in front;
   // as it is otherwise, with a dark fade on the title's side so it reads.
   const effects = createEffects();
+  // A background picked on purpose is blurred and tinted less, so it can be recognised.
+  const own = options.arrangement === 'backdrop';
   effects.adjust = cut
-    ? { ...NO_ADJUST, blur: look.blur, brightness: look.brightness }
+    ? { ...NO_ADJUST, blur: own ? look.blur * 0.25 : look.blur, brightness: look.brightness }
     : { ...NO_ADJUST };
   let fade: BoxFade | null = null;
   if (cut && look.tint) {
-    fade = { color: look.tint.color, opacity: look.tint.opacity, from: 'full', reach: 1 };
+    const opacity = look.tint.opacity * (own ? 0.75 : 1);
+    fade = { color: look.tint.color, opacity, from: 'full', reach: 1 };
   } else if (!cut) {
     const light = look.id === 'clean';
     fade = {
@@ -194,33 +264,36 @@ export function thumbnailLayout(options: ThumbnailOptions): ThumbnailLayout {
   }
 
   // The cut-out: as tall as it can be, standing on the bottom edge.
-  let subject: StickerElement | null = null;
+  let subjects: StickerElement[] = [];
   /** Where the cut-out's top is (the title stays above it on a tall cover). */
   let subjectTop = H * 0.55;
-  if (cut) {
-    const aspect = Math.max(0.2, Math.min(5, cut.aspect));
+  if (cut && !people) {
+    const aspect = clampAspect(cut.aspect);
     const maxH = wide ? H * 0.98 : H * 0.62;
     const maxW = wide ? W * 0.56 : W * 0.96;
     const height = Math.min(maxH, maxW / aspect);
     const width = height * aspect;
     const x = wide ? W - width / 2 - W * 0.01 : W / 2;
     subjectTop = H - height;
-    subject = createSticker({
-      label: 'Character',
-      width,
-      x: x / W,
-      y: (H - height / 2) / H,
-      stroke: { width: wide ? 10 : 14, color: look.outline },
-      shadow: { strength: 0.55, blur: 30, distance: 10 },
-      glow: look.glow ? { ...look.glow, size: 60 } : { color: '#a855f7', strength: 0, size: 40 },
-    });
+    subjects = [standing(look, wide, H, aspect, height, x)];
   }
 
   // The title (and tag above it): left of the cut-out, or above it on a tall cover.
   const texts: TextElement[] = [];
-  const lines = titleLines(options.title.toLocaleUpperCase(), LINE_CHARS[options.shape]);
-  const areaW = wide ? (cut ? W * 0.5 : W * 0.62) : W * 0.9;
-  const fontSize = wide ? titleSize(lines, areaW, 170, 70) : titleSize(lines, areaW, 190, 90);
+  const words = options.title.toLocaleUpperCase();
+  // Beside the cut-out: at most half the canvas, and never onto a wide one.
+  const beside = Math.min(W * 0.5, W * 0.93 - (subjects[0]?.width ?? 0));
+  const areaW = wide ? (cut ? beside : W * 0.62) : W * 0.9;
+  const besideLines = titleLines(words, LINE_CHARS[options.shape]);
+  const { lines, fontSize, between } = people
+    ? peopleTitle(words, look, wide, options.cutouts.length)
+    : {
+        lines: besideLines,
+        fontSize: wide
+          ? titleSize(besideLines, areaW, 170, 50, look.letter)
+          : titleSize(besideLines, areaW, 190, 90, look.letter),
+        between: false,
+      };
   const titleH = lines.length * fontSize * LINE;
   const tag = options.tag.trim().toLocaleUpperCase();
   const tagSize = Math.round(wide ? 44 : 56);
@@ -229,12 +302,32 @@ export function thumbnailLayout(options: ThumbnailOptions): ThumbnailLayout {
   const tagH = tag ? tagSize * 2.1 + outline : 0;
   const blockH = tagH + titleH;
   const left = W * 0.05;
-  const anchorX = wide ? left / W : 0.5;
-  const align = wide ? 'left' : 'center';
+  const atLeft = wide && !people;
+  const anchorX = atLeft ? left / W : 0.5;
+  const align = atLeft ? 'left' : 'center';
+
+  // People side by side: each as tall as fits its share of the width and, unless the
+  // title is between them, the space under the title.
+  if (people && cut) {
+    const count = options.cutouts.length;
+    const slot = between ? BETWEEN.slot : W / count;
+    const under = blockH > 0 && !between ? H * 0.05 + blockH + outline + H * 0.02 : 0;
+    const maxH = Math.min(H * (wide ? 0.96 : 0.62), H - under);
+    subjects = options.cutouts.map((c, i) => {
+      const aspect = clampAspect(c.aspect);
+      const height = Math.min(maxH, slot / aspect);
+      const x = between ? (i === 0 ? slot / 2 : W - slot / 2) : slot * (i + 0.5);
+      subjectTop = i === 0 ? H - height : Math.min(subjectTop, H - height);
+      return standing(look, wide, H, aspect, height, x);
+    });
+  }
+
   // Wide: the block in the middle of the height. Tall: in the middle of the space above
   // the cut-out (never higher than the top 6%, clear of the app's buttons).
   const top = wide
-    ? (H - blockH) / 2
+    ? people && !between
+      ? H * 0.05
+      : (H - blockH) / 2
     : Math.max(H * 0.06, (Math.max(H * 0.3, subjectTop - H * 0.03) - blockH) / 2);
 
   if (tag) {
@@ -251,7 +344,7 @@ export function thumbnailLayout(options: ThumbnailOptions): ThumbnailLayout {
         strokeWidth: 0,
         letterSpacing: 4,
         shadow: false,
-        rotation: wide ? -3 : 0,
+        rotation: atLeft ? -3 : 0,
         box: { color: look.tagFill, opacity: 1, padding: 0.35, roundness: 0.2 },
       }),
     );
@@ -273,5 +366,5 @@ export function thumbnailLayout(options: ThumbnailOptions): ThumbnailLayout {
       }),
     );
   }
-  return { height: H, subject, texts, effects, fade };
+  return { height: H, subjects, texts, effects, fade };
 }

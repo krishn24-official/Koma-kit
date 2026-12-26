@@ -13,13 +13,14 @@ const options = (patch: Partial<ThumbnailOptions> = {}): ThumbnailOptions => ({
   look: 'yellow',
   title: 'I tried it for 30 days',
   tag: 'new',
-  cutout: { aspect: 0.7 },
+  arrangement: 'single',
+  cutouts: [{ aspect: 0.7 }],
   ...patch,
 });
 
 /** The sticker as it will be once its picture (of that shape) is set. */
 const placed = (layout: ReturnType<typeof thumbnailLayout>, aspect: number) => {
-  const s = layout.subject!;
+  const s = layout.subjects[0]!;
   const sticker = { ...s, src: 'x', naturalWidth: aspect * 1000, naturalHeight: 1000 };
   return { sticker, height: stickerHeight(sticker) };
 };
@@ -72,8 +73,19 @@ describe('thumbnailLayout', () => {
   });
 
   it('a wide cut-out is made smaller so the title keeps its half', () => {
-    const layout = thumbnailLayout(options({ cutout: { aspect: 3 } }));
-    expect(layout.subject!.width).toBeLessThanOrEqual(1080 * 0.56 + 1e-6);
+    const layout = thumbnailLayout(options({ cutouts: [{ aspect: 3 }] }));
+    expect(layout.subjects[0]!.width).toBeLessThanOrEqual(1080 * 0.56 + 1e-6);
+  });
+
+  it('the title stays clear of the cut-out in every look', () => {
+    for (const look of THUMBNAIL_LOOKS) {
+      const layout = thumbnailLayout(options({ look: look.id, cutouts: [{ aspect: 1 }] }));
+      const title = layout.texts.at(-1)!;
+      const longest = Math.max(...title.text.split('\n').map((l) => l.length));
+      const right = title.x * 1080 + longest * title.fontSize * look.letter;
+      const subject = layout.subjects[0]!;
+      expect(right).toBeLessThanOrEqual(subject.x * 1080 - subject.width / 2);
+    }
   });
 
   it('a Reels cover: 9:16, the cut-out at the bottom in the middle, the title above it', () => {
@@ -89,11 +101,11 @@ describe('thumbnailLayout', () => {
   });
 
   it('without a cut-out the picture stays sharp, darkened on the title side', () => {
-    const layout = thumbnailLayout(options({ cutout: null }));
-    expect(layout.subject).toBeNull();
+    const layout = thumbnailLayout(options({ cutouts: [] }));
+    expect(layout.subjects).toEqual([]);
     expect(layout.effects.adjust.blur).toBe(0);
     expect(layout.fade).toMatchObject({ from: 'left' });
-    expect(thumbnailLayout(options({ cutout: null, shape: 'tall' })).fade).toMatchObject({
+    expect(thumbnailLayout(options({ cutouts: [], shape: 'tall' })).fade).toMatchObject({
       from: 'top',
     });
   });
@@ -119,5 +131,69 @@ describe('thumbnailLayout', () => {
       expect(layout.texts[0]!.fontId).toBe(look.fontId);
       if (look.tint) expect(layout.fade).toMatchObject({ from: 'full', color: look.tint.color });
     }
+  });
+
+  it('a background of its own is blurred and tinted less', () => {
+    const same = thumbnailLayout(options({ look: 'red' }));
+    const own = thumbnailLayout(options({ look: 'red', arrangement: 'backdrop' }));
+    expect(own.subjects).toHaveLength(1);
+    expect(own.effects.adjust.blur).toBeLessThan(same.effects.adjust.blur!);
+    expect(own.fade!.opacity).toBeLessThan(same.fade!.opacity!);
+  });
+
+  const LONG = 'A really long title about everything that happened last week';
+
+  it('people stand side by side, inside the canvas, clear of the title', () => {
+    for (const shape of ['wide', 'tall'] as const)
+      for (const look of THUMBNAIL_LOOKS)
+        for (const title of ['Who wins', 'I tried it for 30 days', LONG])
+          for (const tag of ['', 'new'])
+            for (const aspects of [
+              [0.6, 0.6],
+              [0.5, 2],
+              [0.6, 0.8, 0.5],
+            ]) {
+              const layout = thumbnailLayout(
+                options({
+                  shape,
+                  look: look.id,
+                  title,
+                  tag,
+                  arrangement: 'people',
+                  cutouts: aspects.map((aspect) => ({ aspect })),
+                }),
+              );
+              const H = layout.height;
+              const boxes = layout.subjects.map((s, i) => {
+                const h = s.width / aspects[i]!;
+                expect(s.y * H + h / 2).toBeCloseTo(H);
+                return { l: s.x * 1080 - s.width / 2, r: s.x * 1080 + s.width / 2, t: H - h };
+              });
+              expect(boxes).toHaveLength(aspects.length);
+              expect(boxes[0]!.l).toBeGreaterThanOrEqual(-1e-6);
+              expect(boxes.at(-1)!.r).toBeLessThanOrEqual(1080 + 1e-6);
+              for (let i = 1; i < boxes.length; i++) {
+                expect(boxes[i]!.l).toBeGreaterThanOrEqual(boxes[i - 1]!.r - 1e-6);
+              }
+
+              const text = layout.texts.at(-1)!;
+              const lines = text.text.split('\n');
+              const half =
+                (Math.max(...lines.map((l) => l.length)) * text.fontSize * look.letter) / 2;
+              const bottom = text.y * H + (lines.length * text.fontSize * 1.1) / 2;
+              const above = boxes.every((b) => bottom <= b.t);
+              const between = 540 - half >= boxes[0]!.r && 540 + half <= boxes.at(-1)!.l;
+              expect(above || between).toBe(true);
+              expect(layout.texts[0]!.y).toBeGreaterThan(0);
+            }
+  });
+
+  it('a short title goes between two people, a long one above them', () => {
+    const people = { arrangement: 'people', cutouts: [{ aspect: 0.6 }, { aspect: 0.6 }] } as const;
+    const short = thumbnailLayout(options({ ...people, title: 'Who wins', tag: '' }));
+    const long = thumbnailLayout(options({ ...people, title: LONG, tag: '' }));
+    expect(short.texts[0]!.y).toBeCloseTo(0.5);
+    expect(long.texts[0]!.y).toBeLessThan(0.3);
+    expect(short.subjects[0]!.width).toBeGreaterThan(long.subjects[0]!.width);
   });
 });
