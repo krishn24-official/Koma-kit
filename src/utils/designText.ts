@@ -4,7 +4,7 @@
  * for each slide of a carousel. Both are starting points: the app can't see what the
  * pictures show, so it says how many there are and lets the user name what's in them.
  */
-import type { CanvasElement, MangaKind, PostElement, PosterInfo, VersusInfo } from '@/types';
+import type { CanvasElement, MangaKind, PostChat, PostElement, PosterInfo, VersusInfo } from '@/types';
 import { getCellShapes } from './layoutMath';
 import type { TemplateSnapshot } from './renderToCanvas';
 
@@ -94,12 +94,24 @@ function versusSentence(v: VersusInfo): string {
 }
 
 /** A post card in words: who posted it, what it says, its pictures and the quoted post. */
+const POST_ON = { x: 'X', instagram: 'Instagram', tiktok: 'TikTok' } as const;
+
+/** A made-up chat, message by message. */
+function chatSentence(post: PostElement, chat: PostChat): string {
+  const name = oneLine(post.name) || 'someone';
+  const said = chat.messages
+    .filter((m) => m.text.trim())
+    .map((m) => `${m.mine ? 'Me' : name}: ${quoted(oneLine(m.text))}`);
+  return [`A made-up chat with ${name}.`, ...said.map((s) => `${s}.`)].join(' ');
+}
+
 function postSentence(post: PostElement): string {
+  if (post.chat) return chatSentence(post, post.chat);
   const who = [oneLine(post.name), post.handle.trim() ? `(@${post.handle.trim()})` : '']
     .filter(Boolean)
     .join(' ');
   const parts = [
-    `A post on X${who ? ` by ${who}` : ''}${post.verified !== 'none' ? ', verified' : ''}${
+    `A post on ${POST_ON[post.platform ?? 'x']}${who ? ` by ${who}` : ''}${post.verified !== 'none' ? ', verified' : ''}${
       post.text.trim() ? `: ${quoted(oneLine(post.text))}` : '.'
     }`,
   ];
@@ -287,7 +299,7 @@ export function designPostText(snapshot: TemplateSnapshot, at: number | null = n
     if (next && oneLine(next.text).length <= 120) lines.push(oneLine(next.text));
   }
 
-  const post = shown.find((el): el is PostElement => el.type === 'post');
+  const post = shown.find((el): el is PostElement => el.type === 'post' && !el.chat);
   if (post) {
     if (!lines.length && post.text.trim()) lines.push(oneLine(post.text));
     const handle = post.handle.trim();

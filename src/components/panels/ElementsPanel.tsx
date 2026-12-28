@@ -208,7 +208,7 @@ export function ElementsPanel() {
         <MangaAddButtons />
       </PanelSection>
 
-      <PanelSection title="Post from X">
+      <PanelSection title="Posts & chats">
         <div className="-mt-2">
           <PostAddButton />
         </div>

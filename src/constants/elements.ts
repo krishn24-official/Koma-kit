@@ -208,6 +208,29 @@ export const createPost = (patch: Partial<PostElement> = {}): PostElement => ({
   ...patch,
 });
 
+/** A made-up chat, with a few messages to change. */
+export const createChat = (): PostElement =>
+  createPost({
+    name: 'Name',
+    handle: '',
+    verified: 'none',
+    text: '',
+    width: 860,
+    fontSize: 38,
+    radius: 44,
+    chat: {
+      app: 'whatsapp',
+      status: 'online',
+      day: 'Today',
+      seen: true,
+      messages: [
+        { id: createId(), text: 'Did you watch the new episode?', mine: false, time: '9:41 PM' },
+        { id: createId(), text: 'Not yet, no spoilers!', mine: true, time: '9:42 PM' },
+        { id: createId(), text: 'Too late 😭', mine: false, time: '9:42 PM' },
+      ],
+    },
+  });
+
 /**
  * An empty screen to pin a clip onto: a 16:9 rectangle in the middle, `width` design
  * units wide, ready for its corners to be dragged onto the screen in the picture.

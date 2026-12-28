@@ -56,6 +56,7 @@ import { FontPicker } from './FontPicker';
 import { TextLookPicker } from './TextLookPicker';
 import { TextAnimationSection } from './TextAnimationSection';
 import { MangaFields } from './MangaSection';
+import { ChatFields } from './ChatSection';
 import { PostFields } from './PostSection';
 import { ScreenFields } from './ScreenSection';
 import { ShapeFields } from './ShapeSection';
@@ -681,7 +682,12 @@ export function ElementEditor({ element }: { element: CanvasElement }) {
       {element.type === 'badge' && <BadgeFields badge={element} update={update} />}
       {element.type === 'manga' && <MangaFields manga={element} update={update} />}
       {element.type === 'shape' && <ShapeFields shape={element} update={update} />}
-      {element.type === 'post' && <PostFields post={element} update={update} />}
+      {element.type === 'post' &&
+        (element.chat ? (
+          <ChatFields post={element} chat={element.chat} update={update} />
+        ) : (
+          <PostFields post={element} update={update} />
+        ))}
       {element.type === 'screen' && <ScreenFields screen={element} update={update} />}
 
       {!element.timing && <TimingSection element={element} />}

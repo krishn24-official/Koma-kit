@@ -573,6 +573,30 @@ export interface PostClip {
 
 export type PostTheme = 'light' | 'dim' | 'dark';
 export type PostVerified = 'none' | 'blue' | 'gold' | 'gray';
+/** Whose posts the card looks like. */
+export type PostPlatform = 'x' | 'instagram' | 'tiktok';
+export type ChatApp = 'whatsapp' | 'instagram' | 'x' | 'messages';
+
+export interface ChatMessage {
+  id: string;
+  text: string;
+  /** True for a message from the phone's owner (on the right). */
+  mine: boolean;
+  /** Shown as typed, e.g. "9:41 PM"; empty hides it. */
+  time: string;
+}
+
+/** A made-up chat, drawn as the chat screen of an app. */
+export interface PostChat {
+  app: ChatApp;
+  /** Under the name, e.g. "online"; empty hides it. */
+  status: string;
+  /** Above the first message, e.g. "Today"; empty hides it. */
+  day: string;
+  /** The last message of the owner's has been read (blue ticks, "Seen"). */
+  seen: boolean;
+  messages: ChatMessage[];
+}
 
 /** A post quoted inside a post card, drawn as a smaller box under it. */
 export interface PostQuote {
@@ -620,6 +644,15 @@ export interface PostElement extends ElementBase {
   replies: string;
   reposts: string;
   likes: string;
+  /** Missing in older designs: X. */
+  platform?: PostPlatform;
+  /** How many saved it (TikTok only). */
+  saves?: string;
+  /**
+   * Set for a chat instead of a post: the name, picture, check mark and look are the
+   * card's own, the rest of the post isn't shown.
+   */
+  chat?: PostChat | null;
   theme: PostTheme;
   /** Card width in design units; the height follows the content. */
   width: number;

@@ -123,6 +123,7 @@ const SHAPE_NAMES: Record<ShapeKind, string> = {
 /** Short name for lists. */
 export function describeElement(el: CanvasElement): string {
   if (el.type === 'sticker') return el.src ? (el.file?.name ?? 'Picture') : `${el.label} (empty)`;
+  if (el.type === 'post' && el.chat) return `Chat: ${el.name || 'empty'}`;
   if (el.type === 'post') return `Post: ${el.name || el.text.split('\n')[0] || 'empty'}`;
   if (el.type === 'shape') return SHAPE_NAMES[el.kind];
   if (el.type === 'screen' && el.reaction) {
