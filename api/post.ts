@@ -60,6 +60,10 @@ export interface QuotedPost {
   media: PostPhoto | null;
 }
 
+/** How long each source gets to answer (FxTwitter can take 4 to 5 seconds). */
+const FX_TIMEOUT_MS = 7000;
+const EMBED_TIMEOUT_MS = 4000;
+
 /** Most photos a post shows. */
 const MAX_PHOTOS = 4;
 
@@ -163,7 +167,7 @@ function pickVideo(
 async function fetchFromEmbed(id: string): Promise<PostData | null> {
   const response = await fetch(
     `https://cdn.syndication.twimg.com/tweet-result?id=${id}&token=${embedToken(id)}&lang=en`,
-    { headers: { accept: 'application/json' } },
+    { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(EMBED_TIMEOUT_MS) },
   );
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`X answered ${response.status}`);
@@ -350,11 +354,12 @@ export function postFromFx(raw: FxPost, id: string): PostData | null {
 
 /**
  * The post from FxTwitter (api.fxtwitter.com, a free open-source embed service), used
- * when X's embed data refuses. Null if it doesn't exist or isn't public.
+ * first (see fetchPost). Null if it doesn't exist or isn't public.
  */
 async function fetchFromFx(id: string): Promise<PostData | null> {
   const response = await fetch(`https://api.fxtwitter.com/status/${id}`, {
     headers: { accept: 'application/json', 'user-agent': 'komakit-post-card' },
+    signal: AbortSignal.timeout(FX_TIMEOUT_MS),
   });
   if (response.status === 404 || response.status === 401) return null;
   if (!response.ok) throw new Error(`FxTwitter answered ${response.status}`);
@@ -369,14 +374,15 @@ async function fetchFromFx(id: string): Promise<PostData | null> {
 }
 
 /**
- * The post, or null if it doesn't exist or isn't public. X's own embed data first;
- * when X refuses (it answers 403 for every post since late 2026), FxTwitter.
+ * The post, or null if it doesn't exist or isn't public. FxTwitter first: X's own embed
+ * data has answered 403 for every post since late 2026, so asking it first only made each
+ * import about a second slower. It's still tried when FxTwitter fails or takes too long.
  */
 export async function fetchPost(id: string): Promise<PostData | null> {
   try {
-    return await fetchFromEmbed(id);
-  } catch {
     return await fetchFromFx(id);
+  } catch {
+    return await fetchFromEmbed(id);
   }
 }
 
