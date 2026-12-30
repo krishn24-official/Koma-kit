@@ -3,6 +3,8 @@
  * Lengths are in design units; the font size (F) sets every other size, as for posts.
  */
 import type { ChatApp, PostChat, PostElement } from '@/types';
+import { messageTimes, POP_SECONDS, shownMessages, typingFrom } from './chatTiming';
+import { clamp } from './math';
 import type { StyledLayout } from './post';
 import {
   cssFont,
@@ -154,8 +156,6 @@ interface Bubble {
   lines: Run[][];
   /** WhatsApp: the time, in the bubble's bottom right corner. */
   time: string;
-  /** Last of several from the same person: it has the tail (or the profile picture). */
-  last: boolean;
 }
 
 const lineWidth = (ctx: Ctx, line: Run[]) => {
@@ -212,22 +212,23 @@ export function chatLayout(post: PostElement, chat: PostChat): StyledLayout {
   const lineHeight = 1.32 * F;
   const maxText = W * 0.74 - bubblePadX * 2;
   const labelSize = 0.72 * F;
-  const labels: Array<{ text: string; y: number; chip: boolean }> = [];
+  const labels: Array<{ text: string; y: number; chip: boolean; message: number }> = [];
   const bubbles: Bubble[] = [];
 
   let y = headerH + 0.6 * F;
   const day = chat.day.trim();
   if (day) {
-    labels.push({ text: day, y: y + 0.6 * F, chip: whatsapp });
+    labels.push({ text: day, y: y + 0.6 * F, chip: whatsapp, message: -1 });
     y += 1.6 * F;
   }
-  const shown = chat.messages.filter((m) => m.text.trim());
+  const shown = shownMessages(chat);
+  const times = messageTimes(chat);
   shown.forEach((m, i) => {
     const time = m.time.trim();
     const before = shown[i - 1];
     // Other apps write a time in the middle, when it isn't the one already shown.
     if (!whatsapp && time && time !== before?.time.trim()) {
-      labels.push({ text: time, y: y + 0.6 * F, chip: false });
+      labels.push({ text: time, y: y + 0.6 * F, chip: false, message: i });
       y += 1.5 * F;
     } else if (before) {
       y += (before.mine === m.mine ? 0.18 : 0.55) * F;
@@ -249,7 +250,6 @@ export function chatLayout(post: PostElement, chat: PostChat): StyledLayout {
     }
     const w = textWidth + bubblePadX * 2;
     const h = textHeight + bubblePadY * 2;
-    const next = shown[i + 1];
     bubbles.push({
       mine: m.mine,
       x: m.mine ? W - pad - w : left,
@@ -258,7 +258,6 @@ export function chatLayout(post: PostElement, chat: PostChat): StyledLayout {
       h,
       lines,
       time,
-      last: !next || next.mine !== m.mine,
     });
     y += h;
   });
@@ -280,7 +279,18 @@ export function chatLayout(post: PostElement, chat: PostChat): StyledLayout {
     media: null,
     bg: c.bg,
     edge: post.theme === 'light' ? null : c.line,
-    paint(ctx, images) {
+    paint(ctx, images, now) {
+      /** How far message `i` has popped up, 0 to 1. */
+      const popped = (i: number) =>
+        times && now !== null && i >= 0 ? clamp((now - times[i]!) / POP_SECONDS, 0, 1) : 1;
+      /** True while the other person is seen typing message `i`. */
+      const typing = (i: number) =>
+        times !== null &&
+        now !== null &&
+        !!bubbles[i] &&
+        !bubbles[i]!.mine &&
+        now < times[i]! &&
+        now >= typingFrom(times[i]!, chat.popUp!);
       const picture = post.avatar ? images.avatar : null;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
@@ -319,6 +329,7 @@ export function chatLayout(post: PostElement, chat: PostChat): StyledLayout {
       ctx.font = cssFont(400, labelSize);
       ctx.textAlign = 'center';
       for (const label of labels) {
+        if (popped(label.message) <= 0) continue;
         if (label.chip) {
           const w = ctx.measureText(label.text).width + F;
           roundRectPath(ctx, W / 2 - w / 2, label.y - 0.6 * F, w, 1.2 * F, 0.35 * F);
@@ -330,6 +341,25 @@ export function chatLayout(post: PostElement, chat: PostChat): StyledLayout {
       }
       ctx.textAlign = 'left';
 
+      /** The three dots, where the message will be. */
+      const drawTyping = (b: Bubble, t: number) => {
+        const h = lineHeight + bubblePadY * 2;
+        roundRectPath(ctx, b.x, b.y, 3.1 * F, h, whatsapp ? 0.45 * F : h / 2);
+        ctx.fillStyle = c.theirs;
+        ctx.fill();
+        for (let i = 0; i < 3; i++) {
+          const up = Math.max(0, Math.sin(t * 7 - i * 0.9));
+          ctx.beginPath();
+          ctx.arc(b.x + (0.95 + i * 0.6) * F, b.y + h / 2 - up * 0.2 * F, 0.19 * F, 0, Math.PI * 2);
+          ctx.fillStyle = c.muted;
+          ctx.fill();
+        }
+        if (small) {
+          drawAvatar(ctx, picture, name, pad, b.y + h - small, small, c);
+          ctx.textAlign = 'left';
+        }
+      };
+
       let mineFill: string | CanvasGradient;
       if (typeof c.mine === 'string') mineFill = c.mine;
       else {
@@ -337,13 +367,32 @@ export function chatLayout(post: PostElement, chat: PostChat): StyledLayout {
         mineFill.addColorStop(0, c.mine[0]);
         mineFill.addColorStop(1, c.mine[1]);
       }
-      for (const b of bubbles) {
+      bubbles.forEach((b, i) => {
+        const pop = popped(i);
+        if (pop <= 0) {
+          if (typing(i)) drawTyping(b, now! - times![i]!);
+          return;
+        }
+        // Last in a row (so far): it has the tail, or the profile picture.
+        const next = bubbles[i + 1];
+        const last = !next || next.mine !== b.mine || (popped(i + 1) <= 0 && !typing(i + 1));
+        ctx.save();
+        if (pop < 1) {
+          // Grows out of its sender's bottom corner, a little too far, then settles.
+          const back = pop - 1;
+          const scale = 1 + 2.7 * back ** 3 + 1.7 * back ** 2;
+          const cx = b.mine ? b.x + b.w : b.x;
+          ctx.globalAlpha *= Math.min(1, pop * 2);
+          ctx.translate(cx, b.y + b.h);
+          ctx.scale(scale, scale);
+          ctx.translate(-cx, -(b.y + b.h));
+        }
         const r = whatsapp ? 0.45 * F : 1.05 * F;
         ctx.fillStyle = b.mine ? mineFill : c.theirs;
         roundRectPath(ctx, b.x, b.y, b.w, b.h, r);
         ctx.fill();
         // The corner by its sender is sharper on the last message in a row.
-        if (b.last && app !== 'instagram') {
+        if (last && app !== 'instagram') {
           const k = Math.min(r, b.h / 2);
           const x = b.mine ? b.x + b.w : b.x;
           const inner = b.mine ? x - k : x + k;
@@ -356,7 +405,7 @@ export function chatLayout(post: PostElement, chat: PostChat): StyledLayout {
           ctx.closePath();
           ctx.fill();
         }
-        if (b.last && !b.mine && small) {
+        if (last && !b.mine && small) {
           drawAvatar(ctx, picture, name, pad, b.y + b.h - small, small, c);
           ctx.textAlign = 'left';
         }
@@ -389,8 +438,9 @@ export function chatLayout(post: PostElement, chat: PostChat): StyledLayout {
             ctx.textAlign = 'left';
           }
         }
-      }
-      if (seenY !== null) {
+        ctx.restore();
+      });
+      if (seenY !== null && popped(bubbles.length - 1) >= 1) {
         ctx.font = cssFont(400, labelSize);
         ctx.fillStyle = c.muted;
         ctx.textAlign = 'right';

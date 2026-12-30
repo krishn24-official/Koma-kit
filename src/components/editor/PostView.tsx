@@ -150,7 +150,16 @@ function OverClip({
  * A post card on screen: drawn on a canvas with the same code as the download, so line
  * breaks, sizes and colors match exactly.
  */
-export function PostContent({ post, unit }: { post: PostElement; unit: number }) {
+export function PostContent({
+  post,
+  unit,
+  now = null,
+}: {
+  post: PostElement;
+  unit: number;
+  /** Seconds since a chat whose messages pop up appeared; null shows all of it. */
+  now?: number | null;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const fonts = useFontsVersion(postText(post));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-measure when fonts load
@@ -190,6 +199,7 @@ export function PostContent({ post, unit }: { post: PostElement; unit: number })
       postImagesFrom((key) => loaded[key]),
       layout,
       ratio,
+      now,
     );
   }, [
     post,
@@ -206,6 +216,7 @@ export function PostContent({ post, unit }: { post: PostElement; unit: number })
     height,
     margin,
     ratio,
+    now,
   ]);
 
   return (

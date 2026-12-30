@@ -341,6 +341,8 @@ export function drawElements(
         unit,
         postImagesFrom((key) => stickers.get(postImageKey(el.id, key))),
         cachedPostLayout(el),
+        1,
+        motion ? time - (el.timing?.from ?? 0) : null,
       );
     } else drawBadge(ctx, el, unit);
     if (box && outline) ctx.restore();

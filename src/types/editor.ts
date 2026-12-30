@@ -595,6 +595,11 @@ export interface PostChat {
   day: string;
   /** The last message of the owner's has been read (blue ticks, "Seen"). */
   seen: boolean;
+  /**
+   * In videos, messages pop up one after another, this many seconds apart. Missing or
+   * null: all there from the start.
+   */
+  popUp?: number | null;
   messages: ChatMessage[];
 }
 

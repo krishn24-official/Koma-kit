@@ -154,7 +154,10 @@ export interface StyledLayout {
   /** Around the card; null for none. */
   edge: string | null;
   /** Draws what's inside the card (cut to its shape), from its top left corner. */
-  paint: (ctx: Ctx, images: PostImages) => void;
+  /**
+   * `now`: seconds since the card appeared, for messages popping up; null for all of it.
+   */
+  paint: (ctx: Ctx, images: PostImages, now: number | null) => void;
   /** Draws what goes over the picture; on screen, over the playing clip. */
   paintOver?: (ctx: Ctx, images: PostImages) => void;
 }
@@ -433,6 +436,8 @@ export function drawPost(
   images: PostImages,
   layout: AnyPostLayout = postLayout(post),
   pixelRatio = 1,
+  /** Seconds since the card appeared, in a video; null shows all of it. */
+  now: number | null = null,
 ): void {
   const c = POST_THEMES[post.theme];
   const L = layout;
@@ -463,7 +468,7 @@ export function drawPost(
     ctx.save();
     roundRectPath(ctx, 0, 0, L.width, L.height, post.radius);
     ctx.clip();
-    L.paint(ctx, images);
+    L.paint(ctx, images, now);
     L.paintOver?.(ctx, images);
     ctx.restore();
   }

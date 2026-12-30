@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createChat, createPost } from '@/constants/elements';
 import type { PostClip, PostElement } from '@/types';
+import { chatLength, messageTimes } from '@/utils/chatTiming';
 import { describeElement } from '@/utils/elements';
 import { postLayout, postText } from '@/utils/post';
 import { wrapText } from '@/utils/postKit';
+import { getTimelineDuration } from '@/utils/timeline';
 
 /** Every letter is half its font size wide. */
 const ctx = {
@@ -76,6 +78,33 @@ describe('chats', () => {
     const chat = { ...createChat(), name: 'Mikasa' };
     expect(postText(chat)).toContain('no spoilers');
     expect(describeElement(chat)).toBe('Chat: Mikasa');
+  });
+});
+
+describe('messages popping up', () => {
+  const base = createChat();
+  const popping = { ...base, chat: { ...base.chat!, popUp: 1 } };
+
+  it('come one after another, skipping empty ones', () => {
+    expect(messageTimes(base.chat!)).toBeNull();
+    expect(messageTimes(popping.chat)).toEqual([1, 2, 3]);
+    const [a, b, c] = popping.chat.messages;
+    const mineFirst = { ...popping.chat, messages: [b!, { ...a!, text: ' ' }, c!] };
+    expect(messageTimes(mineFirst)).toEqual([0.3, 1.3]);
+  });
+
+  it('make a video long enough for all of them, on their own', () => {
+    expect(getTimelineDuration({}, 1, [base])).toBe(0);
+    expect(getTimelineDuration({}, 1, [popping])).toBe(chatLength(popping.chat));
+    const later = { ...popping, timing: { from: 4, until: null } } as unknown as PostElement;
+    expect(getTimelineDuration({}, 1, [later])).toBe(4 + chatLength(popping.chat));
+    expect(
+      getTimelineDuration({}, 1, [{ ...popping, chat: { ...popping.chat, messages: [] } }]),
+    ).toBe(0);
+  });
+
+  it('do not change the size of the chat', () => {
+    expect(postLayout(popping).height).toBe(postLayout(base).height);
   });
 });
 

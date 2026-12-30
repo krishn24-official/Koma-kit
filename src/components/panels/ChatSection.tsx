@@ -3,8 +3,10 @@ import { Button } from '@/components/ui/Button';
 import { Field, TextArea, TextInput } from '@/components/ui/Field';
 import { PanelSection } from '@/components/ui/PanelSection';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Slider } from '@/components/ui/Slider';
 import { Toggle } from '@/components/ui/Toggle';
 import type { ChatApp, ChatMessage, PostChat, PostElement } from '@/types';
+import { CHAT_GAP, chatLength } from '@/utils/chatTiming';
 import { createId } from '@/utils/id';
 import { BADGES, LIGHT_DARK, LookSection, PictureField } from './PostSection';
 
@@ -181,6 +183,33 @@ export function ChatFields({
           <Button size="sm" fullWidth icon={<Plus />} onClick={() => add(true)}>
             From me
           </Button>
+        </div>
+      </PanelSection>
+
+      <PanelSection title="In videos">
+        <div className="space-y-3">
+          <Toggle
+            label="Messages pop up one by one"
+            checked={!!chat.popUp}
+            onChange={(on) => set({ popUp: on ? CHAT_GAP.start : null })}
+          />
+          {!!chat.popUp && (
+            <>
+              <Slider
+                label="Time between messages"
+                min={CHAT_GAP.min}
+                max={CHAT_GAP.max}
+                step={0.1}
+                value={chat.popUp}
+                onChange={(popUp) => set({ popUp })}
+                formatValue={(v) => `${v.toFixed(1)} s`}
+              />
+              <p className="text-xs text-neutral-400">
+                Press play to watch it ({chatLength(chat).toFixed(1)} s), then download it as an
+                MP4. At the start, while you edit, all messages show.
+              </p>
+            </>
+          )}
         </div>
       </PanelSection>
 
