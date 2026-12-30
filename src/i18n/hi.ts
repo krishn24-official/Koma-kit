@@ -584,6 +584,7 @@ export const HINDI: Readonly<Record<string, string>> = {
   'Post added': 'पोस्ट जुड़ गई',
   "Couldn't import that post": 'वह पोस्ट नहीं ला सके',
   'Getting the post…': 'पोस्ट ला रहे हैं…',
+  'Getting the video… {p}%': 'वीडियो ला रहे हैं… {p}%',
   'Make it': 'बनाएँ',
   'Copy a post’s link in X (Share › Copy link) and paste it here. Its text, picture or video and likes come in as a card you can style.':
     'X में पोस्ट का लिंक कॉपी करें (Share › Copy link) और यहाँ पेस्ट करें। उसका टेक्स्ट, तस्वीर या वीडियो और लाइक्स एक कार्ड में आ जाएँगे, जिसे आप सजा सकते हैं।',

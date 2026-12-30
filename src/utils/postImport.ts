@@ -12,6 +12,11 @@ const MAX_CLIP_BYTES = 150 * 1024 * 1024;
 /** Post pictures bigger than this aren't downloaded. */
 const MAX_PICTURE_BYTES = 30 * 1024 * 1024;
 
+/** A clip's download is given up when nothing comes for this long. */
+const STALL_MS = 20_000;
+/** How long a post that was looked up is reused (its counts change slowly). */
+const LOOKUP_KEPT_MS = 5 * 60_000;
+
 /** Only https links are downloaded. */
 const isHttps = (url: string) => /^https:\/\//i.test(url);
 
@@ -82,17 +87,29 @@ export async function clipFromBlob(blob: Blob, gif = false): Promise<PostClip> {
 async function downloadClip(
   url: string,
   gif: boolean,
+  onProgress?: (fraction: number) => void,
 ): Promise<{ clip: PostClip | null; warning: string | null }> {
   const failed = {
     clip: null,
     warning: "Couldn't download the clip, so the card shows its cover picture",
   };
   if (!isHttps(url)) return failed;
+  const stalled = new AbortController();
+  let timer = setTimeout(() => stalled.abort(), STALL_MS);
   try {
     // X's video server refuses requests that say which page they come from.
-    const response = await fetch(url, { mode: 'cors', referrerPolicy: 'no-referrer' });
+    const response = await fetch(url, {
+      mode: 'cors',
+      referrerPolicy: 'no-referrer',
+      signal: stalled.signal,
+    });
     if (!response.ok) return failed;
-    const blob = await responseBlobCapped(response, MAX_CLIP_BYTES);
+    const size = Number(response.headers.get('content-length'));
+    const blob = await responseBlobCapped(response, MAX_CLIP_BYTES, (bytes) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => stalled.abort(), STALL_MS);
+      if (size > 0) onProgress?.(Math.min(1, bytes / size));
+    });
     return { clip: await clipFromBlob(blob, gif), warning: null };
   } catch (error) {
     if (error instanceof TooBigError) {
@@ -102,6 +119,8 @@ async function downloadClip(
       };
     }
     return failed;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -150,12 +169,28 @@ async function downloadPicture(url: string | null | undefined): Promise<PostPict
   }
 }
 
-/** The card's content for the post at `link`. Throws an Error with a message to show. */
-export async function importPost(link: string): Promise<ImportedPost> {
+const lookups = new Map<string, { at: number; post: Promise<PostData> }>();
+
+/**
+ * What the post at `link` says, without its pictures and clip. Kept for a few minutes, so
+ * a window can ask as soon as a link is pasted and the import that follows doesn't wait.
+ */
+export function lookUpPost(link: string): Promise<PostData> {
+  const key = link.trim();
+  const known = lookups.get(key);
+  if (known && Date.now() - known.at < LOOKUP_KEPT_MS) return known.post;
+  const post = fetchPostData(key);
+  lookups.set(key, { at: Date.now(), post });
+  // A failed one is asked again next time.
+  post.catch(() => lookups.delete(key));
+  return post;
+}
+
+async function fetchPostData(link: string): Promise<PostData> {
   if (!isPostLink(link)) throw new Error("That doesn't look like a link to a post on X");
   let response: Response;
   try {
-    response = await fetch(`/api/post?url=${encodeURIComponent(link.trim())}`);
+    response = await fetch(`/api/post?url=${encodeURIComponent(link)}`);
   } catch {
     throw new Error('No connection. Check the internet and try again.');
   }
@@ -164,13 +199,24 @@ export async function importPost(link: string): Promise<ImportedPost> {
   if (!response.ok || !body || body.error !== undefined) {
     throw new Error(body?.error ?? "Couldn't import that post");
   }
-  const post = body as PostData;
+  return body as PostData;
+}
+
+/**
+ * The card's content for the post at `link`. Throws an Error with a message to show.
+ * `onVideo` is told how much of the post's clip has been downloaded, 0 to 1.
+ */
+export async function importPost(
+  link: string,
+  onVideo?: (fraction: number) => void,
+): Promise<ImportedPost> {
+  const post = await lookUpPost(link);
   const q = post.quote ?? null;
   const [avatar, media, video, photos, quoteAvatar, quoteMedia] = await Promise.all([
     downloadPicture(post.avatar),
     downloadPicture(post.media?.url),
     post.media?.videoUrl
-      ? downloadClip(post.media.videoUrl, post.media.gif)
+      ? downloadClip(post.media.videoUrl, post.media.gif, onVideo)
       : Promise.resolve({ clip: null, warning: null }),
     Promise.all((post.photos ?? []).map((photo) => downloadPicture(photo.url))),
     downloadPicture(q?.avatar),

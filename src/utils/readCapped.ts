@@ -10,10 +10,14 @@ export class TooBigError extends Error {
   }
 }
 
-/** All of a stream's bytes; throws TooBigError (and stops reading) past `maxBytes`. */
+/**
+ * All of a stream's bytes; throws TooBigError (and stops reading) past `maxBytes`.
+ * `onRead` is told how many bytes have come so far.
+ */
 export async function readStreamCapped(
   stream: ReadableStream<Uint8Array>,
   maxBytes: number,
+  onRead?: (bytes: number) => void,
 ): Promise<Uint8Array> {
   const reader = stream.getReader();
   const parts: Uint8Array[] = [];
@@ -28,6 +32,7 @@ export async function readStreamCapped(
         throw new TooBigError();
       }
       parts.push(value);
+      onRead?.(total);
     }
   } finally {
     reader.releaseLock();
@@ -45,13 +50,17 @@ export async function readStreamCapped(
  * A response's body as a Blob of its own type; throws TooBigError past `maxBytes`
  * (at once when the server says so, otherwise while reading).
  */
-export async function responseBlobCapped(response: Response, maxBytes: number): Promise<Blob> {
+export async function responseBlobCapped(
+  response: Response,
+  maxBytes: number,
+  onRead?: (bytes: number) => void,
+): Promise<Blob> {
   const type = (response.headers.get('content-type') ?? '').toLowerCase();
   if (Number(response.headers.get('content-length')) > maxBytes) {
     await response.body?.cancel().catch(() => {});
     throw new TooBigError();
   }
   if (!response.body) return new Blob([], { type });
-  const bytes = await readStreamCapped(response.body, maxBytes);
+  const bytes = await readStreamCapped(response.body, maxBytes, onRead);
   return new Blob([bytes as BlobPart], { type });
 }

@@ -436,6 +436,7 @@ function MediaField({ post, update }: { post: PostElement; update: Update }) {
 export function PostFields({ post, update }: { post: PostElement; update: Update }) {
   const [link, setLink] = useState(post.sourceUrl);
   const [importing, setImporting] = useState(false);
+  const [percent, setPercent] = useState<number | null>(null);
   const platform = post.platform ?? 'x';
   const counts = COUNTS[platform];
 
@@ -451,8 +452,11 @@ export function PostFields({ post, update }: { post: PostElement; update: Update
 
   const runImport = async () => {
     setImporting(true);
+    setPercent(null);
     try {
-      const { patch, warning } = await importPost(link);
+      const { patch, warning } = await importPost(link, (fraction) =>
+        setPercent(Math.floor(fraction * 100)),
+      );
       // A new import replaces the picture or clip of the previous one.
       update({ media: null, clip: null, ...patch });
       if (warning) useUiStore.getState().showToast(warning, 'info');
@@ -509,7 +513,11 @@ export function PostFields({ post, update }: { post: PostElement; update: Update
               disabled={!link.trim() || importing}
               loading={importing}
             >
-              {importing ? 'Importing…' : 'Import post'}
+              {!importing
+                ? 'Import post'
+                : percent === null
+                  ? 'Importing…'
+                  : `Getting the video… ${percent}%`}
             </Button>
             <p className="text-xs text-neutral-400">
               Fills in the name, profile picture, text, picture or video, date, views, replies,
