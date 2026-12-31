@@ -7,7 +7,7 @@ import type { GifCaption, GifSource } from '@/store/useGifStore';
 import { captionFont, drawGifCaption } from './gifCaption';
 import { GifEncoder } from './gifEncoder';
 import { estimateGifBytes, gifDelay, gifFrameCount, type GifQuality } from './gifSize';
-import { openFrames } from './videoFrames';
+import { needFrames } from './videoFrames';
 import { videoSize } from './videoSize';
 
 export interface GifJob {
@@ -29,10 +29,7 @@ export const gifOutputSize = (source: GifSource, resolution: number) =>
 /** Opens the video's frames at the GIF's size, with a canvas to draw each GIF frame on. */
 async function openVideo(job: GifJob) {
   const size = gifOutputSize(job.source, job.quality.resolution);
-  const video = await openFrames(job.source.file);
-  if (!video) {
-    throw new Error("This browser can't read that video's picture. Try the latest Chrome");
-  }
+  const video = await needFrames(job.source.file);
   const sink = video.sink(size.width, size.height);
   const canvas = document.createElement('canvas');
   canvas.width = size.width;

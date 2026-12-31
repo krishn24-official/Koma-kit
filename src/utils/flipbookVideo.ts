@@ -2,7 +2,7 @@
  * The flipbook's heavy work, loaded on demand: cutting part of a video into pages, and
  * making the MP4 or GIF of the book being flipped.
  */
-import { ALL_FORMATS, AudioBufferSink, BlobSource, CanvasSink, Input } from 'mediabunny';
+import { ALL_FORMATS, AudioBufferSink, BlobSource, Input } from 'mediabunny';
 import type { FlipOptions, FlipPage } from '@/store/useFlipbookStore';
 import { AUDIO_SAMPLE_RATE } from './audio';
 import {
@@ -20,6 +20,7 @@ import { renderSoundtrack, sliceAudio, type FlipSound } from './flipbookSound';
 import { GifEncoder } from './gifEncoder';
 import { collectPieces } from './filePieces';
 import { gifDelay, gifFrameCount } from './gifSize';
+import { needFrames } from './videoFrames';
 
 /**
  * Longest side of a page cut from a video: sharp enough for 1080p, and smaller when
@@ -59,23 +60,16 @@ export async function cutVideo(
   onProgress: (done: number, total: number) => void,
   signal: AbortSignal,
 ): Promise<{ blob: Blob; width: number; height: number }[]> {
-  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  const video = await needFrames(file);
   try {
-    const track = await input.getPrimaryVideoTrack();
-    if (!track || !(await track.canDecode())) {
-      throw new Error("This browser can't read that video's picture. Try the latest Chrome");
-    }
-    const w = track.displayWidth;
-    const h = track.displayHeight;
+    const { width: w, height: h, first } = video;
     const count = Math.max(1, Math.floor((to - from) * perSecond + 1e-6));
     const k = Math.min(1, pageSide(count) / Math.max(w, h));
     const width = Math.max(2, Math.round(w * k));
     const height = Math.max(2, Math.round(h * k));
-    const sink = new CanvasSink(track, { width, height, fit: 'fill', poolSize: 1 });
-    const first = await track.getFirstTimestamp();
     const times = Array.from({ length: count }, (_, i) => Math.max(first, from + i / perSecond));
     const pages: { blob: Blob; width: number; height: number }[] = [];
-    const frames = sink.canvasesAtTimestamps(times);
+    const frames = video.sink(width, height, 1).canvasesAtTimestamps(times);
     try {
       for (let i = 0; i < count; i++) {
         throwIfAborted(signal);
@@ -91,7 +85,7 @@ export async function cutVideo(
     }
     return pages;
   } finally {
-    input.dispose();
+    video.close();
   }
 }
 

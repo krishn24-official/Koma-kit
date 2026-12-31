@@ -3,7 +3,7 @@
  * pick from. Only the picked ones are then read again at full size and saved. Small
  * pictures for the sheet keep a long part within a phone's memory. Loaded on demand.
  */
-import { ALL_FORMATS, BlobSource, CanvasSink, Input, type InputVideoTrack } from 'mediabunny';
+import { needFrames } from './videoFrames';
 
 /** Most pictures on one sheet. */
 export const MAX_SHEET_FRAMES = 1500;
@@ -43,16 +43,6 @@ async function save(
   );
 }
 
-async function openTrack(file: File): Promise<{ input: Input; track: InputVideoTrack }> {
-  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
-  const track = await input.getPrimaryVideoTrack();
-  if (!track || !(await track.canDecode())) {
-    input.dispose();
-    throw new Error("This browser can't read that video's picture. Try the latest Chrome");
-  }
-  return { input, track };
-}
-
 /**
  * Small pictures of the frames from `from` to `to` seconds: every frame, or (with
  * `perSecond`) that many a second. `onFrames` gets them in batches as they are made,
@@ -66,18 +56,11 @@ export async function makeSheet(
   onFrames: (frames: SheetFrame[], done: number) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  const { input, track } = await openTrack(file);
+  const video = await needFrames(file);
   try {
-    const w = track.displayWidth;
-    const h = track.displayHeight;
+    const { width: w, height: h, first } = video;
     const k = Math.min(1, THUMB_SIDE / Math.max(w, h));
-    const sink = new CanvasSink(track, {
-      width: Math.max(2, Math.round(w * k)),
-      height: Math.max(2, Math.round(h * k)),
-      fit: 'fill',
-      poolSize: 2,
-    });
-    const first = await track.getFirstTimestamp();
+    const sink = video.sink(Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k)), 2);
     const frames =
       perSecond === null
         ? sink.canvases(from, to)
@@ -109,7 +92,7 @@ export async function makeSheet(
     }
     if (batch.length > 0) onFrames(batch, done);
   } finally {
-    input.dispose();
+    video.close();
   }
 }
 
@@ -125,9 +108,9 @@ export async function saveFrames(
   onSaved: (file: File, done: number) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  const { input, track } = await openTrack(file);
+  const video = await needFrames(file);
   try {
-    const sink = new CanvasSink(track, { poolSize: 1 });
+    const sink = video.sink(video.width, video.height, 1);
     const sorted = [...times].sort((a, b) => a - b);
     const frames = sink.canvasesAtTimestamps(sorted.map((t) => t + NUDGE));
     const extension = format === 'png' ? 'png' : 'jpg';
@@ -146,7 +129,7 @@ export async function saveFrames(
       await frames.return(undefined).catch(() => undefined);
     }
   } finally {
-    input.dispose();
+    video.close();
   }
 }
 
