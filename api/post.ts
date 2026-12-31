@@ -386,6 +386,36 @@ export async function fetchPost(id: string): Promise<PostData | null> {
   }
 }
 
+/** Posts one address may look up in this instance, per minute (the edge cache answers repeats). */
+const MAX_PER_MINUTE = 30;
+const WINDOW_MS = 60_000;
+/** Addresses remembered before the old ones are cleared out. */
+const MAX_ADDRESSES = 5000;
+
+const recent = new Map<string, number[]>();
+
+/** True when this address is still under the limit. */
+export function allowLookup(ip: string, now = Date.now()): boolean {
+  if (recent.size >= MAX_ADDRESSES) {
+    for (const [address, times] of recent) {
+      if (now - times[times.length - 1]! >= WINDOW_MS) recent.delete(address);
+    }
+  }
+  const kept = (recent.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+  if (kept.length >= MAX_PER_MINUTE) return false;
+  kept.push(now);
+  recent.set(ip, kept);
+  return true;
+}
+
+/** For tests. */
+export function resetLookupLimit(): void {
+  recent.clear();
+}
+
+const clientOf = (request: Request) =>
+  request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+
 const json = (body: unknown, status: number, cache = 'no-store') =>
   new Response(JSON.stringify(body), {
     status,
@@ -396,6 +426,9 @@ export async function GET(request: Request): Promise<Response> {
   const input = new URL(request.url).searchParams.get('url') ?? '';
   const id = parsePostId(input);
   if (!id) return json({ error: "That doesn't look like a link to a post on X" }, 400);
+  if (!allowLookup(clientOf(request))) {
+    return json({ error: 'Too many posts at once. Wait a minute and try again.' }, 429);
+  }
   try {
     const post = await fetchPost(id);
     if (!post) {
