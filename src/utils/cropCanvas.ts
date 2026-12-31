@@ -12,6 +12,7 @@ import type {
 import { clampTransform, getCoverScale, getImageRect, getImageSize } from './imageTransform';
 import { getCellRects } from './layoutMath';
 import { clamp } from './math';
+import { scaleCorners } from './screen';
 
 export interface CropInput {
   canvasSize: CanvasSize;
@@ -122,6 +123,14 @@ export function cropCanvas(input: CropInput, crop: CellRect): CropResult {
     }
     if (moved.type === 'badge') {
       return { ...moved, fontSize: moved.fontSize * k, borderWidth: moved.borderWidth * k };
+    }
+    if (moved.type === 'screen') {
+      const scene = moved.scene;
+      return {
+        ...moved,
+        corners: scaleCorners(moved.corners, k),
+        scene: scene ? { ...scene, width: scene.width * k, height: scene.height * k } : scene,
+      };
     }
     return { ...moved, fontSize: moved.fontSize * k };
   });

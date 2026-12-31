@@ -49,6 +49,7 @@ const round = (v: number) => String(Math.round(v));
 
 /** Settings of a selected shape. */
 export function ShapeFields({ shape, update }: { shape: ShapeElement; update: Update }) {
+  if (shape.progress) return <ProgressBarFields bar={shape} update={update} />;
   const line = isLineKind(shape.kind);
   return (
     <PanelSection title={line ? 'Line' : 'Shape'}>
@@ -126,6 +127,63 @@ export function ShapeFields({ shape, update }: { shape: ShapeElement; update: Up
             Turn it with the Rotation slider below to point it.
           </p>
         )}
+      </div>
+    </PanelSection>
+  );
+}
+
+/** Settings of a progress bar (it fills as the video plays). */
+function ProgressBarFields({ bar, update }: { bar: ShapeElement; update: Update }) {
+  return (
+    <PanelSection title="Progress bar">
+      <div className="space-y-4">
+        <ColorPicker
+          label="Bar color"
+          value={bar.color}
+          swatches={TEXT_COLOR_SWATCHES}
+          onChange={(color) => update({ color })}
+        />
+        <Toggle
+          label="Track behind"
+          checked={bar.fill !== null}
+          onChange={(on) => update({ fill: on ? '#000000' : null })}
+        />
+        {bar.fill !== null && (
+          <ColorPicker
+            label="Track color"
+            value={bar.fill}
+            swatches={TEXT_COLOR_SWATCHES}
+            onChange={(fill) => update({ fill })}
+          />
+        )}
+        <Slider
+          label="Thickness"
+          min={4}
+          max={60}
+          value={bar.height}
+          onChange={(height) => update({ height })}
+          formatValue={round}
+        />
+        <Slider
+          label="Length"
+          min={100}
+          max={2400}
+          value={bar.width}
+          onChange={(width) => update({ width })}
+          formatValue={round}
+        />
+        <Slider
+          label="Round ends"
+          min={0}
+          max={1}
+          step={0.05}
+          value={bar.roundness}
+          onChange={(roundness) => update({ roundness })}
+          formatValue={(v) => `${Math.round(v * 100)}%`}
+        />
+        <p className="text-xs text-neutral-500">
+          It fills from left to right as the video plays.
+        </p>
       </div>
     </PanelSection>
   );

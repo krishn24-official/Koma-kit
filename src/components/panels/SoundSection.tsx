@@ -431,6 +431,20 @@ function ClipVolumes() {
       setMuted: (muted) => updateElement(post.id, { clip: { ...clip, muted } }),
     });
   }
+  for (const el of elements) {
+    if (el.type !== 'screen' || el.media?.kind !== 'video' || el.hidden) continue;
+    const id = el.id;
+    const media = el.media;
+    clips.push({
+      key: id,
+      name: `Screen · ${media.file instanceof File ? media.file.name : 'clip'}`,
+      muted: media.muted,
+      volume: clipVolume(media),
+      setVolume: (volume) =>
+        updateElement(id, { media: { ...media, volume, muted: media.muted && volume <= 0 } }),
+      setMuted: (muted) => updateElement(id, { media: { ...media, muted } }),
+    });
+  }
   if (clips.length === 0) return null;
 
   return (

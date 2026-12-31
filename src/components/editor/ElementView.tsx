@@ -7,7 +7,7 @@ import { useTimelineDuration } from '@/store/selectors';
 import { useEditorStore } from '@/store/useEditorStore';
 import { usePlaybackStore } from '@/store/usePlaybackStore';
 import { getAppearance } from '@/utils/elementTiming';
-import { hasAnimation } from '@/utils/textMotion';
+import { hasAnimation, hasSpokenWords } from '@/utils/textMotion';
 import { useUiStore } from '@/store/useUiStore';
 import type { BadgeElement, CanvasElement, Size, StickerElement, TextElement } from '@/types';
 import { cn } from '@/utils/cn';
@@ -16,6 +16,7 @@ import { clamp } from '@/utils/math';
 import { adjustFilter, fadeMaskStyle, outlineFilter, strokeFilter } from '@/utils/pictureEffects';
 import { ToneFilter, useToneFilterId } from './ToneFilter';
 import { ShapeContent } from './ShapeView';
+import { progressAt } from '@/utils/shapes';
 import {
   clipsPicture,
   panSticker,
@@ -33,6 +34,8 @@ import {
 import { CropFrame } from './CropFrame';
 import { MangaContent, TailHandle } from './MangaView';
 import { PostContent } from './PostView';
+import { ScreenContent } from './ScreenView';
+import { setScreenFile } from '@/store/screenActions';
 import { StrokeFilter } from './StrokeFilter';
 import { CurvedTextView } from './CurvedTextView';
 import { hasCurve } from '@/utils/curvedText';
@@ -49,7 +52,7 @@ function TextContent({
   time: number | null;
 }) {
   // Animated text is drawn letter by letter (as in the download), moving or not.
-  if (hasCurve(text) || hasAnimation(text)) {
+  if (hasCurve(text) || hasAnimation(text) || hasSpokenWords(text)) {
     return <CurvedTextView text={text} unit={unit} time={time} />;
   }
   return <StraightText text={text} unit={unit} />;
@@ -397,7 +400,12 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
     (s) => s.selection?.kind === 'element' && s.selection.id === element.id,
   );
   const id = element.id;
-  const isEmptySlot = element.type === 'sticker' && !element.src;
+  // A screen or device is moved by its own corner dots; a reaction or a scene resizes like
+  // a picture (a scene's window has its own dots too).
+  const pinned = element.type === 'screen' && !element.reaction && !element.scene;
+  const isEmptySlot =
+    (element.type === 'sticker' && !element.src) ||
+    (element.type === 'screen' && !element.media);
   const isCropping = useUiStore((s) => s.stickerCrop?.id === id);
   // Move picture mode: dragging slides the picture inside its frame.
   const isPanning = useUiStore((s) => s.stickerPan === id) && isSelected;
@@ -478,9 +486,12 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
   );
 
   // Timed elements follow the playhead (others don't re-render while playing).
-  const animated = element.type === 'text' && hasAnimation(element);
-  const time = usePlaybackStore((s) => (element.timing || animated ? s.currentTime : 0));
-  /** Letters move while playing or away from the start; at the start they rest, readable. */
+  const animated =
+    (element.type === 'text' && (hasAnimation(element) || hasSpokenWords(element))) ||
+    (element.type === 'post' && !!element.chat?.popUp);
+  const followsTime = animated || (element.type === 'shape' && !!element.progress);
+  const time = usePlaybackStore((s) => (element.timing || followsTime ? s.currentTime : 0));
+  /** Letters move and messages pop up while playing or away from the start; at the start they rest, readable. */
   const moving = usePlaybackStore((s) => animated && (s.isPlaying || s.currentTime > 0));
   const timelineEnd = useTimelineDuration();
 
@@ -514,6 +525,7 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
         element.locked && !isCropping ? 'pointer-events-none' : 'pointer-events-auto cursor-move',
         isSelected &&
           !isCropping &&
+          !pinned &&
           (isPanning
             ? 'cursor-grab outline-2 outline-offset-4 outline-sky-400 outline-solid active:cursor-grabbing'
             : 'outline-2 outline-offset-4 outline-brand-500 outline-dashed'),
@@ -532,8 +544,26 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
       )}
       {element.type === 'badge' && <BadgeContent badge={element} unit={unit} />}
       {element.type === 'manga' && <MangaContent manga={element} unit={unit} />}
-      {element.type === 'shape' && <ShapeContent shape={element} unit={unit} />}
-      {element.type === 'post' && <PostContent post={element} unit={unit} />}
+      {element.type === 'shape' && <ShapeContent
+          shape={element}
+          unit={unit}
+          filled={element.progress ? progressAt(time, timelineEnd) : 1}
+        />}
+      {element.type === 'post' && (
+        <PostContent
+          post={element}
+          unit={unit}
+          now={moving ? time - (element.timing?.from ?? 0) : null}
+        />
+      )}
+      {element.type === 'screen' && (
+        <ScreenContent
+          screen={element}
+          unit={unit}
+          canvasSize={canvasSize}
+          editing={isSelected && !element.locked}
+        />
+      )}
       {element.type === 'manga' && isSelected && !element.locked && (
         <TailHandle manga={element} unit={unit} />
       )}
@@ -545,6 +575,7 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
         !isCropping &&
         !isPanning &&
         !element.locked &&
+        !pinned &&
         RESIZE_CORNERS.map((corner) => (
           <div
             key={corner.label}
@@ -566,6 +597,13 @@ export function ElementView({ element, unit, canvasSize }: ElementViewProps) {
           ref={inputRef}
           accept="image/*"
           onFiles={(files) => uploadSticker(id, files)}
+        />
+      )}
+      {element.type === 'screen' && (
+        <HiddenFileInput
+          ref={inputRef}
+          accept="video/*,image/*"
+          onFiles={(files) => void setScreenFile(id, files[0]!)}
         />
       )}
     </div>

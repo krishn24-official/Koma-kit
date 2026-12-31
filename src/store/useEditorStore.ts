@@ -31,6 +31,7 @@ import type {
   CellRect,
   ExportOptions,
   ImageTransform,
+  ReframePath,
   LayoutNode,
   Selection,
   BoxFade,
@@ -118,7 +119,15 @@ export interface EditorActions {
   fillEmptyCells: (media: CellMedia[]) => number;
   removeItem: (index: number, itemId: string) => void;
   clearMedia: () => void;
-  updateItemTransform: (index: number, itemId: string, transform: ImageTransform) => void;
+  /** `stopFollowing` also ends auto-reframe on it (it was moved by hand). */
+  updateItemTransform: (
+    index: number,
+    itemId: string,
+    transform: ImageTransform,
+    stopFollowing?: boolean,
+  ) => void;
+  /** Auto-reframe: the camera path a clip follows, or null to place it by hand. */
+  setItemReframe: (index: number, itemId: string, reframe: ReframePath | null) => void;
   setItemStart: (index: number, itemId: string, start: number) => void;
   /** Sets which part of a video plays (seconds into the file). Omitted ends stay put. */
   setItemTrim: (
@@ -497,7 +506,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
 
   clearMedia: () => set({ cells: {}, selection: null, swapSource: null }),
 
-  updateItemTransform: (index, itemId, transform) =>
+  updateItemTransform: (index, itemId, transform, stopFollowing = false) =>
     set((s) => {
       const items = s.cells[index];
       if (!items) return {};
@@ -505,7 +514,24 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
         cells: withItems(
           s.cells,
           index,
-          items.map((item) => (item.id === itemId ? { ...item, transform } : item)),
+          items.map((item) =>
+            item.id === itemId
+              ? { ...item, transform, ...(stopFollowing ? { reframe: null } : {}) }
+              : item,
+          ),
+        ),
+      };
+    }),
+
+  setItemReframe: (index, itemId, reframe) =>
+    set((s) => {
+      const items = s.cells[index];
+      if (!items) return {};
+      return {
+        cells: withItems(
+          s.cells,
+          index,
+          items.map((item) => (item.id === itemId ? { ...item, reframe } : item)),
         ),
       };
     }),

@@ -154,6 +154,71 @@ export function letterMotions(
   });
 }
 
+/** True for a caption made from speech (its words light up as they're said). */
+export const hasSpokenWords = (text: Pick<TextElement, 'spoken'>): boolean =>
+  !!text.spoken && text.spoken.times.length > 0;
+
+/**
+ * The word being said at timeline time `time`: the last word that has started, or −1
+ * before the first one.
+ */
+export function spokenWordAt(text: Pick<TextElement, 'spoken'>, time: number): number {
+  const times = text.spoken?.times ?? [];
+  let found = -1;
+  for (let i = 0; i < times.length; i++) {
+    if (times[i]! <= time + 1e-6) found = i;
+    else break;
+  }
+  return found;
+}
+
+/**
+ * Adds the pop of the word being said (word `active`) to `moves`: its pieces grow by
+ * the caption's pop, spreading out from the word's middle so it grows as one.
+ */
+export function addSpokenPop(
+  text: TextElement,
+  letters: readonly CurvedLetter[],
+  moves: LetterMotion[],
+  active: number,
+): void {
+  const pop = text.spoken?.pop ?? 1;
+  if (active < 0 || pop === 1) return;
+  const own = letters.filter((l) => l.word === active);
+  if (own.length === 0) return;
+  const cx = own.reduce((sum, l) => sum + l.x, 0) / own.length;
+  const cy = own.reduce((sum, l) => sum + l.y, 0) / own.length;
+  letters.forEach((l, i) => {
+    if (l.word !== active) return;
+    const m = moves[i]!;
+    m.scale *= pop;
+    m.dx += (l.x - cx) * (pop - 1);
+    m.dy += (l.y - cy) * (pop - 1);
+  });
+}
+
+/**
+ * How each piece of a text looks at timeline time `time`: its animation (when `motion`
+ * is on) and, for a caption from speech, the word being said popping. Null when nothing
+ * moves. `active` is the word being said (−1 for none).
+ */
+export function textMotions(
+  text: TextElement,
+  letters: readonly CurvedLetter[],
+  time: number,
+  fontSize: number,
+  motion: boolean,
+): { moves: LetterMotion[] | null; active: number } {
+  const animated = motion && hasAnimation(text);
+  const active = motion && hasSpokenWords(text) ? spokenWordAt(text, time) : -1;
+  if (!animated && active < 0) return { moves: null, active };
+  const moves = animated
+    ? letterMotions(text, letters, time - (text.timing?.from ?? 0), fontSize)
+    : letters.map(() => ({ ...REST }));
+  addSpokenPop(text, letters, moves, active);
+  return { moves, active };
+}
+
 /** Seconds a text's animation needs on the timeline (reveal, then time to see it). */
 export function animationLength(text: TextElement): number {
   if (!hasAnimation(text)) return 0;

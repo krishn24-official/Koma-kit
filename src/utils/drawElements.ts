@@ -15,8 +15,9 @@ import { cachedPostLayout, drawPost, postImagesFrom, type PostPictureKey } from 
 import { anchorFraction } from './elements';
 import { renderStickerLayer } from './pictureEffects';
 import { hasCurve, layoutCurvedText } from './curvedText';
-import { hasAnimation, letterMotions } from './textMotion';
-import { drawShape } from './shapes';
+import { hasAnimation, hasSpokenWords, textMotions } from './textMotion';
+import { drawShape, progressAt } from './shapes';
+import { drawScreen } from './screen';
 import { getBadgeRenderStyle, getTextRenderStyle, textBoxRadius } from './textStyle';
 
 type Ctx = CanvasRenderingContext2D;
@@ -44,10 +45,7 @@ function traceRoundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r:
 function drawCurvedText(ctx: Ctx, text: TextElement, unit: number, time: number, motion: boolean) {
   const style = getTextRenderStyle(text, unit);
   const layout = layoutCurvedText(text, style);
-  const moves =
-    motion && hasAnimation(text)
-      ? letterMotions(text, layout.letters, time - (text.timing?.from ?? 0), style.fontSize)
-      : null;
+  const { moves, active } = textMotions(text, layout.letters, time, style.fontSize, motion);
 
   if (text.box) {
     traceRoundRect(
@@ -69,8 +67,15 @@ function drawCurvedText(ctx: Ctx, text: TextElement, unit: number, time: number,
     c.lineJoin = 'round';
     setLetterSpacing(c, 0);
   };
-  const each = (c: Ctx, paint: (ch: string) => void) => {
+  /** Paints every letter, or only the word being said, or all but it. */
+  const each = (
+    c: Ctx,
+    paint: (ch: string) => void,
+    word: 'all' | 'said' | 'rest' = 'all',
+  ) => {
     layout.letters.forEach((l, i) => {
+      if (word === 'said' && l.word !== active) return;
+      if (word === 'rest' && l.word === active) return;
       const m = moves?.[i];
       if (m && m.opacity <= 0) return;
       c.save();
@@ -103,7 +108,12 @@ function drawCurvedText(ctx: Ctx, text: TextElement, unit: number, time: number,
   if (!text.gradient) {
     if (style.outline <= 0) applyShadow(ctx);
     ctx.fillStyle = text.color;
-    each(ctx, (ch) => ctx.fillText(ch, 0, 0));
+    each(ctx, (ch) => ctx.fillText(ch, 0, 0), active >= 0 ? 'rest' : 'all');
+    if (active >= 0) {
+      // The word being said, in its own color.
+      ctx.fillStyle = text.spoken!.color;
+      each(ctx, (ch) => ctx.fillText(ch, 0, 0), 'said');
+    }
     ctx.shadowColor = 'transparent';
     return;
   }
@@ -141,7 +151,7 @@ function drawCurvedText(ctx: Ctx, text: TextElement, unit: number, time: number,
 
 function drawText(ctx: Ctx, text: TextElement, unit: number, time = 0, motion = false) {
   // Animated text is always drawn letter by letter (as in the preview), moving or not.
-  if (hasCurve(text) || hasAnimation(text)) {
+  if (hasCurve(text) || hasAnimation(text) || hasSpokenWords(text)) {
     drawCurvedText(ctx, text, unit, time, motion);
     return;
   }
@@ -262,6 +272,15 @@ function drawBadge(ctx: Ctx, badge: BadgeElement, unit: number) {
 /** Key of a post card's picture in the loaded pictures map. */
 export const postImageKey = (id: string, which: PostPictureKey): string => `${id}:${which}`;
 
+/** Key of a screen's picture (or its clip's current frame) in the loaded pictures map. */
+export const screenImageKey = (id: string): string => `${id}:screen`;
+
+/** Key of a cut-out reaction's masks in the loaded pictures map. */
+export const screenMaskKey = (id: string): string => `${id}:mask`;
+
+/** Key of a scene's picture in the loaded pictures map. */
+export const sceneImageKey = (id: string): string => `${id}:scene`;
+
 /**
  * Draws every element in order (later ones on top), as it looks at timeline time `time`
  * (timed elements may be hidden, fading, sliding…). `timelineEnd` is the timeline length.
@@ -303,7 +322,18 @@ export function drawElements(
     if (el.type === 'text') drawText(ctx, el, unit, time, motion);
     else if (el.type === 'sticker') drawSticker(ctx, el, unit, stickers.get(el.id));
     else if (el.type === 'manga') drawManga(ctx, el, unit);
-    else if (el.type === 'shape') drawShape(ctx, el, unit);
+    else if (el.type === 'shape') drawShape(ctx, el, unit, progressAt(time, timelineEnd));
+    else if (el.type === 'screen') {
+      drawScreen(
+        ctx,
+        el,
+        unit,
+        stickers.get(screenImageKey(el.id)),
+        time,
+        stickers.get(screenMaskKey(el.id)),
+        stickers.get(sceneImageKey(el.id)),
+      );
+    }
     else if (el.type === 'post') {
       drawPost(
         ctx,
@@ -311,6 +341,8 @@ export function drawElements(
         unit,
         postImagesFrom((key) => stickers.get(postImageKey(el.id, key))),
         cachedPostLayout(el),
+        1,
+        motion ? time - (el.timing?.from ?? 0) : null,
       );
     } else drawBadge(ctx, el, unit);
     if (box && outline) ctx.restore();

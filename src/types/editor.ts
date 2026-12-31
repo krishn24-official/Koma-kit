@@ -102,6 +102,19 @@ export interface CellMedia {
   /** How it comes in when it appears; missing = it just shows. */
   enter?: BoxEnter;
   transform: ImageTransform;
+  /**
+   * Videos only: auto-reframe. The clip follows the person in it (the camera path, in
+   * file time); its zoom stays as set. Missing or null = placed by hand.
+   */
+  reframe?: ReframePath | null;
+}
+
+/** Where a reframed clip looks over time: centres as fractions of the whole frame. */
+export interface ReframePath {
+  /** Seconds into the file. */
+  times: number[];
+  xs: number[];
+  ys: number[];
 }
 
 export type BackgroundType = 'solid' | 'gradient' | 'image';
@@ -301,6 +314,26 @@ export interface TextElement extends ElementBase {
   animation?: TextAnimation;
   /** A subtitle: white line at the bottom, shown only between its start and end. */
   subtitle?: boolean;
+  /**
+   * A caption made from speech: when each word is said, so the word being said lights
+   * up. Such text is laid out word by word (whole words keep their shaping in every
+   * script). Missing or null = an ordinary text.
+   */
+  spoken?: SpokenWords | null;
+  /** The hook: the big line at the start of a video (adding a hook again replaces it). */
+  hook?: boolean;
+}
+
+/** When each word of a caption is said, and how the word being said looks. */
+export interface SpokenWords {
+  /** Timeline time (seconds) each word starts, one per word of the text, in order. */
+  times: number[];
+  /** Color of the word being said. */
+  color: string;
+  /** The word being said grows a little (1 = it doesn't). */
+  pop: number;
+  /** The words as heard (before capitals), to restyle the captions later. */
+  said?: string[];
 }
 
 /** How a text is revealed, letter by letter or word by word. */
@@ -540,6 +573,35 @@ export interface PostClip {
 
 export type PostTheme = 'light' | 'dim' | 'dark';
 export type PostVerified = 'none' | 'blue' | 'gold' | 'gray';
+/** Whose posts the card looks like. */
+export type PostPlatform = 'x' | 'instagram' | 'tiktok';
+export type ChatApp = 'whatsapp' | 'instagram' | 'x' | 'messages';
+
+export interface ChatMessage {
+  id: string;
+  text: string;
+  /** True for a message from the phone's owner (on the right). */
+  mine: boolean;
+  /** Shown as typed, e.g. "9:41 PM"; empty hides it. */
+  time: string;
+}
+
+/** A made-up chat, drawn as the chat screen of an app. */
+export interface PostChat {
+  app: ChatApp;
+  /** Under the name, e.g. "online"; empty hides it. */
+  status: string;
+  /** Above the first message, e.g. "Today"; empty hides it. */
+  day: string;
+  /** The last message of the owner's has been read (blue ticks, "Seen"). */
+  seen: boolean;
+  /**
+   * In videos, messages pop up one after another, this many seconds apart. Missing or
+   * null: all there from the start.
+   */
+  popUp?: number | null;
+  messages: ChatMessage[];
+}
 
 /** A post quoted inside a post card, drawn as a smaller box under it. */
 export interface PostQuote {
@@ -587,6 +649,15 @@ export interface PostElement extends ElementBase {
   replies: string;
   reposts: string;
   likes: string;
+  /** Missing in older designs: X. */
+  platform?: PostPlatform;
+  /** How many saved it (TikTok only). */
+  saves?: string;
+  /**
+   * Set for a chat instead of a post: the name, picture, check mark and look are the
+   * card's own, the rest of the post isn't shown.
+   */
+  chat?: PostChat | null;
   theme: PostTheme;
   /** Card width in design units; the height follows the content. */
   width: number;
@@ -618,10 +689,125 @@ export interface ShapeElement extends ElementBase {
   /** Box corners: 0 = square, 1 = as round as the box allows. */
   roundness: number;
   dashed: boolean;
+  /**
+   * A progress bar (a box): `color` fills it from the left as the video plays, over
+   * `fill` (the track). Missing or false = an ordinary box.
+   */
+  progress?: boolean;
+}
+
+/** A clip or picture shown on a screen. */
+export interface ScreenMedia extends PostClip {
+  kind: 'video' | 'image';
+}
+
+/** A device drawn around a screen, or 'none' for a bare screen (one in the picture). */
+export type DeviceKind =
+  | 'none'
+  | 'tv'
+  | 'crt'
+  | 'monitor'
+  | 'laptop'
+  | 'tablet'
+  | 'phone'
+  | 'phone-wide';
+
+/** How a reaction looks: a face-cam in a circle or rounded box, or the character cut out. */
+export type ReactionKind = 'circle' | 'rounded' | 'cutout';
+
+export interface ReactionLook {
+  kind: ReactionKind;
+  /** Face-cam border in design units (0 = none). */
+  borderWidth: number;
+  borderColor: string;
+}
+
+/**
+ * Where the character is in each frame of a clip (or in a picture), found once by the
+ * cut-out model: one picture holding every frame's mask side by side (white, see-through
+ * where there's no character), in rows of `cols`.
+ */
+export interface ScreenMask {
+  src: string;
+  file: Blob;
+  /** Masks per second of the clip (0 for a picture: one mask). */
+  fps: number;
+  count: number;
+  cols: number;
+  /** Size of one mask in the picture, in pixels. */
+  width: number;
+  height: number;
+}
+
+/** A point in design units. */
+export interface DesignPoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * A clip or picture pinned onto a screen (a TV, phone or monitor in the picture or video
+ * behind it), stretched in perspective so it sits on that screen.
+ */
+export interface ScreenElement extends ElementBase {
+  type: 'screen';
+  /** Null until a clip or picture is added (an empty screen shows only in the editor). */
+  media: ScreenMedia | null;
+  /**
+   * The screen's corners: top left, top right, bottom right, bottom left, in design units
+   * from the anchor (x, y), which is always the middle of their bounding box.
+   */
+  corners: [DesignPoint, DesignPoint, DesignPoint, DesignPoint];
+  /** 'cover' keeps the clip's shape and cuts off what doesn't fit; 'fill' stretches it. */
+  fit: 'cover' | 'fill';
+  /** Seconds into the clip where it starts when the screen appears (to carry on a clip). */
+  clipStart: number;
+  /** A soft light reflection across the screen, 0 = none, up to 1. */
+  glare: number;
+  /** Light from the screen spilling around it, 0 = none, up to 1. */
+  glow: number;
+  /**
+   * A device drawn around the clip (its corners are then the device's, and the clip plays
+   * in its screen), or 'none' to put the clip on a screen in the picture.
+   */
+  device: DeviceKind;
+  /** The device's body color. */
+  deviceColor: string;
+  /** A soft shadow under the whole thing, so it stands out from the background. 0 = none, up to 1. */
+  shadow: number;
+  /**
+   * Set for a reaction (a GIF, clip or picture of someone reacting, put next to or in front
+   * of the clip): its look. It's resized like a picture, not pinned by its corners.
+   */
+  reaction?: ReactionLook | null;
+  /**
+   * The character's outline in every frame, for a cut-out reaction; for a scene, the
+   * outline of what stays in front of the clip (the character in the scene picture).
+   */
+  mask?: ScreenMask | null;
+  /**
+   * Set for a scene with a window: a picture (a room, someone watching the sky…) with the
+   * clip playing in its window (the corners) and, once cut out, its character in front.
+   */
+  scene?: ScreenScene | null;
+}
+
+/** The picture of a scene with a window, centred on the screen's anchor. */
+export interface ScreenScene {
+  picture: PostPicture;
+  /** Its size in design units. */
+  width: number;
+  height: number;
 }
 
 export type CanvasElement =
-  TextElement | StickerElement | BadgeElement | MangaElement | PostElement | ShapeElement;
+  | TextElement
+  | StickerElement
+  | BadgeElement
+  | MangaElement
+  | PostElement
+  | ShapeElement
+  | ScreenElement;
 export type ElementType = CanvasElement['type'];
 
 /**

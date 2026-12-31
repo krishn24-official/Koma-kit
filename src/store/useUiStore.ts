@@ -139,6 +139,8 @@ interface UiStore {
   qrPoster: boolean;
   /** Release countdown poster dialog. */
   countdown: boolean;
+  /** Thumbnail maker dialog. */
+  thumbnail: boolean;
   /** Versus poster dialog. */
   versus: boolean;
   /** A 9:16 WhatsApp Status from photos and music. */
@@ -195,6 +197,7 @@ interface UiStore {
   setStickerMaker: (open: boolean, source?: Blob | null) => void;
   setPhotoPdf: (open: boolean) => void;
   setQrPoster: (open: boolean) => void;
+  setThumbnail: (open: boolean) => void;
   setCountdown: (open: boolean) => void;
   setVersus: (open: boolean) => void;
   setStatusMaker: (open: boolean) => void;
@@ -267,6 +270,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   photoPdf: false,
   qrPoster: false,
   countdown: false,
+  thumbnail: false,
   versus: false,
   statusMaker: false,
   xPost: false,
@@ -313,6 +317,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   setPhotoPdf: (photoPdf) => set({ photoPdf }),
   setQrPoster: (qrPoster) => set({ qrPoster }),
   setCountdown: (countdown) => set({ countdown }),
+  setThumbnail: (thumbnail) => set({ thumbnail }),
   setVersus: (versus) => set({ versus }),
   setStatusMaker: (statusMaker) => set({ statusMaker }),
   setXPost: (xPost, link = '') => set({ xPost, xPostLink: link }),

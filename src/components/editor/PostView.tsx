@@ -12,6 +12,7 @@ import {
   postText,
   type PostLayout,
   type PostPictureKey,
+  type StyledLayout,
 } from '@/utils/post';
 import { postClipTiming } from '@/utils/timeline';
 
@@ -59,11 +60,14 @@ function PostClipView({
   clip,
   rect,
   unit,
+  outline,
 }: {
   post: PostElement;
   clip: PostClip;
   rect: NonNullable<PostLayout['media']>;
   unit: number;
+  /** The thin line around the picture (X only). */
+  outline: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const timing = postClipTiming(post)!;
@@ -93,15 +97,52 @@ function PostClipView({
         style={box}
       />
       {/* The thin outline the download draws around the picture. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute"
-        style={{
-          ...box,
-          border: `${Math.max(0.5, 0.05 * post.fontSize * unit)}px solid ${POST_THEMES[post.theme].line}`,
-        }}
-      />
+      {outline && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute"
+          style={{
+            ...box,
+            border: `${Math.max(0.5, 0.05 * post.fontSize * unit)}px solid ${POST_THEMES[post.theme].line}`,
+          }}
+        />
+      )}
     </>
+  );
+}
+
+/** What a style draws over the picture (TikTok's names and buttons), over the clip. */
+function OverClip({
+  layout,
+  unit,
+  ratio,
+  avatar,
+}: {
+  layout: StyledLayout;
+  unit: number;
+  ratio: number;
+  avatar: HTMLImageElement | null;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const width = layout.width * unit;
+  const height = layout.height * unit;
+  useLayoutEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    canvas.width = Math.max(1, Math.round(width * ratio));
+    canvas.height = Math.max(1, Math.round(height * ratio));
+    ctx.scale(ratio * unit, ratio * unit);
+    ctx.imageSmoothingQuality = 'high';
+    layout.paintOver?.(ctx, { avatar });
+  }, [layout, unit, ratio, avatar, width, height]);
+  return (
+    <canvas
+      ref={ref}
+      aria-hidden
+      className="pointer-events-none absolute inset-0 block"
+      style={{ width, height }}
+    />
   );
 }
 
@@ -109,7 +150,16 @@ function PostClipView({
  * A post card on screen: drawn on a canvas with the same code as the download, so line
  * breaks, sizes and colors match exactly.
  */
-export function PostContent({ post, unit }: { post: PostElement; unit: number }) {
+export function PostContent({
+  post,
+  unit,
+  now = null,
+}: {
+  post: PostElement;
+  unit: number;
+  /** Seconds since a chat whose messages pop up appeared; null shows all of it. */
+  now?: number | null;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const fonts = useFontsVersion(postText(post));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-measure when fonts load
@@ -149,6 +199,7 @@ export function PostContent({ post, unit }: { post: PostElement; unit: number })
       postImagesFrom((key) => loaded[key]),
       layout,
       ratio,
+      now,
     );
   }, [
     post,
@@ -165,13 +216,14 @@ export function PostContent({ post, unit }: { post: PostElement; unit: number })
     height,
     margin,
     ratio,
+    now,
   ]);
 
   return (
     <div className="relative" style={{ width, height }}>
       <canvas
         ref={ref}
-        aria-label={`Post by ${post.name}: ${post.text}`}
+        aria-label={post.chat ? `Chat with ${post.name}` : `Post by ${post.name}: ${post.text}`}
         role="img"
         className="pointer-events-none absolute block"
         style={{
@@ -182,7 +234,16 @@ export function PostContent({ post, unit }: { post: PostElement; unit: number })
         }}
       />
       {post.clip && layout.media && (
-        <PostClipView post={post} clip={post.clip} rect={layout.media} unit={unit} />
+        <PostClipView
+          post={post}
+          clip={post.clip}
+          rect={layout.media}
+          unit={unit}
+          outline={!('paint' in layout)}
+        />
+      )}
+      {post.clip && 'paint' in layout && layout.paintOver && (
+        <OverClip layout={layout} unit={unit} ratio={ratio} avatar={avatar} />
       )}
     </div>
   );

@@ -10,7 +10,7 @@ import { DESIGN_WIDTH } from '@/constants/canvasSizes';
 import type { EditorState, TemplateDesign } from '@/store/useEditorStore';
 import type { CanvasElement, CellMedia, CanvasStyle } from '@/types';
 import { requestPersistence, runDb } from './db';
-import { createEffects, createPost, createSticker } from '@/constants/elements';
+import { createEffects, createPost, createScreen, createSticker } from '@/constants/elements';
 import { canvasToBlob } from './download';
 import { createId } from './id';
 import { resolveLayout } from './layoutTree';
@@ -45,6 +45,14 @@ const stripElement = (el: CanvasElement): CanvasElement => {
   if (el.type === 'sticker' && el.src) return { ...el, src: el.file ? '' : null };
   if (el.type === 'post') {
     return { ...mapPostPictures(el, (p) => ({ ...p, src: '' })), clip: stripPicture(el.clip) };
+  }
+  if (el.type === 'screen') {
+    return {
+      ...el,
+      media: stripPicture(el.media),
+      mask: stripPicture(el.mask ?? null),
+      scene: el.scene ? { ...el.scene, picture: { ...el.scene.picture, src: '' } } : null,
+    };
   }
   return el;
 };
@@ -98,6 +106,20 @@ export function restoreDesign({ voiceNote, ...design }: TemplateDesign): Templat
         return {
           ...mapPostPictures({ ...createPost(), ...copy }, (p) => ({ ...p, src: url(p.file) })),
           clip: copy.clip ? { ...copy.clip, src: url(copy.clip.file) } : null,
+        };
+      }
+      if (copy.type === 'screen') {
+        return {
+          ...createScreen(),
+          ...copy,
+          media: copy.media ? { ...copy.media, src: url(copy.media.file) } : null,
+          mask: copy.mask ? { ...copy.mask, src: url(copy.mask.file) } : null,
+          scene: copy.scene
+            ? {
+                ...copy.scene,
+                picture: { ...copy.scene.picture, src: url(copy.scene.picture.file) },
+              }
+            : null,
         };
       }
       return copy;

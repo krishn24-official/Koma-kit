@@ -37,11 +37,10 @@ export const cutoutModelId = (kind: CutoutKind): DeviceModelId =>
  * downloading it. False if they said no.
  */
 export async function askModel(id: DeviceModelId, options: ModelAskOptions = {}): Promise<boolean> {
-  const { DEVICE_MODELS } = await import('@/utils/deviceStorage');
-  const { isModelSaved } = await import('@/utils/modelDownload');
+  const { DEVICE_MODELS, isDeviceModelSaved } = await import('@/utils/deviceStorage');
   const model = DEVICE_MODELS.find((m) => m.id === id);
   if (!model) return true;
-  if (await isModelSaved(model.url, model.cache)) return true;
+  if (await isDeviceModelSaved(model)) return true;
   // Only one question at a time: an older one still open counts as "no".
   pending?.(false);
   return new Promise<boolean>((resolve) => {

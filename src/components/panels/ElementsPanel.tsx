@@ -19,6 +19,7 @@ import {
   Triangle,
   Type,
   type LucideIcon,
+  MonitorPlay,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -37,11 +38,16 @@ import { cn } from '@/utils/cn';
 import { isCharacter, MAX_CHARACTERS, setCharacterCount } from '@/utils/characterSlots';
 import { describeElement } from '@/utils/elements';
 import { ElementEditor } from './ElementEditor';
+import { HookSection } from './HookSection';
+import { ReframeSection } from './ReframeSection';
+import { CaptionsSection } from './CaptionsSection';
+import { SilencesSection } from './SilencesSection';
 import { SubtitlesSection } from './SubtitlesSection';
 import { ImagesSection } from './ImagesSection';
 import { TimedImageDialog } from './TimedImageDialog';
 import { MangaAddButtons } from './MangaSection';
 import { PostAddButton } from './PostSection';
+import { ScreenAddButton } from './ScreenSection';
 import { ShapeAddButtons } from './ShapeSection';
 import { BuildUpSection } from './BuildUpSection';
 import { SoundSection } from './SoundSection';
@@ -55,6 +61,7 @@ const TYPE_ICON: Record<ElementType, LucideIcon> = {
   manga: MessageCircle,
   post: MessageSquareQuote,
   shape: MoveUpRight,
+  screen: MonitorPlay,
 };
 
 /** Everything that can be added to a design, and the settings of the picked piece. */
@@ -201,13 +208,32 @@ export function ElementsPanel() {
         <MangaAddButtons />
       </PanelSection>
 
-      <PanelSection title="Post from X">
+      <PanelSection title="Posts & chats">
         <div className="-mt-2">
           <PostAddButton />
         </div>
       </PanelSection>
 
+      <PanelSection title="Auto captions" section="captions">
+        <CaptionsSection />
+      </PanelSection>
+
+      <PanelSection title="Auto-reframe" section="reframe">
+        <ReframeSection />
+      </PanelSection>
+
+      <PanelSection title="Hook & progress bar" section="hook">
+        <HookSection />
+      </PanelSection>
+
+      <PanelSection title="Remove silences" section="silences">
+        <SilencesSection />
+      </PanelSection>
+
       <PanelSection title="For videos" section="for-videos">
+        <div className="mb-2">
+          <ScreenAddButton />
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <Button
             size="sm"

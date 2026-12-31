@@ -12,7 +12,7 @@ import { canReadClipboardText, fillPostDesign, type PostShape } from '@/store/po
 import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
 import type { PostElement } from '@/types';
-import { findPostLink, importPost } from '@/utils/postImport';
+import { findPostLink, importPost, lookUpPost } from '@/utils/postImport';
 
 /**
  * "Video from an X post": paste a post's link (or share it from the X app), pick a shape,
@@ -30,6 +30,8 @@ export function XPostDialog() {
   const [headline, setHeadline] = useState('');
   const [blurBackground, setBlurBackground] = useState(true);
   const [busy, setBusy] = useState(false);
+  /** How much of the post's video has come, in percent; null before it starts. */
+  const [percent, setPercent] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [canPaste] = useState(canReadClipboardText);
   const [started, setStarted] = useState(designStarted);
@@ -44,6 +46,13 @@ export function XPostDialog() {
       setError(null);
     }
   }, [open, sharedLink]);
+
+  // Looked up as soon as the link is there, so "Make it" only waits for the video.
+  useEffect(() => {
+    if (!open || !found) return;
+    const timer = setTimeout(() => void lookUpPost(found).catch(() => undefined), 300);
+    return () => clearTimeout(timer);
+  }, [open, found]);
 
   const paste = async () => {
     try {
@@ -61,10 +70,13 @@ export function XPostDialog() {
   const run = async (putIn: (patch: Partial<PostElement>) => void) => {
     if (!found || busy) return;
     setBusy(true);
+    setPercent(null);
     setError(null);
     try {
       // Imported first: a wrong link or a missing post keeps the current design.
-      const { patch, warning } = await importPost(found);
+      const { patch, warning } = await importPost(found, (fraction) =>
+        setPercent(Math.floor(fraction * 100)),
+      );
       putIn(patch);
       if (!useUiStore.getState().xPost) {
         useUiStore
@@ -121,7 +133,11 @@ export function XPostDialog() {
             disabled={!found || busy}
             onClick={() => void make()}
           >
-            {busy ? t('Getting the post…') : t('Make it')}
+            {!busy
+              ? t('Make it')
+              : percent === null
+                ? t('Getting the post…')
+                : t('Getting the video… {p}%', { p: percent })}
           </Button>
           {started && (
             <Button

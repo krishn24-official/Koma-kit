@@ -3,6 +3,7 @@ import {
   Download,
   ImagePlus,
   MessageSquareQuote,
+  MessagesSquare,
   Plus,
   Quote,
   Trash2,
@@ -16,11 +17,18 @@ import { PanelSection } from '@/components/ui/PanelSection';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Slider } from '@/components/ui/Slider';
 import { Toggle } from '@/components/ui/Toggle';
-import { createPost } from '@/constants/elements';
+import { createChat, createPost } from '@/constants/elements';
 import { canReadClipboardText, pastePostLink } from '@/store/postActions';
 import { useEditorStore } from '@/store/useEditorStore';
 import { useUiStore } from '@/store/useUiStore';
-import type { PostElement, PostPicture, PostQuote, PostTheme, PostVerified } from '@/types';
+import type {
+  PostElement,
+  PostPicture,
+  PostPlatform,
+  PostQuote,
+  PostTheme,
+  PostVerified,
+} from '@/types';
 import { MAX_POST_PHOTOS } from '@/utils/post';
 import { isVideoFile } from '@/utils/media';
 import { clipFromBlob, importPost, pictureFromBlob } from '@/utils/postImport';
@@ -33,8 +41,53 @@ const THEMES = [
   { value: 'dim', label: 'Dim' },
   { value: 'dark', label: 'Dark' },
 ] as const satisfies ReadonlyArray<{ value: PostTheme; label: string }>;
+export const LIGHT_DARK = THEMES.filter((theme) => theme.value !== 'dim');
 
-const BADGES = [
+const PLATFORMS = [
+  { value: 'x', label: 'X' },
+  { value: 'instagram', label: 'Instagram' },
+  { value: 'tiktok', label: 'TikTok' },
+] as const satisfies ReadonlyArray<{ value: PostPlatform; label: string }>;
+
+/** What each platform calls the counts it shows. */
+const COUNTS: Record<
+  PostPlatform,
+  { title: string; fields: ReadonlyArray<['replies' | 'reposts' | 'likes' | 'saves', string]> }
+> = {
+  x: {
+    title: 'Replies, reposts and likes',
+    fields: [
+      ['replies', 'Replies'],
+      ['reposts', 'Reposts'],
+      ['likes', 'Likes'],
+    ],
+  },
+  instagram: {
+    title: 'Buttons and counts',
+    fields: [
+      ['likes', 'Likes'],
+      ['replies', 'Comments'],
+      ['reposts', 'Shares'],
+    ],
+  },
+  tiktok: {
+    title: 'Buttons and counts',
+    fields: [
+      ['likes', 'Likes'],
+      ['replies', 'Comments'],
+      ['saves', 'Saves'],
+      ['reposts', 'Shares'],
+    ],
+  },
+};
+
+const DATE_HINT: Record<PostPlatform, string> = {
+  x: '10:14 AM · Mar 22, 2026',
+  instagram: '2 hours ago',
+  tiktok: '2h ago',
+};
+
+export const BADGES = [
   { value: 'none', label: 'None' },
   { value: 'blue', label: 'Blue' },
   { value: 'gold', label: 'Gold' },
@@ -44,8 +97,8 @@ const BADGES = [
 const showError = (message: string) => useUiStore.getState().showToast(message, 'error');
 
 /**
- * "Post card" in the Add section: an empty card to type in, and "Paste link", which
- * makes a filled-in card from a post link copied in the X app.
+ * "Post card" in the Add section: an empty card to type in, "Paste link", which makes a
+ * filled-in card from a post link copied in the X app, and "Chat", a made-up chat.
  */
 export function PostAddButton() {
   const addElement = useEditorStore((s) => s.addElement);
@@ -56,7 +109,7 @@ export function PostAddButton() {
         size="sm"
         fullWidth
         icon={<MessageSquareQuote />}
-        title="A post on X: import it from its link, or type it in"
+        title="A post on X, Instagram or TikTok: type it in, or import one from X"
         onClick={() => addElement(createPost())}
       >
         Post card
@@ -72,12 +125,23 @@ export function PostAddButton() {
           Paste link
         </Button>
       )}
+      <div className={canPaste ? 'col-span-2' : 'mt-2'}>
+        <Button
+          size="sm"
+          fullWidth
+          icon={<MessagesSquare />}
+          title="A made-up chat: WhatsApp, Instagram, X or phone messages"
+          onClick={() => addElement(createChat())}
+        >
+          Chat
+        </Button>
+      </div>
     </div>
   );
 }
 
 /** Upload / replace / remove one of the card's pictures. */
-function PictureField({
+export function PictureField({
   label,
   picture,
   onChange,
@@ -372,11 +436,27 @@ function MediaField({ post, update }: { post: PostElement; update: Update }) {
 export function PostFields({ post, update }: { post: PostElement; update: Update }) {
   const [link, setLink] = useState(post.sourceUrl);
   const [importing, setImporting] = useState(false);
+  const [percent, setPercent] = useState<number | null>(null);
+  const platform = post.platform ?? 'x';
+  const counts = COUNTS[platform];
+
+  const setPlatform = (next: PostPlatform) => {
+    if (next === platform) return;
+    update({
+      platform: next,
+      // Instagram and TikTok always show their buttons, and have no "dim".
+      ...(next !== 'x' && platform === 'x' ? { showStats: true } : {}),
+      ...(next !== 'x' && post.theme === 'dim' ? { theme: 'dark' as const } : {}),
+    });
+  };
 
   const runImport = async () => {
     setImporting(true);
+    setPercent(null);
     try {
-      const { patch, warning } = await importPost(link);
+      const { patch, warning } = await importPost(link, (fraction) =>
+        setPercent(Math.floor(fraction * 100)),
+      );
       // A new import replaces the picture or clip of the previous one.
       update({ media: null, clip: null, ...patch });
       if (warning) useUiStore.getState().showToast(warning, 'info');
@@ -394,38 +474,58 @@ export function PostFields({ post, update }: { post: PostElement; update: Update
 
   return (
     <>
-      <PanelSection title="Import from X">
-        <form
-          className="space-y-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (link.trim()) void runImport();
-          }}
-        >
-          <TextInput
-            type="url"
-            inputMode="url"
-            aria-label="Link to a post on X"
-            placeholder="Paste a link: x.com/…/status/…"
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-          />
-          <Button
-            type="submit"
-            fullWidth
-            variant="primary"
-            icon={<Download />}
-            disabled={!link.trim() || importing}
-            loading={importing}
-          >
-            {importing ? 'Importing…' : 'Import post'}
-          </Button>
-          <p className="text-xs text-neutral-400">
-            Fills in the name, profile picture, text, picture or video, date, views, replies,
-            reposts and likes. Any of them can be changed below.
+      <PanelSection title="Style">
+        <SegmentedControl
+          ariaLabel="Post style"
+          options={PLATFORMS}
+          value={platform}
+          onChange={setPlatform}
+        />
+        {platform !== 'x' && (
+          <p className="mt-2 text-xs text-neutral-400">
+            Add your own saved video or picture below, and type in the name and caption.
           </p>
-        </form>
+        )}
       </PanelSection>
+
+      {platform === 'x' && (
+        <PanelSection title="Import from X">
+          <form
+            className="space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (link.trim()) void runImport();
+            }}
+          >
+            <TextInput
+              type="url"
+              inputMode="url"
+              aria-label="Link to a post on X"
+              placeholder="Paste a link: x.com/…/status/…"
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+            />
+            <Button
+              type="submit"
+              fullWidth
+              variant="primary"
+              icon={<Download />}
+              disabled={!link.trim() || importing}
+              loading={importing}
+            >
+              {!importing
+                ? 'Import post'
+                : percent === null
+                  ? 'Importing…'
+                  : `Getting the video… ${percent}%`}
+            </Button>
+            <p className="text-xs text-neutral-400">
+              Fills in the name, profile picture, text, picture or video, date, views, replies,
+              reposts and likes. Any of them can be changed below.
+            </p>
+          </form>
+        </PanelSection>
+      )}
 
       <PanelSection title="Post">
         <div className="space-y-4">
@@ -474,46 +574,48 @@ export function PostFields({ post, update }: { post: PostElement; update: Update
             onChange={(avatar) => update({ avatar })}
           />
           <MediaField post={post} update={update} />
-          {post.media && !post.clip && <MorePhotosField post={post} update={update} />}
+          {platform !== 'tiktok' && post.media && !post.clip && (
+            <MorePhotosField post={post} update={update} />
+          )}
           <Field label="Date">
             {(id) => (
               <TextInput
                 id={id}
                 value={post.date}
-                placeholder="10:14 AM · Mar 22, 2026"
+                placeholder={DATE_HINT[platform]}
                 onChange={(e) => update({ date: e.target.value })}
               />
             )}
           </Field>
-          <Field label="Views">
-            {(id) => (
-              <TextInput
-                id={id}
-                value={post.views}
-                placeholder="e.g. 1.2M (empty = hidden)"
-                onChange={(e) => update({ views: e.target.value })}
-              />
-            )}
-          </Field>
+          {platform === 'x' && (
+            <Field label="Views">
+              {(id) => (
+                <TextInput
+                  id={id}
+                  value={post.views}
+                  placeholder="e.g. 1.2M (empty = hidden)"
+                  onChange={(e) => update({ views: e.target.value })}
+                />
+              )}
+            </Field>
+          )}
           <Toggle
-            label="Replies, reposts and likes"
+            label={counts.title}
             checked={post.showStats}
             onChange={(showStats) => update({ showStats })}
           />
           {post.showStats && (
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  ['replies', 'Replies'],
-                  ['reposts', 'Reposts'],
-                  ['likes', 'Likes'],
-                ] as const
-              ).map(([key, label]) => (
+            <div
+              className={
+                platform === 'tiktok' ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-3 gap-2'
+              }
+            >
+              {counts.fields.map(([key, label]) => (
                 <Field key={key} label={label}>
                   {(id) => (
                     <TextInput
                       id={id}
-                      value={post[key]}
+                      value={post[key] ?? ''}
                       placeholder="0"
                       onChange={(e) => update({ [key]: e.target.value })}
                     />
@@ -525,51 +627,73 @@ export function PostFields({ post, update }: { post: PostElement; update: Update
         </div>
       </PanelSection>
 
-      <QuoteSection post={post} update={update} />
+      {platform === 'x' && <QuoteSection post={post} update={update} />}
 
-      <PanelSection title="Look">
-        <div className="space-y-4">
+      <LookSection
+        post={post}
+        update={update}
+        themes={platform === 'x' ? THEMES : platform === 'instagram' ? LIGHT_DARK : null}
+      />
+    </>
+  );
+}
+
+/** Colors, size, corners and shadow of a post or chat card. */
+export function LookSection({
+  post,
+  update,
+  themes,
+}: {
+  post: PostElement;
+  update: Update;
+  /** Null when the style has only one look. */
+  themes: ReadonlyArray<{ value: PostTheme; label: string }> | null;
+}) {
+  return (
+    <PanelSection title="Look">
+      <div className="space-y-4">
+        {themes && (
           <SegmentedControl
             ariaLabel="Card color"
-            options={THEMES}
+            options={themes}
             value={post.theme}
             onChange={(theme) => update({ theme })}
           />
-          <Slider
-            label="Width"
-            min={200}
-            max={2700}
-            value={post.width}
-            onChange={(width) => update({ width })}
-            formatValue={(v) => String(Math.round(v))}
-          />
-          <Slider
-            label="Text size"
-            min={12}
-            max={140}
-            value={post.fontSize}
-            onChange={(fontSize) => update({ fontSize })}
-            formatValue={(v) => String(Math.round(v))}
-          />
-          <Slider
-            label="Corner roundness"
-            min={0}
-            max={120}
-            value={post.radius}
-            onChange={(radius) => update({ radius })}
-            formatValue={(v) => String(Math.round(v))}
-          />
-          <Slider
-            label="Shadow"
-            min={0}
-            max={1}
-            step={0.05}
-            value={post.shadow}
-            onChange={(shadow) => update({ shadow })}
-            formatValue={(v) => `${Math.round(v * 100)}%`}
-          />
-        </div>
-      </PanelSection>
-    </>
+        )}
+        <Slider
+          label="Width"
+          min={200}
+          max={2700}
+          value={post.width}
+          onChange={(width) => update({ width })}
+          formatValue={(v) => String(Math.round(v))}
+        />
+        <Slider
+          label="Text size"
+          min={12}
+          max={140}
+          value={post.fontSize}
+          onChange={(fontSize) => update({ fontSize })}
+          formatValue={(v) => String(Math.round(v))}
+        />
+        <Slider
+          label="Corner roundness"
+          min={0}
+          max={120}
+          value={post.radius}
+          onChange={(radius) => update({ radius })}
+          formatValue={(v) => String(Math.round(v))}
+        />
+        <Slider
+          label="Shadow"
+          min={0}
+          max={1}
+          step={0.05}
+          value={post.shadow}
+          onChange={(shadow) => update({ shadow })}
+          formatValue={(v) => `${Math.round(v * 100)}%`}
+        />
+      </div>
+    </PanelSection>
   );
 }

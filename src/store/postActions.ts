@@ -112,8 +112,15 @@ async function addPost(link: string): Promise<void> {
   importing = true;
   ui.showToast('Importing post…', 'info');
   try {
+    let told = -1;
     // Imported first, so the card appears filled in rather than as a placeholder.
-    const { patch, warning } = await importPost(link);
+    const { patch, warning } = await importPost(link, (fraction) => {
+      // A message every quarter, so a long clip doesn't look stuck.
+      const now = Math.floor(fraction * 4) * 25;
+      if (now === told || now >= 100) return;
+      told = now;
+      ui.showToast(`Getting the video… ${now}%`, 'info');
+    });
     useEditorStore.getState().addElement(createPost(patch));
     useUiStore.setState({ activePanel: 'elements' });
     ui.showToast(

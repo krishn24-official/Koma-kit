@@ -6,35 +6,30 @@
  * Line breaks are worked out once, in design units, so the preview and a download at
  * any size break the lines in the same places.
  */
-import type { PostElement, PostPicture, PostTheme, PostVerified } from '@/types';
-import { sourceSize } from './media';
+import type { PostElement, PostPicture } from '@/types';
+import { chatLayout, chatText } from './chatCard';
+import { instagramLayout, tiktokLayout } from './postPlatforms';
+import {
+  type Box,
+  cssFont,
+  type Ctx,
+  drawAvatar,
+  drawBadge,
+  drawIcon,
+  drawPicture,
+  fit,
+  type IconName,
+  measurer,
+  type Point,
+  POST_THEMES,
+  type PostColors,
+  roundRectPath,
+  type Run,
+  VERIFIED_COLORS,
+  wrapText,
+} from './postKit';
 
-export interface PostColors {
-  bg: string;
-  text: string;
-  muted: string;
-  line: string;
-  link: string;
-}
-
-export const POST_THEMES: Record<PostTheme, PostColors> = {
-  light: { bg: '#ffffff', text: '#0f1419', muted: '#536471', line: '#cfd9de', link: '#1d9bf0' },
-  dim: { bg: '#15202b', text: '#f7f9f9', muted: '#8b98a5', line: '#38444d', link: '#1d9bf0' },
-  dark: { bg: '#000000', text: '#e7e9ea', muted: '#71767b', line: '#2f3336', link: '#1d9bf0' },
-};
-
-export const VERIFIED_COLORS: Record<Exclude<PostVerified, 'none'>, string> = {
-  blue: '#1d9bf0',
-  gold: '#e2b719',
-  gray: '#829aab',
-};
-
-const FAMILY =
-  '"Inter", system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-const cssFont = (weight: number, size: number) => `${weight} ${size}px ${FAMILY}`;
-
-/** The fonts a post uses (to load before measuring or exporting). */
-export const POST_FONTS = [cssFont(400, 64), cssFont(700, 64)];
+export { POST_FONTS, POST_THEMES } from './postKit';
 
 /** All the text a post shows (so fonts load the letters it needs). */
 export const postText = (post: PostElement): string =>
@@ -51,6 +46,8 @@ export const postText = (post: PostElement): string =>
     post.quote?.handle ?? '',
     post.quote?.text ?? '',
     post.quote?.date ?? '',
+    post.saves ?? '',
+    chatText(post),
   ].join(' ');
 
 /** Most pictures a post shows together (X's limit). */
@@ -94,25 +91,6 @@ export function mapPostPictures(
 }
 
 // ─── Layout ─────────────────────────────────────────────────────────────────
-
-interface Run {
-  text: string;
-  /** From the line's start. */
-  x: number;
-  link: boolean;
-}
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 export interface QuoteLayout extends Box {
   r: number;
@@ -167,6 +145,25 @@ export function photoTiles(
   ];
 }
 
+/** A look with its own drawing (Instagram, TikTok, chats). */
+export interface StyledLayout {
+  width: number;
+  height: number;
+  media: PostLayout['media'];
+  bg: string;
+  /** Around the card; null for none. */
+  edge: string | null;
+  /** Draws what's inside the card (cut to its shape), from its top left corner. */
+  /**
+   * `now`: seconds since the card appeared, for messages popping up; null for all of it.
+   */
+  paint: (ctx: Ctx, images: PostImages, now: number | null) => void;
+  /** Draws what goes over the picture; on screen, over the playing clip. */
+  paintOver?: (ctx: Ctx, images: PostImages) => void;
+}
+
+export type AnyPostLayout = PostLayout | StyledLayout;
+
 export interface PostLayout {
   width: number;
   height: number;
@@ -194,91 +191,15 @@ export interface PostLayout {
   stats: { lineY: number; y: number; size: number } | null;
 }
 
-let measureCtx: CanvasRenderingContext2D | null = null;
-function measurer(): CanvasRenderingContext2D {
-  measureCtx ??= document.createElement('canvas').getContext('2d')!;
-  return measureCtx;
-}
-
-/** Splits text into user-perceived characters (keeps emoji whole). */
-function characters(text: string): string[] {
-  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
-    return [...new Intl.Segmenter().segment(text)].map((s) => s.segment);
-  }
-  return Array.from(text);
-}
-
-/** "#tag," → ["#tag", ","]: hashtags, mentions and links are blue, punctuation after isn't. */
-function splitWord(word: string): Array<{ text: string; link: boolean }> {
-  const tag = /^([#@＃][\p{L}\p{N}_]+)(.*)$/u.exec(word);
-  if (tag) {
-    return [{ text: tag[1]!, link: true }, ...(tag[2] ? [{ text: tag[2], link: false }] : [])];
-  }
-  if (/^(https?:\/\/|www\.)\S+/i.test(word)) return [{ text: word, link: true }];
-  return [{ text: word, link: false }];
-}
-
-/** Breaks the post text into lines no wider than `maxWidth`. */
-function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): Run[][] {
-  const lines: Run[][] = [];
-  for (const paragraph of text.split('\n')) {
-    let line: Run[] = [];
-    let x = 0;
-    let space = 0;
-    const newLine = () => {
-      lines.push(line);
-      line = [];
-      x = 0;
-      space = 0;
-    };
-    const place = (piece: string, link: boolean, width: number) => {
-      const last = line[line.length - 1];
-      // Same color as the previous piece and no gap: one run (keeps letter pairs kerned).
-      if (last && last.link === link && space === 0) last.text += piece;
-      else line.push({ text: piece, x: x + space, link });
-      x += space + width;
-      space = 0;
-    };
-
-    for (const token of paragraph.match(/\s+|\S+/g) ?? []) {
-      if (/^\s/.test(token)) {
-        if (line.length > 0) space += ctx.measureText(token).width;
-        continue;
-      }
-      const parts = splitWord(token);
-      const width = ctx.measureText(token).width;
-      if (line.length > 0 && x + space + width > maxWidth) newLine();
-      if (width <= maxWidth) {
-        for (const part of parts) place(part.text, part.link, ctx.measureText(part.text).width);
-        continue;
-      }
-      // A word longer than a whole line: break it anywhere.
-      for (const part of parts) {
-        for (const ch of characters(part.text)) {
-          const w = ctx.measureText(ch).width;
-          if (line.length > 0 && x + space + w > maxWidth) newLine();
-          place(ch, part.link, w);
-        }
-      }
-    }
-    lines.push(line);
-  }
-  // No empty lines at the end (or start) of the post.
-  while (lines.length > 0 && lines[lines.length - 1]!.length === 0) lines.pop();
-  while (lines.length > 0 && lines[0]!.length === 0) lines.shift();
-  return lines;
-}
-
-/** `text` shortened with "…" to fit `maxWidth`. */
-function fit(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  const chars = characters(text);
-  while (chars.length > 0 && ctx.measureText(chars.join('') + '…').width > maxWidth) chars.pop();
-  return chars.join('').trimEnd() + '…';
-}
-
 /** Where everything in the card goes, in design units. */
-export function postLayout(post: PostElement): PostLayout {
+export function postLayout(post: PostElement): AnyPostLayout {
+  if (post.chat) return chatLayout(post, post.chat);
+  if (post.platform === 'instagram') return instagramLayout(post);
+  if (post.platform === 'tiktok') return tiktokLayout(post);
+  return xLayout(post);
+}
+
+function xLayout(post: PostElement): PostLayout {
   const ctx = measurer();
   const F = post.fontSize;
   const W = post.width;
@@ -468,8 +389,8 @@ function quoteLayout(
  * The layout, worked out once per version of the card (a video export draws it on every
  * frame). Only for drawing after fonts have loaded, as exports do.
  */
-const layouts = new WeakMap<PostElement, PostLayout>();
-export function cachedPostLayout(post: PostElement): PostLayout {
+const layouts = new WeakMap<PostElement, AnyPostLayout>();
+export function cachedPostLayout(post: PostElement): AnyPostLayout {
   let layout = layouts.get(post);
   if (!layout) {
     layout = postLayout(post);
@@ -479,95 +400,6 @@ export function cachedPostLayout(post: PostElement): PostLayout {
 }
 
 // ─── Drawing ────────────────────────────────────────────────────────────────
-
-const ICONS = {
-  reply: ['M7.9 20A9 9 0 1 0 4 16.1L2 22Z'],
-  repost: [
-    'm2 9 3-3 3 3',
-    'M13 18H7a2 2 0 0 1-2-2V6',
-    'm22 15-3 3-3-3',
-    'M11 6h6a2 2 0 0 1 2 2v10',
-  ],
-  like: [
-    'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z',
-  ],
-  save: ['m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'],
-} as const;
-
-let iconPaths: Record<keyof typeof ICONS, Path2D[]> | null = null;
-const getIcons = () =>
-  (iconPaths ??= Object.fromEntries(
-    Object.entries(ICONS).map(([k, ds]) => [k, ds.map((d) => new Path2D(d))]),
-  ) as Record<keyof typeof ICONS, Path2D[]>);
-
-type Ctx = CanvasRenderingContext2D;
-
-function roundRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
-  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
-  ctx.closePath();
-}
-
-/** Draws `image` to cover the box (centred crop), like CSS object-fit: cover. */
-function drawCover(ctx: Ctx, image: CanvasImageSource, x: number, y: number, w: number, h: number) {
-  const { width: iw, height: ih } = sourceSize(image);
-  if (iw <= 0 || ih <= 0) return;
-  const k = Math.max(w / iw, h / ih);
-  const sw = w / k;
-  const sh = h / k;
-  ctx.drawImage(image, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
-}
-
-/** A round badge with wavy edges and a check mark. */
-function drawBadge(ctx: Ctx, cx: number, cy: number, size: number, color: string) {
-  const r = size / 2;
-  ctx.beginPath();
-  const steps = 96;
-  for (let i = 0; i <= steps; i++) {
-    const a = (i / steps) * Math.PI * 2;
-    const rr = r * (0.9 + 0.1 * Math.cos(a * 8));
-    const px = cx + Math.cos(a) * rr;
-    const py = cy + Math.sin(a) * rr;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(cx - 0.36 * r, cy + 0.02 * r);
-  ctx.lineTo(cx - 0.1 * r, cy + 0.28 * r);
-  ctx.lineTo(cx + 0.38 * r, cy - 0.24 * r);
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 0.19 * r;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-}
-
-function drawIcon(
-  ctx: Ctx,
-  name: keyof typeof ICONS,
-  x: number,
-  cy: number,
-  size: number,
-  color: string,
-) {
-  ctx.save();
-  ctx.translate(x, cy - size / 2);
-  ctx.scale(size / 24, size / 24);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const path of getIcons()[name]) ctx.stroke(path);
-  ctx.restore();
-}
 
 export interface PostImages {
   avatar?: CanvasImageSource | null;
@@ -592,44 +424,6 @@ export function postImagesFrom(
   };
 }
 
-/** A round profile picture, or the name's first letter on gray. */
-function drawAvatar(
-  ctx: Ctx,
-  image: CanvasImageSource | null | undefined,
-  name: string,
-  x: number,
-  y: number,
-  size: number,
-  c: PostColors,
-) {
-  const r = size / 2;
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(x + r, y + r, r, 0, Math.PI * 2);
-  ctx.clip();
-  if (image) {
-    drawCover(ctx, image, x, y, size, size);
-  } else {
-    ctx.fillStyle = c.muted;
-    ctx.fillRect(x, y, size, size);
-    ctx.fillStyle = c.bg;
-    ctx.font = cssFont(700, size * 0.45);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(characters(name.trim() || '?')[0]!.toUpperCase(), x + r, y + r);
-  }
-  ctx.restore();
-}
-
-/** A picture covering a box, or a gray box while it loads. */
-function drawPicture(ctx: Ctx, image: CanvasImageSource | null | undefined, b: Box, c: PostColors) {
-  if (image) drawCover(ctx, image, b.x, b.y, b.w, b.h);
-  else {
-    ctx.fillStyle = c.line;
-    ctx.fillRect(b.x, b.y, b.w, b.h);
-  }
-}
-
 /**
  * Draws the card centred on the current origin. `unit` is pixels per design unit.
  * Canvas doesn't scale shadows with the drawing, so a context that is already scaled
@@ -640,11 +434,16 @@ export function drawPost(
   post: PostElement,
   unit: number,
   images: PostImages,
-  layout: PostLayout = postLayout(post),
+  layout: AnyPostLayout = postLayout(post),
   pixelRatio = 1,
+  /** Seconds since the card appeared, in a video; null shows all of it. */
+  now: number | null = null,
 ): void {
   const c = POST_THEMES[post.theme];
   const L = layout;
+  const styled = 'paint' in L;
+  const bg = styled ? L.bg : c.bg;
+  const edge = styled ? L.edge : post.theme !== 'light' ? c.line : null;
   const F = post.fontSize;
 
   ctx.save();
@@ -658,18 +457,31 @@ export function drawPost(
     ctx.shadowColor = `rgba(0, 0, 0, ${0.45 * post.shadow})`;
     ctx.shadowBlur = 60 * post.shadow * unit * pixelRatio;
     ctx.shadowOffsetY = 14 * post.shadow * unit * pixelRatio;
-    ctx.fillStyle = c.bg;
+    ctx.fillStyle = bg;
     ctx.fill();
     ctx.restore();
   } else {
-    ctx.fillStyle = c.bg;
+    ctx.fillStyle = bg;
     ctx.fill();
   }
-  if (post.theme !== 'light') {
-    ctx.strokeStyle = c.line;
+  if (styled) {
+    ctx.save();
+    roundRectPath(ctx, 0, 0, L.width, L.height, post.radius);
+    ctx.clip();
+    L.paint(ctx, images, now);
+    L.paintOver?.(ctx, images);
+    ctx.restore();
+  }
+  if (edge) {
+    ctx.strokeStyle = edge;
     ctx.lineWidth = 0.05 * F;
     roundRectPath(ctx, 0, 0, L.width, L.height, post.radius);
     ctx.stroke();
+  }
+
+  if (styled) {
+    ctx.restore();
+    return;
   }
 
   // Profile picture (or the name's first letter).
@@ -749,7 +561,7 @@ export function drawPost(
     ctx.fillRect(L.pad, s.lineY, L.width - L.pad * 2, Math.max(0.04 * F, 1 / unit));
     const icon = 1.2 * F;
     const slot = (L.width - L.pad * 2 - icon) / 3.3;
-    const counts: Array<[keyof typeof ICONS, string]> = [
+    const counts: Array<[IconName, string]> = [
       ['reply', post.replies],
       ['repost', post.reposts],
       ['like', post.likes],

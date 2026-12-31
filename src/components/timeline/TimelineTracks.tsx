@@ -156,7 +156,7 @@ export function TimelineTracks({ duration }: { duration: number }) {
               const name =
                 el.type === 'sticker'
                   ? (el.file?.name ?? el.label)
-                  : el.type === 'shape'
+                  : el.type === 'shape' || el.type === 'screen'
                     ? describeElement(el)
                     : el.text.split(String.fromCharCode(10))[0] || 'Text';
               return (

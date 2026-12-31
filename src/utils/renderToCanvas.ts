@@ -11,7 +11,13 @@ import type {
   Sound,
 } from '@/types';
 import { drawBackground, drawBoxFade } from './background';
-import { drawElements, postImageKey } from './drawElements';
+import {
+  drawElements,
+  postImageKey,
+  sceneImageKey,
+  screenImageKey,
+  screenMaskKey,
+} from './drawElements';
 import { AT_REST, boxAppearance } from './elementTiming';
 import {
   clipToPolygon,
@@ -43,8 +49,10 @@ import {
   makeCanvas,
 } from './pictureEffects';
 import { strokeShapeBorder } from './stickerShape';
+import { transformAt } from './reframe';
 import { cellLayers, getTimelineDuration, getVideoLocalTime, postClipTiming } from './timeline';
 import { postPictures } from './post';
+import { screenClipTiming } from './screen';
 
 export interface TemplateSnapshot {
   layout: ResolvedLayout;
@@ -73,8 +81,9 @@ function drawMedia(
   rect: PixelRect,
   item: CellMedia,
   source: CanvasImageSource,
+  time: number,
 ): void {
-  const drawRect = getImageRect(getImageSize(item), rect, item.transform);
+  const drawRect = getImageRect(getImageSize(item), rect, transformAt(item, rect, time));
   // Source rectangle = the cropped part of the picture/frame.
   const src = sourceSize(source);
   const { crop } = item;
@@ -105,6 +114,7 @@ function drawBoxWithEffects(
   fade: BoxFade | undefined,
   effects: PictureEffects,
   unit: number,
+  time: number,
 ): void {
   const w = Math.max(1, Math.round(rect.width));
   const h = Math.max(1, Math.round(rect.height));
@@ -113,7 +123,7 @@ function drawBoxWithEffects(
   box.ctx.imageSmoothingEnabled = true;
   box.ctx.imageSmoothingQuality = 'high';
   box.ctx.clip(new Path2D(outline));
-  drawMedia(box.ctx, local, item, source);
+  drawMedia(box.ctx, local, item, source, time);
   if (hasAdjust(effects.adjust)) applyAdjust(box.ctx, w, h, effects.adjust, unit);
   if (fade) drawBoxFade(box.ctx, local, fade);
   if (hasFade(effects.fade)) applyFade(box.ctx, w, h, effects.fade);
@@ -155,6 +165,20 @@ export async function loadDrawAssets(snapshot: TemplateSnapshot): Promise<DrawAs
         return postPictures(el).map(([key, picture]) =>
           loadImage(picture.src).then((img) => [postImageKey(el.id, key), img] as const),
         );
+      }
+      if (el.type === 'screen') {
+        const loads = [];
+        if (el.media?.kind === 'image') {
+          loads.push(loadImage(el.media.src).then((img) => [screenImageKey(el.id), img] as const));
+        }
+        if ((el.reaction?.kind === 'cutout' || el.scene) && el.mask) {
+          loads.push(loadImage(el.mask.src).then((img) => [screenMaskKey(el.id), img] as const));
+        }
+        if (el.scene) {
+          const src = el.scene.picture.src;
+          loads.push(loadImage(src).then((img) => [sceneImageKey(el.id), img] as const));
+        }
+        return loads;
       }
       return [];
     }),
@@ -215,7 +239,7 @@ export function drawTemplate(
         ctx.translate(rect.x, rect.y);
         ctx.clip(new Path2D(outline));
         ctx.translate(-rect.x, -rect.y);
-        drawMedia(ctx, rect, under.item, underSource);
+        drawMedia(ctx, rect, under.item, underSource, time);
         ctx.restore();
       }
     }
@@ -249,13 +273,13 @@ export function drawTemplate(
       drawGlitchFringe(ctx, new Path2D(outline), rect, look.glitch ?? 0, unit);
     }
     if (item && source && effects && hasEffects(effects)) {
-      drawBoxWithEffects(ctx, rect, outline, item, source, fade, effects, unit);
+      drawBoxWithEffects(ctx, rect, outline, item, source, fade, effects, unit, time);
     } else {
       ctx.save();
       ctx.translate(rect.x, rect.y);
       ctx.clip(new Path2D(outline));
       ctx.translate(-rect.x, -rect.y);
-      if (item && source) drawMedia(ctx, rect, item, source);
+      if (item && source) drawMedia(ctx, rect, item, source, time);
       if (fade) drawBoxFade(ctx, rect, fade);
       ctx.restore();
     }
@@ -356,6 +380,15 @@ export async function renderRegions(
         const video = await loadVideoFrame(el.clip.src, getVideoLocalTime(timing, time));
         videos.push(video);
         clipFrames.set(postImageKey(el.id, 'media'), video);
+      }),
+      // Screens with a clip show its frame at `time` too.
+      ...snapshot.elements.map(async (el) => {
+        if (el.type !== 'screen' || el.hidden || !el.media) return;
+        const timing = screenClipTiming(el);
+        if (!timing) return;
+        const video = await loadVideoFrame(el.media.src, getVideoLocalTime(timing, time));
+        videos.push(video);
+        clipFrames.set(screenImageKey(el.id), video);
       }),
       ...active.map(async (item) => {
         if (item.kind === 'image') {

@@ -8,6 +8,7 @@ import type { CanvasElement, CellMedia, PosterFinish } from '@/types';
 import { layoutCurvedText, hasCurve } from './curvedText';
 import { hash01, type Appearance } from './elementTiming';
 import { anchorFraction, stickerHeight } from './elements';
+import { screenExtent } from './screen';
 import { cachedPostLayout } from './post';
 import { getBadgeRenderStyle, getTextRenderStyle } from './textStyle';
 
@@ -321,6 +322,10 @@ export function elementBox(ctx: Ctx, el: CanvasElement, unit: number): PixelBox 
       const w = el.width * unit;
       const h = stickerHeight(el) * unit;
       return { x: -w / 2, y: -h / 2, w, h };
+    }
+    case 'screen': {
+      const b = screenExtent(el);
+      return { x: b.left * unit, y: b.top * unit, w: b.width * unit, h: b.height * unit };
     }
     case 'post': {
       const layout = cachedPostLayout(el);

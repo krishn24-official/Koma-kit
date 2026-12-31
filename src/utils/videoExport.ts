@@ -15,7 +15,6 @@ import {
   AudioBufferSource,
   BlobSource,
   BufferTarget,
-  CanvasSink,
   CanvasSource,
   canEncodeVideo,
   getFirstEncodableAudioCodec,
@@ -26,10 +25,10 @@ import {
   QUALITY_HIGH,
   QUALITY_MEDIUM,
   type InputAudioTrack,
-  type WrappedCanvas,
 } from 'mediabunny';
 import type { PostElement, Sound } from '@/types';
-import { postImageKey } from './drawElements';
+import { postImageKey, screenImageKey } from './drawElements';
+import { hasScreenClip, screenBounds, screenClipTiming } from './screen';
 import { AUDIO_SAMPLE_RATE, decodeAudioFile } from './audio';
 import { GifEncoder } from './gifEncoder';
 import { loadImage } from './media';
@@ -47,6 +46,7 @@ import {
   postClipTiming,
   type Timing,
 } from './timeline';
+import { openFrames, type VideoFrame, type VideoFrames } from './videoFrames';
 import { videoSize } from './videoSize';
 
 export type VideoContainer = 'mp4' | 'webm' | 'gif';
@@ -70,7 +70,7 @@ export interface VideoExportResult {
 }
 
 interface FrameReader {
-  frames: AsyncGenerator<WrappedCanvas | null, void, unknown>;
+  frames: AsyncGenerator<VideoFrame | null, void, unknown>;
   current: CanvasImageSource | null;
 }
 
@@ -128,6 +128,9 @@ export async function exportVideo(
       el.type === 'post' && el.clip !== null && !el.hidden,
   );
 
+  // Screens with a clip: decoded the same way.
+  const clipScreens = snapshot.elements.filter(hasScreenClip);
+
   const inputs: Input[] = [];
   const openInput = (file: Blob) => {
     const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
@@ -135,9 +138,40 @@ export async function exportVideo(
     return input;
   };
   const readers = new Map<string, FrameReader>();
+  const opened: VideoFrames[] = [];
   let warning: string | null = null;
-  /** A clip played in the preview, but this browser has no picture track for it. */
+  /** A clip was added, but this browser can't read its picture. */
   let unreadPicture = false;
+  /**
+   * Reads a clip's frames at `times` (seconds into it), no larger than needed (`longest`
+   * gives its longest side from its own size), to save memory on phones.
+   */
+  const addReader = async (
+    key: string,
+    file: Blob,
+    longest: (width: number, height: number) => number,
+    times: number[],
+  ) => {
+    const video = await openFrames(file);
+    // The box is left empty. Say so, the way a clip with unreadable sound is reported.
+    if (!video) {
+      unreadPicture = true;
+      return;
+    }
+    opened.push(video);
+    const shrink = Math.min(
+      1,
+      longest(video.width, video.height) / Math.max(video.width, video.height),
+    );
+    const sink = video.sink(
+      Math.max(2, Math.round(video.width * shrink)),
+      Math.max(2, Math.round(video.height * shrink)),
+    );
+    readers.set(key, {
+      frames: sink.canvasesAtTimestamps(times.map((t) => Math.max(video.first, t))),
+      current: null,
+    });
+  };
 
   const output = new Output({
     format:
@@ -172,30 +206,12 @@ export async function exportVideo(
         }
         if (shownAt.length === 0) continue;
 
-        const track = await openInput(item.file).getPrimaryVideoTrack();
-        // No track, or one this browser can't decode: the box is left empty. Say so,
-        // the way a clip with unreadable sound is reported below.
-        if (!track || !(await track.canDecode())) {
-          unreadPicture = true;
-          continue;
-        }
-
-        const firstTimestamp = await track.getFirstTimestamp();
-        const times = shownAt.map((t) => Math.max(firstTimestamp, getVideoLocalTime(item, t)));
-
-        // Decode no larger than the output to save memory on phones.
-        const shrink = Math.min(
-          1,
-          Math.max(width, height) / Math.max(track.displayWidth, track.displayHeight),
+        await addReader(
+          item.id,
+          item.file,
+          () => Math.max(width, height),
+          shownAt.map((t) => getVideoLocalTime(item, t)),
         );
-        const sink = new CanvasSink(track, {
-          width: Math.max(2, Math.round(track.displayWidth * shrink)),
-          height: Math.max(2, Math.round(track.displayHeight * shrink)),
-          fit: 'fill',
-          // One canvas drawn, one being decoded ahead, one spare.
-          poolSize: 3,
-        });
-        readers.set(item.id, { frames: sink.canvasesAtTimestamps(times), current: null });
       }
     }
     for (const post of clipPosts) {
@@ -204,28 +220,30 @@ export async function exportVideo(
       );
       if (!onScreen) continue;
       const timing = postClipTiming(post)!;
-      const track = await openInput(post.clip.file).getPrimaryVideoTrack();
-      if (!track || !(await track.canDecode())) {
-        unreadPicture = true;
-        continue;
-      }
-      const firstTimestamp = await track.getFirstTimestamp();
-      const times = Array.from({ length: frameCount }, (_, f) =>
-        Math.max(firstTimestamp, getVideoLocalTime(timing, from + f / fps)),
-      );
       // The card shows the clip much smaller than the frame: no bigger than that.
       const shown = (post.width / aspectRatio.width) * width;
-      const shrink = Math.min(1, (shown * 1.5) / track.displayWidth);
-      const sink = new CanvasSink(track, {
-        width: Math.max(2, Math.round(track.displayWidth * shrink)),
-        height: Math.max(2, Math.round(track.displayHeight * shrink)),
-        fit: 'fill',
-        poolSize: 3,
-      });
-      readers.set(postReaderKey(post.id), {
-        frames: sink.canvasesAtTimestamps(times),
-        current: null,
-      });
+      await addReader(
+        postReaderKey(post.id),
+        post.clip.file,
+        (w, h) => shown * 1.5 * Math.max(1, h / w),
+        Array.from({ length: frameCount }, (_, f) => getVideoLocalTime(timing, from + f / fps)),
+      );
+    }
+
+    for (const screen of clipScreens) {
+      const onScreen = Array.from({ length: frameCount }, (_, f) => from + f / fps).some(
+        (t) => getAppearance(screen, t, duration).visible,
+      );
+      if (!onScreen) continue;
+      const timing = screenClipTiming(screen)!;
+      // No bigger than the screen is shown in the video (a little more, for sharpness).
+      const shown = (screenBounds(screen.corners).width / aspectRatio.width) * width;
+      await addReader(
+        screenImageKey(screen.id),
+        screen.media.file,
+        (w, h) => shown * 1.5 * Math.max(1, h / w),
+        Array.from({ length: frameCount }, (_, f) => getVideoLocalTime(timing, from + f / fps)),
+      );
     }
 
     const videoSource = gif
@@ -235,53 +253,10 @@ export async function exportVideo(
 
     // Audio: the sound of every unmuted video, each placed where it plays, mixed together.
     let writeAudio: (() => Promise<void>) | null = null;
-    const audioClips: AudioClip[] = [];
-    for (const items of gif ? [] : visibleCells) {
-      for (const item of items) {
-        if (item.kind !== 'video' || item.muted) continue;
-        const track = await openInput(item.file).getPrimaryAudioTrack();
-        if (!track) continue; // a clip without sound
-        if (!(await track.canDecode())) {
-          warning = "This browser can't read some clips' sound, so they are silent";
-          continue;
-        }
-        // Its sound stops when the next item replaces it in its box.
-        const next = items[items.indexOf(item) + 1];
-        audioClips.push({
-          timing: item,
-          track,
-          // The sound overlaps the next clip for as long as that clip is fading in.
-          until: next ? next.start + fadeInOf(next) : null,
-          volume: clipVolume(item),
-        });
-      }
-    }
-    for (const post of gif ? [] : clipPosts) {
-      if (post.clip.muted) continue;
-      const track = await openInput(post.clip.file).getPrimaryAudioTrack();
-      if (!track) continue;
-      if (!(await track.canDecode())) {
-        warning = "This browser can't read some clips' sound, so they are silent";
-        continue;
-      }
-      // Its sound stops when the card disappears.
-      audioClips.push({
-        timing: postClipTiming(post)!,
-        track,
-        until: post.timing?.until ?? null,
-        volume: clipVolume(post.clip),
-      });
-    }
-    // Voice notes and music, each where it starts on the timeline.
-    const sounds: DecodedSound[] = [];
-    for (const sound of gif ? [] : (snapshot.sounds ?? [])) {
-      if (sound.volume <= 0 || soundEnd(sound, duration) <= sound.start) continue;
-      try {
-        sounds.push({ sound, buffer: await decodeAudioFile(sound.file) });
-      } catch {
-        warning = `This browser can't read the sound "${sound.name}", so it is left out`;
-      }
-    }
+    const { clips: audioClips, sounds, warning: soundWarning } = gif
+      ? { clips: [], sounds: [], warning: null }
+      : await collectAudio(snapshot, duration, openInput, true);
+    warning = soundWarning ?? warning;
     if (audioClips.length > 0 || sounds.length > 0) {
       const codec = await getFirstEncodableAudioCodec(
         container === 'webm' ? ['opus'] : ['aac', 'opus'],
@@ -320,6 +295,10 @@ export async function exportVideo(
         const reader = readers.get(postReaderKey(post.id));
         if (reader) wanted.push(reader);
       }
+      for (const screen of clipScreens) {
+        const reader = readers.get(screenImageKey(screen.id));
+        if (reader) wanted.push(reader);
+      }
       const decoded = Promise.all(
         wanted.map(async (reader) => [reader, await reader.frames.next()] as const),
       );
@@ -344,6 +323,11 @@ export async function exportVideo(
         for (const post of clipPosts) {
           const reader = readers.get(postReaderKey(post.id));
           if (reader?.current) assets.stickers.set(postImageKey(post.id, 'media'), reader.current);
+        }
+        // Each screen shows its clip's current frame.
+        for (const screen of clipScreens) {
+          const reader = readers.get(screenImageKey(screen.id));
+          if (reader?.current) assets.stickers.set(screenImageKey(screen.id), reader.current);
         }
 
         drawTemplate(
@@ -394,6 +378,7 @@ export async function exportVideo(
     await Promise.all(
       [...readers.values()].map((reader) => reader.frames.return().catch(() => undefined)),
     );
+    opened.forEach((video) => video.close());
     inputs.forEach((input) => input.dispose());
   }
 }
@@ -477,26 +462,98 @@ async function readAudioRange(
 }
 
 /**
- * Mixes every clip's sound and every sound into one soundtrack and writes the part
- * `range` covers. The browser's offline audio engine places each at its start time,
- * applies volumes and fades, and converts sample rates and mono/stereo as needed.
+ * Every sound that plays in the design: each unmuted clip (in a box, a post card or on a
+ * screen) placed where it plays, and each sound (voice notes, and music when `music`).
+ * Sounds this browser can't read are left out, with a warning.
  */
-async function writeMixedAudio(
-  source: AudioBufferSource,
+async function collectAudio(
+  snapshot: TemplateSnapshot,
+  duration: number,
+  openInput: (file: Blob) => Input,
+  music: boolean,
+): Promise<{ clips: AudioClip[]; sounds: DecodedSound[]; warning: string | null }> {
+  let warning: string | null = null;
+  const clips: AudioClip[] = [];
+  /** Adds a clip's sound, unless it has none or this browser can't read it. */
+  const addClip = async (file: Blob, clip: Omit<AudioClip, 'track'>) => {
+    const track = await openInput(file).getPrimaryAudioTrack();
+    if (!track) return; // a clip without sound
+    if (!(await track.canDecode())) {
+      warning = "This browser can't read some clips' sound, so they are silent";
+      return;
+    }
+    clips.push({ ...clip, track });
+  };
+
+  const cellCount = snapshot.layout.cells.length;
+  for (let i = 0; i < cellCount; i++) {
+    const items = snapshot.cells[i] ?? [];
+    for (const item of items) {
+      if (item.kind !== 'video' || item.muted) continue;
+      // Its sound stops when the next item replaces it in its box, overlapping the next
+      // clip for as long as that clip is fading in.
+      const next = items[items.indexOf(item) + 1];
+      await addClip(item.file, {
+        timing: item,
+        until: next ? next.start + fadeInOf(next) : null,
+        volume: clipVolume(item),
+      });
+    }
+  }
+  for (const el of snapshot.elements) {
+    // A post card's clip stops when the card disappears.
+    if (el.type === 'post' && el.clip && !el.hidden && !el.clip.muted) {
+      await addClip(el.clip.file, {
+        timing: postClipTiming(el)!,
+        until: el.timing?.until ?? null,
+        volume: clipVolume(el.clip),
+      });
+    }
+    // A screen's clip stops when the screen disappears.
+    if (hasScreenClip(el) && !el.media.muted) {
+      await addClip(el.media.file, {
+        timing: screenClipTiming(el)!,
+        until: el.timing?.until ?? null,
+        volume: clipVolume(el.media),
+      });
+    }
+  }
+
+  // Voice notes and music, each where it starts on the timeline.
+  const sounds: DecodedSound[] = [];
+  for (const sound of snapshot.sounds ?? []) {
+    if (!music && sound.kind === 'music') continue;
+    if (sound.volume <= 0 || soundEnd(sound, duration) <= sound.start) continue;
+    try {
+      sounds.push({ sound, buffer: await decodeAudioFile(sound.file) });
+    } catch {
+      warning = `This browser can't read the sound "${sound.name}", so it is left out`;
+    }
+  }
+  return { clips, sounds, warning };
+}
+
+/**
+ * Mixes clips' sounds and sounds into one buffer from the start of the timeline to `to`.
+ * The browser's offline audio engine places each at its start time, applies volumes and
+ * fades, and converts sample rates and mono/stereo as needed.
+ */
+async function mixAudio(
   clips: AudioClip[],
   sounds: DecodedSound[],
   duration: number,
-  range: { from: number; to: number },
+  to: number,
+  channels: number,
+  sampleRate: number,
   signal: AbortSignal,
-): Promise<void> {
-  // Mixed up to the end of the part; the beginning is cut off below.
-  const length = Math.max(1, Math.ceil(range.to * MIX_SAMPLE_RATE));
-  const mixer = new OfflineAudioContext(MIX_CHANNELS, length, MIX_SAMPLE_RATE);
+): Promise<AudioBuffer> {
+  const length = Math.max(1, Math.ceil(to * sampleRate));
+  const mixer = new OfflineAudioContext(channels, length, sampleRate);
 
   for (const clip of clips) {
-    const { playStart, end, from, to, speed } = clipSegment(clip, duration);
+    const { playStart, end, from, to: fileTo, speed } = clipSegment(clip, duration);
     if (end <= playStart) continue;
-    const buffer = await readAudioRange(clip.track, from, to, signal);
+    const buffer = await readAudioRange(clip.track, from, fileTo, signal);
     if (!buffer) continue;
     const node = mixer.createBufferSource();
     node.buffer = buffer;
@@ -518,6 +575,83 @@ async function writeMixedAudio(
 
   const mixed = await mixer.startRendering();
   preventClipping(mixed);
+  return mixed;
+}
+
+/** Sample rate speech recognition listens at. */
+export const SPEECH_SAMPLE_RATE = 16000;
+
+export interface SpeechMix {
+  /** The design's speech, mono at 16 kHz, from the start of the timeline. */
+  samples: Float32Array;
+  /** Something the user should know (a sound left out), or null. */
+  warning: string | null;
+}
+
+/**
+ * The sound of the design to make captions from: every clip's sound and the voice notes,
+ * mixed as the video download plays them, without music (it would get in the way of the
+ * words). Null when nothing in the design has sound.
+ */
+export async function mixSpeech(
+  snapshot: TemplateSnapshot,
+  signal: AbortSignal,
+): Promise<SpeechMix | null> {
+  const { layout, cells } = snapshot;
+  const duration = getTimelineDuration(
+    cells,
+    layout.cells.length,
+    snapshot.elements,
+    snapshot.sounds,
+  );
+  if (duration <= 0) return null;
+  const inputs: Input[] = [];
+  const openInput = (file: Blob) => {
+    const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+    inputs.push(input);
+    return input;
+  };
+  try {
+    const { clips, sounds, warning } = await collectAudio(snapshot, duration, openInput, false);
+    if (clips.length === 0 && sounds.length === 0) return null;
+    const mixed = await mixAudio(
+      clips,
+      sounds,
+      duration,
+      duration,
+      1,
+      SPEECH_SAMPLE_RATE,
+      signal,
+    );
+    return { samples: mixed.getChannelData(0), warning };
+  } finally {
+    inputs.forEach((input) => input.dispose());
+  }
+}
+
+/**
+ * Mixes every clip's sound and every sound into one soundtrack and writes the part
+ * `range` covers. The browser's offline audio engine places each at its start time,
+ * applies volumes and fades, and converts sample rates and mono/stereo as needed.
+ */
+async function writeMixedAudio(
+  source: AudioBufferSource,
+  clips: AudioClip[],
+  sounds: DecodedSound[],
+  duration: number,
+  range: { from: number; to: number },
+  signal: AbortSignal,
+): Promise<void> {
+  // Mixed up to the end of the part; the beginning is cut off below.
+  const mixed = await mixAudio(
+    clips,
+    sounds,
+    duration,
+    range.to,
+    MIX_CHANNELS,
+    MIX_SAMPLE_RATE,
+    signal,
+  );
 
   for (
     let offset = Math.round(range.from * MIX_SAMPLE_RATE);
